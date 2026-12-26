@@ -23,7 +23,7 @@ Konumunuza göre doğru namaz vakitlerini, büyük daire (great-circle) hassasiy
   - Özel enlem/boylam girişi.
 - **Gündüz / Gece Teması ve Çevrimdışı PWA:** Harici derleme adımı gerektirmez; telefon ana ekranına uygulama olarak eklenebilir.
 
-## Yerel Çalıştırma
+## Yerel Çalıştırma (Web / PWA)
 
 Herhangi bir statik sunucu ile çalıştırabilirsiniz:
 
@@ -32,3 +32,12 @@ python3 -m http.server 8080
 ```
 
 Ardından tarayıcıda `http://localhost:8080` adresini açın.
+
+## Saf Yerel Android Uygulaması (`android/`)
+
+`android/` klasöründe **Kotlin + Jetpack Compose (Material 3)** ile yazılmış yerel Android sürümü bulunur:
+- Doğrudan Android `SensorManager` (`TYPE_ROTATION_VECTOR` + yerleşik `GeomagneticField` manyetik sapma) ile 3B eğim telafili pusula ve canlı su terazisi.
+- `LocationManager` + Türkçe `Geocoder` ile gerçek GPS takibi.
+- `AlarmManager` + `NotificationChannel` ile uygulama kapalıyken bile çalışan vakit bildirimleri.
+- Hazır kurulum `.apk` dosyasını deponun **Releases** bölümünden indirebilir veya `android/` klasöründe `gradle assembleRelease` komutuyla derleyebilirsiniz.
+

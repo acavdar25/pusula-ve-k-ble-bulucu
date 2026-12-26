@@ -1,0 +1,294 @@
+package com.acavdar.mikat
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.*
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.acavdar.mikat.core.*
+import com.acavdar.mikat.notifications.PrayerAlarmScheduler
+import com.acavdar.mikat.sensors.GpsState
+import com.acavdar.mikat.sensors.NativeCompassManager
+import com.acavdar.mikat.sensors.NativeLocationManager
+import com.acavdar.mikat.ui.MikatAppRoot
+import com.acavdar.mikat.ui.theme.MikatTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.hypot
+
+class MainActivity : ComponentActivity() {
+
+    private lateinit var prefsStore: PreferencesStore
+    private lateinit var compassManager: NativeCompassManager
+    private lateinit var locationManager: NativeLocationManager
+
+    private val prefsFlow = MutableStateFlow(AppPreferences())
+    private var lastSyncedCoord: Pair<Double, Double>? = null
+    private var wasAligned = false
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            locationManager.start()
+        }
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* izin verildiyse alarmlar zaten planlı */ }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        prefsStore = PreferencesStore(this)
+        val initialPrefs = prefsStore.load()
+        prefsFlow.value = initialPrefs
+
+        compassManager = NativeCompassManager(this).apply {
+            updateLocation(initialPrefs.location.lat, initialPrefs.location.lng)
+            setTrueNorthCorrection(initialPrefs.trueNorthCorrection)
+        }
+
+        locationManager = NativeLocationManager(
+            context = this,
+            scope = lifecycleScope
+        ) { resolvedCity, _, alt ->
+            val current = prefsFlow.value
+            val updated = current.copy(location = resolvedCity)
+            prefsFlow.value = updated
+            prefsStore.save(updated)
+            compassManager.updateLocation(resolvedCity.lat, resolvedCity.lng, (alt ?: 0).toFloat())
+
+            val movedEnough = lastSyncedCoord == null ||
+                hypot(resolvedCity.lat - lastSyncedCoord!!.first, resolvedCity.lng - lastSyncedCoord!!.second) > 0.01
+            if (movedEnough) {
+                lastSyncedCoord = resolvedCity.lat to resolvedCity.lng
+                PrayerAlarmScheduler.scheduleAlarms(this, updated)
+            }
+        }
+
+        // İlk açılışta arka plan vakit alarmlarını planla
+        PrayerAlarmScheduler.scheduleAlarms(this, initialPrefs)
+
+        // Konum izni zaten verilmişse canlı GPS'i otomatik başlat
+        if (locationManager.hasLocationPermission()) {
+            locationManager.start()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
+        }
+
+        setContent {
+            val prefs by prefsFlow.collectAsState()
+            val compass by compassManager.telemetry.collectAsState()
+            val gps by locationManager.telemetry.collectAsState()
+
+            val zoneId = remember(prefs.location.timeZoneId) {
+                runCatching { ZoneId.of(prefs.location.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
+            }
+
+            var selectedDate by remember { mutableStateOf(LocalDate.now(zoneId)) }
+            var nowEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+            // 1 saniyelik canlı saat tik'i
+            LaunchedEffect(Unit) {
+                while (true) {
+                    nowEpoch = System.currentTimeMillis()
+                    delay(1000L)
+                }
+            }
+
+            // Seçilen günün vakit tablosu (önce anında çevrimdışı, sonra çevrimiçi Diyanet API eşitleme)
+            var schedule by remember(selectedDate, prefs.location.lat, prefs.location.lng, prefs.method, prefs.asrSchool) {
+                mutableStateOf(
+                    PrayerCalculator.calculateOffline(
+                        date = selectedDate,
+                        lat = prefs.location.lat,
+                        lng = prefs.location.lng,
+                        zoneId = zoneId,
+                        method = prefs.method,
+                        asrSchool = prefs.asrSchool
+                    )
+                )
+            }
+
+            LaunchedEffect(selectedDate, prefs.location.lat, prefs.location.lng, prefs.method, prefs.asrSchool, prefs.useOnlineApi) {
+                if (prefs.useOnlineApi) {
+                    val synced = withContext(Dispatchers.IO) {
+                        PrayerCalculator.fetchOnlineOrFallback(
+                            date = selectedDate,
+                            lat = prefs.location.lat,
+                            lng = prefs.location.lng,
+                            zoneId = zoneId,
+                            method = prefs.method,
+                            asrSchool = prefs.asrSchool
+                        )
+                    }
+                    schedule = synced
+                }
+            }
+
+            val todaySchedule = remember(prefs.location.lat, prefs.location.lng, prefs.method, prefs.asrSchool, schedule) {
+                if (selectedDate == LocalDate.now(zoneId)) schedule
+                else PrayerCalculator.calculateOffline(
+                    date = LocalDate.now(zoneId),
+                    lat = prefs.location.lat,
+                    lng = prefs.location.lng,
+                    zoneId = zoneId,
+                    method = prefs.method,
+                    asrSchool = prefs.asrSchool
+                )
+            }
+
+            val nowLocalTime = remember(nowEpoch, zoneId) { LocalTime.now(zoneId) }
+            val localClockStr = remember(nowLocalTime) {
+                nowLocalTime.format(DateTimeFormatter.ofPattern("HH:mm"))
+            }
+            val liveStatus = remember(todaySchedule, nowLocalTime) {
+                PrayerCalculator.evaluateLiveStatus(todaySchedule, nowLocalTime)
+            }
+
+            val qiblaBearing = remember(prefs.location.lat, prefs.location.lng) {
+                QiblaMath.calculateQiblaBearing(prefs.location.lat, prefs.location.lng)
+            }
+            val kaabaDistanceKm = remember(prefs.location.lat, prefs.location.lng) {
+                QiblaMath.calculateDistanceToKaabaKm(prefs.location.lat, prefs.location.lng)
+            }
+            val solarHint = remember(nowEpoch / 60000L, prefs.location.lat, prefs.location.lng, qiblaBearing) {
+                QiblaMath.getSolarQiblaHint(nowEpoch, prefs.location.lat, prefs.location.lng, qiblaBearing)
+            }
+
+            // Kıble hizalandığında hafif Android haptik titreşim
+            LaunchedEffect(compass.trueHeading, qiblaBearing, prefs.hapticFeedback) {
+                val guidance = QiblaMath.getQiblaGuidance(compass.trueHeading, qiblaBearing, 4.0)
+                if (guidance.aligned && !wasAligned && compass.sensorActive) {
+                    wasAligned = true
+                    if (prefs.hapticFeedback) pulseHaptic()
+                } else if (!guidance.aligned && guidance.absDiff > 7.0) {
+                    wasAligned = false
+                }
+            }
+
+            MikatTheme(darkTheme = prefs.darkTheme) {
+                MikatAppRoot(
+                    prefs = prefs,
+                    selectedDate = selectedDate,
+                    schedule = schedule,
+                    liveStatus = liveStatus,
+                    localClockStr = localClockStr,
+                    compass = compass,
+                    gps = gps,
+                    qiblaBearing = qiblaBearing,
+                    kaabaDistanceKm = kaabaDistanceKm,
+                    solarHint = solarHint,
+                    onToggleGps = {
+                        if (gps.state == GpsState.LOCKED || gps.state == GpsState.SEARCHING) {
+                            locationManager.stop()
+                        } else if (locationManager.hasLocationPermission()) {
+                            locationManager.start()
+                        } else {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        }
+                    },
+                    onSelectCity = { city ->
+                        locationManager.stop()
+                        val updated = prefs.copy(location = city.copy(isGps = false))
+                        prefsFlow.value = updated
+                        prefsStore.save(updated)
+                        compassManager.updateLocation(city.lat, city.lng)
+                        PrayerAlarmScheduler.scheduleAlarms(this, updated)
+                    },
+                    onPrevDay = { selectedDate = selectedDate.minusDays(1) },
+                    onNextDay = { selectedDate = selectedDate.plusDays(1) },
+                    onToday = { selectedDate = LocalDate.now(zoneId) },
+                    onToggleAlarm = { key ->
+                        val nextSet = if (key in prefs.enabledAlarms) {
+                            prefs.enabledAlarms - key
+                        } else {
+                            requestNotificationPermissionIfNeeded()
+                            prefs.enabledAlarms + key
+                        }
+                        val updated = prefs.copy(enabledAlarms = nextSet)
+                        prefsFlow.value = updated
+                        prefsStore.save(updated)
+                        PrayerAlarmScheduler.scheduleAlarms(this, updated)
+                    },
+                    onUpdatePrefs = { updated ->
+                        prefsFlow.value = updated
+                        prefsStore.save(updated)
+                        compassManager.setTrueNorthCorrection(updated.trueNorthCorrection)
+                        PrayerAlarmScheduler.scheduleAlarms(this, updated)
+                    }
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        compassManager.start()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        compassManager.stop()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        compassManager.stop()
+        locationManager.stop()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    private fun pulseHaptic() {
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            }
+            vibrator.vibrate(VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE))
+        }
+    }
+}

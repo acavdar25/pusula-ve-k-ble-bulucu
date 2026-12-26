@@ -1,0 +1,1301 @@
+/* ==========================================================================
+   Mîkat — Pusula, Kıble Bulucu ve Namaz Vakitleri
+   Horolojik / Usturlap esintili, sıcak ve yalın tasarım sistemi
+   ========================================================================== */
+
+:root {
+  /* Gündüz (Sabah / Parşömen) Teması */
+  --bg: hsl(40, 26%, 95%);
+  --bg-elevated: hsl(40, 38%, 99%);
+  --bg-subtle: hsl(38, 22%, 91%);
+  --bg-inset: hsl(38, 20%, 88%);
+  --border: hsl(36, 18%, 83%);
+  --border-strong: hsl(36, 16%, 72%);
+
+  --text: hsl(174, 24%, 13%);
+  --text-secondary: hsl(172, 12%, 38%);
+  --text-muted: hsl(170, 9%, 52%);
+
+  --emerald: hsl(168, 48%, 22%);
+  --emerald-hover: hsl(168, 52%, 17%);
+  --emerald-soft: hsla(168, 46%, 24%, 0.09);
+  --emerald-ink: hsl(40, 40%, 98%);
+
+  --brass: hsl(37, 66%, 43%);
+  --brass-bright: hsl(40, 76%, 48%);
+  --brass-soft: hsla(37, 66%, 43%, 0.12);
+
+  --aligned: hsl(156, 54%, 30%);
+  --aligned-soft: hsla(156, 54%, 30%, 0.12);
+  --warn: hsl(26, 74%, 44%);
+  --warn-soft: hsla(26, 74%, 44%, 0.11);
+
+  --dial-face: hsl(40, 34%, 97%);
+  --dial-ring: hsl(38, 24%, 89%);
+  --dial-bezel-1: hsl(38, 28%, 84%);
+  --dial-bezel-2: hsl(38, 22%, 75%);
+  --dial-tick: hsla(174, 22%, 18%, 0.45);
+  --dial-tick-major: hsl(174, 24%, 16%);
+  --dial-north: hsl(6, 66%, 46%);
+
+  --shadow-sm: 0 1px 2px hsla(174, 25%, 10%, 0.05), 0 1px 3px hsla(174, 25%, 10%, 0.04);
+  --shadow-md: 0 8px 24px -6px hsla(174, 25%, 10%, 0.09), 0 2px 6px -1px hsla(174, 25%, 10%, 0.05);
+  --shadow-dial: inset 0 2px 8px hsla(174, 25%, 10%, 0.08), 0 14px 34px -10px hsla(174, 30%, 10%, 0.16);
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-serif: 'Fraunces', 'Cormorant Garamond', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --transition-fast: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-med: 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+[data-theme="dark"] {
+  --bg: hsl(176, 22%, 9%);
+  --bg-elevated: hsl(175, 19%, 13%);
+  --bg-subtle: hsl(175, 18%, 17%);
+  --bg-inset: hsl(175, 22%, 7%);
+  --border: hsl(174, 14%, 22%);
+  --border-strong: hsl(174, 14%, 31%);
+
+  --text: hsl(40, 24%, 93%);
+  --text-secondary: hsl(40, 10%, 70%);
+  --text-muted: hsl(170, 8%, 54%);
+
+  --emerald: hsl(164, 42%, 44%);
+  --emerald-hover: hsl(164, 46%, 50%);
+  --emerald-soft: hsla(164, 42%, 44%, 0.14);
+  --emerald-ink: hsl(176, 24%, 8%);
+
+  --brass: hsl(40, 74%, 56%);
+  --brass-bright: hsl(42, 82%, 64%);
+  --brass-soft: hsla(40, 74%, 56%, 0.15);
+
+  --aligned: hsl(156, 52%, 48%);
+  --aligned-soft: hsla(156, 52%, 48%, 0.16);
+  --warn: hsl(32, 82%, 58%);
+  --warn-soft: hsla(32, 82%, 58%, 0.14);
+
+  --dial-face: hsl(175, 22%, 11%);
+  --dial-ring: hsl(175, 19%, 16%);
+  --dial-bezel-1: hsl(175, 16%, 22%);
+  --dial-bezel-2: hsl(175, 18%, 14%);
+  --dial-tick: hsla(40, 24%, 90%, 0.35);
+  --dial-tick-major: hsl(40, 24%, 90%);
+  --dial-north: hsl(6, 76%, 60%);
+
+  --shadow-sm: 0 1px 2px hsla(0, 0%, 0%, 0.25);
+  --shadow-md: 0 12px 30px -8px hsla(0, 0%, 0%, 0.45);
+  --shadow-dial: inset 0 2px 10px hsla(0, 0%, 0%, 0.45), 0 18px 40px -12px hsla(0, 0%, 0%, 0.6);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  color: var(--text);
+  background-color: var(--bg);
+  /* Hafif parşömen / taş dokusu */
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -5%, var(--brass-soft), transparent 65%),
+    radial-gradient(ellipse 70% 55% at 92% 105%, var(--emerald-soft), transparent 65%);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+}
+
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--brass);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ==========================================================================
+   Üst Çubuk (Header)
+   ========================================================================== */
+.app-shell {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 16px 20px 36px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.brand-mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: var(--emerald);
+  color: var(--emerald-ink);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.brand-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
+
+.brand-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
+.topbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.location-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
+  max-width: 260px;
+}
+
+.location-trigger:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.location-trigger .loc-pin {
+  color: var(--brass);
+  flex-shrink: 0;
+}
+
+.location-trigger .loc-name {
+  font-weight: 600;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  display: inline-grid;
+  place-items: center;
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
+  transition: color var(--transition-fast), border-color var(--transition-fast), background var(--transition-fast), transform var(--transition-fast);
+}
+
+.icon-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.icon-btn.active {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border-color: var(--emerald);
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  box-shadow: var(--shadow-sm);
+  transition: all var(--transition-fast);
+}
+
+.pill-btn:hover {
+  color: var(--text);
+  border-color: var(--border-strong);
+}
+
+.pill-btn.primary {
+  background: var(--emerald);
+  color: var(--emerald-ink);
+  border-color: transparent;
+}
+
+.pill-btn.primary:hover {
+  background: var(--emerald-hover);
+  color: var(--emerald-ink);
+}
+
+/* ==========================================================================
+   Ana İki Sütunlu Yerleşim (Masaüstü) / Sekmeli (Mobil)
+   ========================================================================== */
+.workspace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.panel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  box-shadow: var(--shadow-md);
+}
+
+.panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.panel-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.panel-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Segmented Control */
+.segmented {
+  display: inline-flex;
+  background: var(--bg-subtle);
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+}
+
+.segmented button {
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: all var(--transition-fast);
+}
+
+.segmented button.active {
+  background: var(--bg-elevated);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ==========================================================================
+   Namaz Vakitleri Paneli
+   ========================================================================== */
+.date-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--bg-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: 18px;
+}
+
+.date-text {
+  text-align: center;
+  min-width: 0;
+}
+
+.date-gregorian {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.date-hijri {
+  font-size: 0.76rem;
+  color: var(--brass);
+  font-weight: 600;
+}
+
+.date-nav-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  color: var(--text-secondary);
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.date-nav-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+/* Sıradaki Vakit & Güneş Yayı */
+.hero-vakit {
+  position: relative;
+  padding: 18px 20px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(155deg, var(--emerald) 0%, hsl(172, 46%, 16%) 100%);
+  color: hsl(40, 38%, 97%);
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+[data-theme="dark"] .hero-vakit {
+  background: linear-gradient(155deg, hsl(172, 34%, 19%) 0%, hsl(175, 28%, 12%) 100%);
+  border: 1px solid hsla(40, 60%, 56%, 0.22);
+}
+
+.hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  position: relative;
+  z-index: 1;
+}
+
+.hero-label {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.8;
+}
+
+.hero-next-name {
+  font-family: var(--font-serif);
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+
+.hero-countdown-box {
+  text-align: right;
+}
+
+.hero-countdown {
+  font-family: var(--font-mono);
+  font-size: 1.7rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: hsl(42, 85%, 72%);
+}
+
+.hero-countdown-sub {
+  font-size: 0.75rem;
+  opacity: 0.8;
+  margin-top: 2px;
+}
+
+/* Solar Arc */
+.solar-arc-wrap {
+  margin-top: 14px;
+  position: relative;
+  z-index: 1;
+}
+
+.solar-arc-svg {
+  width: 100%;
+  height: 58px;
+  display: block;
+}
+
+.hero-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 0.76rem;
+  opacity: 0.85;
+  flex-wrap: wrap;
+}
+
+.source-tag {
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: hsla(0, 0%, 100%, 0.14);
+}
+
+/* Kerahat Uyarısı */
+.kerahat-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 0.8rem;
+  font-weight: 500;
+  margin-bottom: 14px;
+}
+
+.kerahat-banner.hidden {
+  display: none;
+}
+
+/* Vakit Listesi */
+.prayer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prayer-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--bg-subtle);
+  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.prayer-row.is-current {
+  background: var(--emerald-soft);
+  border-color: hsla(168, 48%, 24%, 0.28);
+}
+
+[data-theme="dark"] .prayer-row.is-current {
+  border-color: hsla(164, 42%, 44%, 0.35);
+}
+
+.prayer-row.is-next {
+  background: var(--brass-soft);
+  border-color: hsla(37, 66%, 43%, 0.32);
+}
+
+.prayer-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+
+.prayer-row.is-current .prayer-icon {
+  color: var(--emerald);
+  border-color: hsla(168, 48%, 24%, 0.25);
+}
+
+.prayer-row.is-next .prayer-icon {
+  color: var(--brass);
+  border-color: hsla(37, 66%, 43%, 0.3);
+}
+
+.prayer-name {
+  font-weight: 600;
+  font-size: 0.94rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.prayer-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+}
+
+.prayer-badge.current {
+  background: var(--emerald);
+  color: var(--emerald-ink);
+}
+
+.prayer-badge.next {
+  background: var(--brass);
+  color: #fff;
+}
+
+.prayer-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.prayer-time {
+  font-family: var(--font-mono);
+  font-size: 1.08rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.alarm-toggle {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.alarm-toggle:hover {
+  background: var(--bg-elevated);
+  color: var(--text);
+}
+
+.alarm-toggle.enabled {
+  color: var(--brass);
+  background: var(--bg-elevated);
+}
+
+/* ==========================================================================
+   Kıble Bulucu & Pusula Paneli
+   ========================================================================== */
+.compass-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.guidance-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  margin-bottom: 18px;
+  transition: background var(--transition-med), border-color var(--transition-med);
+}
+
+.guidance-strip.aligned {
+  background: var(--aligned-soft);
+  border-color: var(--aligned);
+}
+
+.guidance-main {
+  font-weight: 700;
+  font-size: 0.96rem;
+  color: var(--text);
+}
+
+.guidance-strip.aligned .guidance-main {
+  color: var(--aligned);
+}
+
+.guidance-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.heading-readout {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.heading-deg {
+  font-family: var(--font-mono);
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+.heading-dir {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* Pusula Kadranı */
+.compass-dial-container {
+  position: relative;
+  width: min(312px, 100%);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+  margin: 4px 0 14px;
+}
+
+.compass-dial-container:active {
+  cursor: grabbing;
+}
+
+.compass-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 14px 26px hsla(174, 30%, 10%, 0.14));
+}
+
+[data-theme="dark"] .compass-svg {
+  filter: drop-shadow(0 16px 32px hsla(0, 0%, 0%, 0.55));
+}
+
+.compass-bezel-ring {
+  transition: stroke var(--transition-med), stroke-width var(--transition-med);
+}
+
+.compass-dial-container.is-aligned .compass-bezel-ring {
+  stroke: var(--aligned);
+  stroke-width: 4;
+}
+
+/* Pusula İstatistik Şeridi */
+.compass-metrics {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.metric-box {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  text-align: center;
+}
+
+.metric-label {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.metric-value {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+/* Canlı GPS ve Sensör Durum Bileşenleri */
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+  transition: background var(--transition-fast);
+}
+
+.status-dot.searching {
+  background: var(--brass);
+}
+
+.status-dot.live {
+  background: var(--aligned);
+}
+
+.status-dot.warn {
+  background: var(--warn);
+}
+
+.gps-pill.is-live {
+  background: var(--aligned-soft);
+  border-color: var(--aligned);
+  color: var(--aligned);
+}
+
+.sensor-status-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-bottom: 12px;
+}
+
+.sensor-status-banner.is-live {
+  background: var(--aligned-soft);
+  border-color: hsla(156, 54%, 30%, 0.3);
+  color: var(--aligned);
+  font-weight: 600;
+}
+
+.sensor-status-banner.is-warn {
+  background: var(--warn-soft);
+  border-color: hsla(26, 74%, 44%, 0.3);
+  color: var(--warn);
+}
+
+.telemetry-strip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
+.telemetry-sep {
+  opacity: 0.45;
+}
+
+.manual-details {
+  width: 100%;
+  margin-top: 2px;
+}
+
+.manual-details summary {
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 6px 4px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.manual-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.manual-details summary::after {
+  content: '▾';
+  transition: transform var(--transition-fast);
+}
+
+.manual-details[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.manual-details[open] .sim-slider-box {
+  margin-top: 6px;
+}
+
+/* Sensör & Manuel Simülasyon Kontrolleri */
+.compass-controls {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sensor-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sim-slider-box {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 13px;
+}
+
+.sim-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.sim-slider {
+  width: 100%;
+  accent-color: var(--brass);
+  cursor: pointer;
+}
+
+/* Güneşe Göre Kıble İpucu */
+.solar-qibla-card {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--brass-soft);
+  font-size: 0.8rem;
+  color: var(--text);
+  margin-top: 4px;
+}
+
+.solar-qibla-icon {
+  color: var(--brass);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ==========================================================================
+   Modallar (Şehir Seçici, Aylık İmsakiye, Ayarlar, Kalibrasyon)
+   ========================================================================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: hsla(176, 30%, 6%, 0.56);
+  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast);
+}
+
+.modal-backdrop.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.modal-card {
+  width: min(540px, 100%);
+  max-height: min(86dvh, 720px);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translateY(8px) scale(0.99);
+  transition: transform var(--transition-med);
+}
+
+.modal-backdrop.open .modal-card {
+  transform: translateY(0) scale(1);
+}
+
+.modal-card.wide {
+  width: min(760px, 100%);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-head h2 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.2rem;
+}
+
+.modal-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+}
+
+.search-input-wrap {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.search-input {
+  width: 100%;
+  padding: 11px 14px 11px 38px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: 0.92rem;
+}
+
+.search-input-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.gps-banner-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--emerald);
+  color: var(--emerald-ink);
+  font-weight: 600;
+  font-size: 0.88rem;
+  margin-bottom: 14px;
+  transition: background var(--transition-fast);
+}
+
+.gps-banner-btn:hover {
+  background: var(--emerald-hover);
+}
+
+.city-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.city-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  text-align: left;
+  transition: background var(--transition-fast), border-color var(--transition-fast);
+  border: 1px solid transparent;
+}
+
+.city-item:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
+.city-item.selected {
+  border-color: var(--emerald);
+  background: var(--emerald-soft);
+}
+
+.city-item-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.city-item-country {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.manual-coords {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.manual-coords-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.field-input {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: 0.86rem;
+}
+
+/* İmsakiye Tablosu */
+.imsakiye-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.imsakiye-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.imsakiye-table th, .imsakiye-table td {
+  padding: 9px 10px;
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+}
+
+.imsakiye-table th {
+  background: var(--bg-subtle);
+  font-weight: 600;
+  color: var(--text-secondary);
+  position: sticky;
+  top: 0;
+}
+
+.imsakiye-table td:first-child, .imsakiye-table th:first-child {
+  text-align: left;
+  padding-left: 12px;
+}
+
+.imsakiye-table tr.is-today {
+  background: var(--emerald-soft);
+  font-weight: 700;
+}
+
+/* Ayarlar Formu */
+.setting-group {
+  margin-bottom: 16px;
+}
+
+.setting-label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.setting-help {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.setting-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+/* Kalibrasyon İllüstrasyonu */
+.calib-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 0.86rem;
+}
+
+.calib-step {
+  display: flex;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+}
+
+.calib-num {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--emerald);
+  color: var(--emerald-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* Toast Bildirim */
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--text);
+  color: var(--bg-elevated);
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 0.84rem;
+  font-weight: 500;
+  box-shadow: var(--shadow-md);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+  z-index: 200;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Mobil Alt Gezinme Çubuğu */
+.mobile-nav {
+  display: none;
+}
+
+/* ==========================================================================
+   Duyarlı Kırılım Noktaları (Responsive)
+   ========================================================================== */
+@media (max-width: 860px) {
+  #btn-open-imsakiye {
+    display: none;
+  }
+
+  .app-shell {
+    padding: 14px 14px 86px;
+  }
+
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workspace-grid[data-mobile-tab="vakitler"] #compass-panel {
+    display: none;
+  }
+
+  .workspace-grid[data-mobile-tab="pusula"] #prayer-panel {
+    display: none;
+  }
+
+  .mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: 5px;
+    box-shadow: var(--shadow-md);
+    z-index: 50;
+  }
+
+  .mobile-nav button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 7px 6px;
+    border-radius: var(--radius-pill);
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    transition: all var(--transition-fast);
+  }
+
+  .mobile-nav button.active {
+    background: var(--emerald);
+    color: var(--emerald-ink);
+  }
+
+  .toast {
+    bottom: 84px;
+  }
+}
+
+@media (max-width: 480px) {
+  .panel {
+    padding: 16px;
+  }
+
+  .hero-countdown {
+    font-size: 1.4rem;
+  }
+
+  .hero-next-name {
+    font-size: 1.38rem;
+  }
+
+  .manual-coords-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .manual-coords-grid button {
+    grid-column: span 2;
+  }
+}

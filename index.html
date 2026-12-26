@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Mîkat — Pusula, Kıble Bulucu ve Namaz Vakitleri</title>
+  <meta name="description" content="Konumunuza göre doğru namaz vakitleri, canlı Kıble bulucu, Güneş destekli hassas pusula ve 30 günlük imsakiye uygulaması." />
+  <meta name="theme-color" content="#1d5447" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Üst Çubuk -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9.5" />
+            <polygon points="15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5" fill="currentColor" fill-opacity="0.22" />
+            <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Mîkat</h1>
+          <div class="brand-sub">Pusula, Kıble ve Namaz Vakitleri</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <button id="btn-live-gps" class="pill-btn gps-pill" type="button" title="Gerçek GPS sensörüyle canlı konum takibi">
+          <span id="gps-dot" class="status-dot" aria-hidden="true"></span>
+          <span id="gps-btn-label">Canlı GPS</span>
+        </button>
+
+        <button id="btn-open-location" class="location-trigger" type="button" aria-label="Konumu değiştir">
+          <svg class="loc-pin" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          <span id="current-location-label" class="loc-name">İstanbul, Türkiye</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        <button id="btn-open-imsakiye" class="pill-btn" type="button" title="30 Günlük İmsakiye">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+          <span>İmsakiye</span>
+        </button>
+
+        <button id="btn-open-settings" class="icon-btn" type="button" aria-label="Ayarlar" title="Ayarlar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+          </svg>
+        </button>
+
+        <button id="btn-toggle-theme" class="icon-btn" type="button" aria-label="Temayı değiştir" title="Gündüz / Gece Teması">
+          <svg id="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <svg id="theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Ana Çalışma Alanı -->
+    <main id="workspace-grid" class="workspace-grid" data-mobile-tab="vakitler">
+      <!-- Sol Panel: Namaz Vakitleri -->
+      <section id="prayer-panel" class="panel" aria-labelledby="prayer-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="prayer-heading" class="panel-title">Namaz Vakitleri</h2>
+            <p id="prayer-method-subtitle" class="panel-subtitle">Diyanet İşleri • Yerel Saat</p>
+          </div>
+          <button id="btn-today" class="pill-btn" type="button" style="display:none">Bugüne Dön</button>
+        </div>
+
+        <!-- Tarih Seçici -->
+        <div class="date-bar">
+          <button id="btn-prev-day" class="date-nav-btn" type="button" aria-label="Önceki gün">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+          </button>
+          <div class="date-text">
+            <div id="date-gregorian" class="date-gregorian">26 Aralık 2026, Cumartesi</div>
+            <div id="date-hijri" class="date-hijri">17 Recep 1448</div>
+          </div>
+          <button id="btn-next-day" class="date-nav-btn" type="button" aria-label="Sonraki gün">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Sıradaki Vakit + Güneş Yayı -->
+        <div class="hero-vakit">
+          <div class="hero-top">
+            <div>
+              <div class="hero-label">Sıradaki Vakit</div>
+              <div id="hero-next-name" class="hero-next-name">Yatsı</div>
+            </div>
+            <div class="hero-countdown-box">
+              <div id="hero-countdown" class="hero-countdown">00:00:00</div>
+              <div id="hero-countdown-sub" class="hero-countdown-sub">kalan süre</div>
+            </div>
+          </div>
+
+          <div class="solar-arc-wrap" aria-hidden="true">
+            <svg id="solar-arc-svg" class="solar-arc-svg" viewBox="0 0 360 58" preserveAspectRatio="none">
+              <path d="M 16 48 Q 180 -6 344 48" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2" stroke-dasharray="4 4" />
+              <path id="solar-arc-progress" d="M 16 48 Q 180 -6 344 48" fill="none" stroke="#f0c869" stroke-width="2.6" stroke-linecap="round" />
+              <line x1="12" y1="48" x2="348" y2="48" stroke="rgba(255,255,255,0.25)" stroke-width="1" />
+              <g id="solar-orb" transform="translate(180, 21)">
+                <circle r="8" fill="rgba(240, 200, 105, 0.28)" />
+                <circle r="4.5" fill="#f6d57a" />
+              </g>
+            </svg>
+          </div>
+
+          <div class="hero-footer">
+            <span id="hero-current-info">Mevcut vakit: Akşam</span>
+            <span id="prayer-source-tag" class="source-tag">Çevrimdışı Hesap</span>
+          </div>
+        </div>
+
+        <!-- Kerahat Uyarısı -->
+        <div id="kerahat-banner" class="kerahat-banner hidden" role="status">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M12 8v4M12 16h.01" />
+          </svg>
+          <span id="kerahat-text"></span>
+        </div>
+
+        <!-- 6 Vakit Listesi -->
+        <div id="prayer-list" class="prayer-list" role="list"></div>
+      </section>
+
+      <!-- Sağ Panel: Kıble Bulucu & Pusula -->
+      <section id="compass-panel" class="panel" aria-labelledby="compass-heading">
+        <div class="panel-header">
+          <div>
+            <h2 id="compass-heading" class="panel-title">Kıble &amp; Pusula</h2>
+            <p id="compass-coord-subtitle" class="panel-subtitle mono">41.008°K, 28.978°D</p>
+          </div>
+          <div class="segmented" role="tablist" aria-label="Pusula modu">
+            <button id="mode-qibla" class="active" type="button" role="tab" aria-selected="true">Kıble</button>
+            <button id="mode-classic" type="button" role="tab" aria-selected="false">Pusula</button>
+          </div>
+        </div>
+
+        <div class="compass-stage">
+          <!-- Canlı Yönlendirme Şeridi -->
+          <div id="guidance-strip" class="guidance-strip" role="status" aria-live="polite">
+            <div>
+              <div id="guidance-main" class="guidance-main">Sağa 152° dönün</div>
+              <div id="guidance-sub" class="guidance-sub">Kıble işaretini üst çizgiye getirin</div>
+            </div>
+            <div class="heading-readout">
+              <div id="heading-deg" class="heading-deg">0°</div>
+              <div id="heading-dir" class="heading-dir">Kuzey</div>
+            </div>
+          </div>
+
+          <!-- Hassas SVG Pusula Kadranı -->
+          <div id="compass-dial-container" class="compass-dial-container" title="Kadranı sürükleyerek döndürebilirsiniz">
+            <svg id="compass-svg" class="compass-svg" viewBox="0 0 320 320" role="img" aria-label="İnteraktif Kıble ve Pusula Kadranı">
+              <defs>
+                <linearGradient id="bezelGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="var(--dial-bezel-1)" />
+                  <stop offset="100%" stop-color="var(--dial-bezel-2)" />
+                </linearGradient>
+                <radialGradient id="faceGrad" cx="50%" cy="45%" r="55%">
+                  <stop offset="0%" stop-color="var(--bg-elevated)" />
+                  <stop offset="100%" stop-color="var(--dial-face)" />
+                </radialGradient>
+              </defs>
+
+              <!-- Sabit Üst Hedef Çizgisi (Lubber Line) -->
+              <polygon points="160,3 153,16 167,16" fill="var(--brass)" />
+
+              <!-- Dış Pirinç / Taş Çerçeve -->
+              <circle cx="160" cy="160" r="144" fill="url(#bezelGrad)" />
+              <circle class="compass-bezel-ring" cx="160" cy="160" r="141" fill="none" stroke="var(--border-strong)" stroke-width="1.5" />
+
+              <!-- İç Kadran Zemini -->
+              <circle cx="160" cy="160" r="133" fill="url(#faceGrad)" stroke="var(--border)" stroke-width="1" />
+              <circle cx="160" cy="160" r="92" fill="none" stroke="var(--border)" stroke-width="0.9" stroke-dasharray="2 4" />
+
+              <!-- Dönen Pusula Gülü Grubu -->
+              <g id="compass-rotor" transform="rotate(0 160 160)">
+                <!-- Derece Çentikleri (JS ile doldurulur) -->
+                <g id="compass-ticks"></g>
+
+                <!-- Ana ve Ara Yön Etiketleri -->
+                <g font-family="var(--font-sans)" font-weight="700" text-anchor="middle" dominant-baseline="central">
+                  <text x="160" y="54" font-size="16" fill="var(--dial-north)">K</text>
+                  <text x="266" y="160" font-size="14" fill="var(--text)">D</text>
+                  <text x="160" y="266" font-size="14" fill="var(--text)">G</text>
+                  <text x="54" y="160" font-size="14" fill="var(--text)">B</text>
+                </g>
+                <g font-family="var(--font-sans)" font-weight="600" font-size="10.5" fill="var(--text-muted)" text-anchor="middle" dominant-baseline="central">
+                  <text x="234" y="86">KD</text>
+                  <text x="234" y="234">GD</text>
+                  <text x="86" y="234">GB</text>
+                  <text x="86" y="86">KB</text>
+                </g>
+
+                <!-- İnce Pusula Yıldızı -->
+                <g opacity="0.22">
+                  <polygon points="160,78 167,153 160,160 153,153" fill="var(--dial-north)" />
+                  <polygon points="160,242 167,167 160,160 153,167" fill="var(--text)" />
+                  <polygon points="242,160 167,167 160,160 167,153" fill="var(--text)" />
+                  <polygon points="78,160 153,167 160,160 153,153" fill="var(--text)" />
+                </g>
+
+                <!-- Güneş Azimut İşareti (Gündüz saatlerinde) -->
+                <g id="sun-marker-group" transform="rotate(180 160 160)">
+                  <line x1="160" y1="36" x2="160" y2="48" stroke="var(--brass)" stroke-width="1.5" stroke-dasharray="2 2" opacity="0.7" />
+                  <circle cx="160" cy="34" r="6" fill="var(--brass-bright)" stroke="var(--bg-elevated)" stroke-width="1.5" />
+                </g>
+
+                <!-- Kıble İbresi & Kâbe İşareti -->
+                <g id="qibla-needle-group" transform="rotate(151.6 160 160)">
+                  <!-- İbre Gövdesi -->
+                  <line x1="160" y1="160" x2="160" y2="44" stroke="var(--brass)" stroke-width="3" stroke-linecap="round" />
+                  <polygon points="160,34 152,50 160,46 168,50" fill="var(--brass)" />
+                  <!-- Kâbe Simgesi -->
+                  <g transform="translate(160, 90)">
+                    <circle r="13" fill="var(--emerald)" stroke="var(--brass)" stroke-width="1.6" />
+                    <rect x="-5.5" y="-5.5" width="11" height="11" rx="1.2" fill="#181b1a" stroke="#e6c068" stroke-width="1" />
+                    <line x1="-5.5" y1="-2" x2="5.5" y2="-2" stroke="#e6c068" stroke-width="1.3" />
+                  </g>
+                </g>
+
+                <!-- Klasik Mod İbresi (Kuzey-Güney) -->
+                <g id="classic-needle-group" style="display:none">
+                  <polygon points="160,64 168,160 160,152 152,160" fill="var(--dial-north)" />
+                  <polygon points="160,256 168,160 160,168 152,160" fill="var(--text-muted)" />
+                </g>
+              </g>
+
+              <!-- Merkez Su Terazisi (Gerçek İvmeölçer / Jiroskop Eğimi) -->
+              <g id="spirit-level-group" aria-hidden="true">
+                <circle cx="160" cy="160" r="19" fill="var(--bg-elevated)" fill-opacity="0.92" stroke="var(--border-strong)" stroke-width="1.3" />
+                <circle id="level-target-ring" cx="160" cy="160" r="7" fill="none" stroke="var(--brass)" stroke-width="1" stroke-dasharray="2 2" />
+                <line x1="146" y1="160" x2="174" y2="160" stroke="var(--border)" stroke-width="0.7" />
+                <line x1="160" y1="146" x2="160" y2="174" stroke="var(--border)" stroke-width="0.7" />
+                <circle id="level-bubble" cx="160" cy="160" r="5" fill="var(--emerald)" stroke="var(--bg-elevated)" stroke-width="1.2" />
+              </g>
+            </svg>
+          </div>
+
+          <!-- Canlı Donanım Sensör Durum Banner'ı -->
+          <div id="sensor-status-banner" class="sensor-status-banner" role="status">
+            <span id="sensor-status-dot" class="status-dot" aria-hidden="true"></span>
+            <span id="sensor-status-text">Gerçek GPS ve pusula sensörünü başlatmak için dokunun.</span>
+          </div>
+
+          <!-- Kıble & Sensör İstatistik Kutuları -->
+          <div class="compass-metrics">
+            <div class="metric-box">
+              <div class="metric-label">Kıble Açısı</div>
+              <div id="metric-qibla-angle" class="metric-value">151.6° GD</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Kâbe Mesafe</div>
+              <div id="metric-kaaba-dist" class="metric-value">2.405 km</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-label">Manyetik Sapma</div>
+              <div id="metric-declination" class="metric-value">+6.1° D</div>
+            </div>
+          </div>
+
+          <!-- Canlı GPS & Donanım Telemetri Şeridi -->
+          <div class="telemetry-strip">
+            <span id="telemetry-gps">GPS: Hazır</span>
+            <span class="telemetry-sep" aria-hidden="true">•</span>
+            <span id="telemetry-compass">Pusula: Bekleniyor</span>
+            <span class="telemetry-sep" aria-hidden="true">•</span>
+            <span id="telemetry-level">Eğim: Yatay</span>
+          </div>
+
+          <!-- Gerçek Sensör Kontrolleri -->
+          <div class="compass-controls">
+            <div class="sensor-row">
+              <button id="btn-enable-sensor" class="pill-btn primary" type="button" style="flex:1;justify-content:center">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
+                </svg>
+                <span id="btn-sensor-label">Gerçek GPS &amp; Pusulayı Başlat</span>
+              </button>
+
+              <button id="btn-open-calibration" class="pill-btn" type="button">
+                Kalibrasyon
+              </button>
+            </div>
+
+            <!-- Güneşe Göre Kıble İpucu -->
+            <div class="solar-qibla-card">
+              <svg class="solar-qibla-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+              <div>
+                <strong>Güneş ile Doğrulama:</strong>
+                <span id="solar-qibla-text">Hesaplanıyor...</span>
+              </div>
+            </div>
+
+            <!-- Masaüstü / Sensörsüz Cihazlar İçin Katlanabilir Test Aracı -->
+            <details id="manual-test-details" class="manual-details">
+              <summary>Sensörsüz cihazda kadranı manuel test et</summary>
+              <div class="sim-slider-box">
+                <div class="sim-slider-head">
+                  <label for="sim-heading-slider">Kadran Açısı (Manuel Test)</label>
+                  <button id="btn-snap-qibla" type="button" style="color:var(--brass);font-weight:600;font-size:0.75rem">Kıbleye Hizala</button>
+                </div>
+                <input id="sim-heading-slider" class="sim-slider" type="range" min="0" max="359" value="0" aria-label="Pusula açısını manuel ayarla" />
+              </div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mobil Alt Gezinme -->
+  <nav class="mobile-nav" aria-label="Ana gezinme">
+    <button id="nav-vakitler" class="active" type="button">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </svg>
+      <span>Vakitler</span>
+    </button>
+    <button id="nav-pusula" type="button">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" />
+        <polygon points="15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5" />
+      </svg>
+      <span>Kıble &amp; Pusula</span>
+    </button>
+    <button id="nav-imsakiye" type="button">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="4" width="18" height="18" rx="2" />
+        <path d="M16 2v4M8 2v4M3 10h18" />
+      </svg>
+      <span>İmsakiye</span>
+    </button>
+  </nav>
+
+  <!-- Modal 1: Konum Seçici -->
+  <div id="modal-location" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-loc-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-loc-title">Konum Seç</h2>
+        <button class="icon-btn modal-close" type="button" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <button id="btn-detect-gps" class="gps-banner-btn" type="button">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+          </svg>
+          <span>GPS ile Otomatik Konumumu Bul</span>
+        </button>
+
+        <div class="search-input-wrap">
+          <svg class="search-input-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input id="city-search-input" class="search-input" type="search" placeholder="İl, ilçe veya dünya şehri ara (ör. Ankara, Mekke)..." autocomplete="off" />
+        </div>
+
+        <div id="city-results" class="city-list"></div>
+
+        <div class="manual-coords">
+          <div class="setting-label">Özel Koordinat Gir (İsteğe Bağlı)</div>
+          <div class="manual-coords-grid">
+            <input id="manual-lat" class="field-input mono" type="number" step="0.0001" placeholder="Enlem (41.0082)" />
+            <input id="manual-lng" class="field-input mono" type="number" step="0.0001" placeholder="Boylam (28.9784)" />
+            <button id="btn-apply-coords" class="pill-btn primary" type="button">Uygula</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: 30 Günlük İmsakiye -->
+  <div id="modal-imsakiye" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-ims-title">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="modal-ims-title">30 Günlük İmsakiye</h2>
+          <div id="imsakiye-subtitle" class="panel-subtitle">İstanbul • Diyanet İşleri</div>
+        </div>
+        <button class="icon-btn modal-close" type="button" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="imsakiye-table-wrap">
+          <table class="imsakiye-table">
+            <thead>
+              <tr>
+                <th>Tarih</th>
+                <th>İmsak</th>
+                <th>Güneş</th>
+                <th>Öğle</th>
+                <th>İkindi</th>
+                <th>Akşam</th>
+                <th>Yatsı</th>
+              </tr>
+            </thead>
+            <tbody id="imsakiye-tbody" class="mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Ayarlar -->
+  <div id="modal-settings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-set-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-set-title">Hesaplama ve Bildirim Ayarları</h2>
+        <button class="icon-btn modal-close" type="button" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="setting-group">
+          <label class="setting-label" for="select-method">Hesaplama Yöntemi</label>
+          <select id="select-method" class="field-input">
+            <option value="DIYANET">Diyanet İşleri Başkanlığı (Türkiye)</option>
+            <option value="MWL">Dünya İslam Birliği (MWL)</option>
+            <option value="UMM_AL_QURA">Ümmü’l-Kura (Mekke)</option>
+            <option value="ISNA">Kuzey Amerika (ISNA)</option>
+            <option value="EGYPT">Mısır Genel Kurumu</option>
+            <option value="KARACHI">Karaçi İslam Bilimleri</option>
+          </select>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label" for="select-asr">İkindi Mezhep Hesabı</label>
+          <select id="select-asr" class="field-input">
+            <option value="SHAFI">Standart (Şâfiî / Diyanet — 1x gölge)</option>
+            <option value="HANAFI">Hanefî (2x gölge)</option>
+          </select>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-switch-row">
+            <div>
+              <div class="setting-label" style="margin:0">Çevrimiçi Diyanet API Eşitleme</div>
+              <div class="setting-help" style="margin:0">İnternet varsa Aladhan Diyanet takvimi ile senkronize eder.</div>
+            </div>
+            <input id="toggle-online-api" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-switch-row">
+            <div>
+              <div class="setting-label" style="margin:0">Gerçek Kuzey (Manyetik Sapma) Düzeltmesi</div>
+              <div class="setting-help" style="margin:0">Konuma göre manyetik sapmayı (Türkiye’de ~+6°D) otomatik uygular.</div>
+            </div>
+            <input id="toggle-true-north" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-switch-row">
+            <div>
+              <div class="setting-label" style="margin:0">Hizalama Titreşimi &amp; Sesli Uyarı</div>
+              <div class="setting-help" style="margin:0">Kıble hizalandığında ve hatırlatıcılı vakit girdiğinde uyarır.</div>
+            </div>
+            <input id="toggle-sound" type="checkbox" checked />
+          </div>
+        </div>
+
+        <button id="btn-test-chime" class="pill-btn" type="button">Vakit Uyarı Sesini Dinle</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Pusula Kalibrasyon Rehberi -->
+  <div id="modal-calibration" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-cal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-cal-title">Pusula Kalibrasyon Rehberi</h2>
+        <button class="icon-btn modal-close" type="button" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="calib-steps">
+          <div class="calib-step">
+            <span class="calib-num">1</span>
+            <div><strong>Telefonu yatay tutun:</strong> Pusulayı yere paralel tutmak manyetometre sapmasını azaltır.</div>
+          </div>
+          <div class="calib-step">
+            <span class="calib-num">2</span>
+            <div><strong>Havada 8 çizin:</strong> Cihazı bileğinizle 2-3 kez geniş bir sonsuzluk (∞) şeklinde çevirerek sensörü kalibre edin.</div>
+          </div>
+          <div class="calib-step">
+            <span class="calib-num">3</span>
+            <div><strong>Manyetik alanlardan uzaklaşın:</strong> Mıknatıslı telefon kılıfları, hoparlörler ve metal masalar yönü saptırabilir.</div>
+          </div>
+          <div class="calib-step">
+            <span class="calib-num">4</span>
+            <div><strong>Güneş ile doğrulayın:</strong> Gündüz saatlerinde kadrandaki sarı Güneş noktasını gökyüzündeki Güneş ile eşleştirerek Kıble yönünü %100 doğrulayabilirsiniz.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

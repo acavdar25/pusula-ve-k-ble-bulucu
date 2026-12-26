@@ -51,8 +51,5 @@ jobs:
           else
             gh release create v1.1.0 ikra-v1.1.0.apk \
               --title "İkra Android v1.1.0" \
-              --notes "Uygulama adı **İkra** olarak güncellendi ve ilk açılışa *“Yaratan Rabbinin adıyla...”* karşılama ekranı eklendi.
-
-### Kurulum
-Aşağıdaki **ikra-v1.1.0.apk** dosyasını Android telefonunuza indirip kurun (Android 8.0+)."
+              --notes "Uygulama adı İkra olarak güncellendi ve ilk açılışa 'Yaratan Rabbinin adıyla...' karşılama ekranı eklendi. Android 8.0+ için ikra-v1.1.0.apk dosyasını indirip kurabilirsiniz."
           fi

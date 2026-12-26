@@ -1,6 +1,6 @@
-# Mîkat — Pusula, Kıble Bulucu ve Namaz Vakitleri
+# İkra — Pusula, Kıble Bulucu ve Namaz Vakitleri
 
-Konumunuza göre doğru namaz vakitlerini, büyük daire (great-circle) hassasiyetinde Kıble yönünü ve Güneş destekli pusulayı bir araya getiren, çevrimdışı çalışabilen (PWA) web uygulaması.
+*Yaratan Rabbinin adıyla...* Konumunuza göre doğru namaz vakitlerini, büyük daire (great-circle) hassasiyetinde Kıble yönünü ve Güneş destekli pusulayı bir araya getiren Web/PWA ve saf yerel Android (Kotlin) uygulaması.
 
 ## Özellikler
 

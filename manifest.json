@@ -1,10 +1,10 @@
 {
-  "name": "Mîkat — Pusula, Kıble ve Namaz Vakitleri",
-  "short_name": "Mîkat",
-  "description": "Konuma göre namaz vakitleri, canlı Kıble bulucu ve hassas pusula.",
+  "name": "İkra — Pusula, Kıble ve Namaz Vakitleri",
+  "short_name": "İkra",
+  "description": "Yaratan Rabbinin adıyla — Konuma göre namaz vakitleri, canlı Kıble bulucu ve hassas pusula.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f4f1ea",
+  "background_color": "#153d34",
   "theme_color": "#1d5447",
   "lang": "tr",
   "icons": [

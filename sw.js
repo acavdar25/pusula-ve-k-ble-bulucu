@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mikat-v2';
+const CACHE_NAME = 'ikra-v3';
 const ASSETS = [
   './',
   './index.html',

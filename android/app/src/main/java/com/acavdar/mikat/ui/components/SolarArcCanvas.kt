@@ -43,7 +43,7 @@ fun SolarArcCanvas(
         // Kesikli tam güneş yayı
         val fullPath = Path().apply {
             moveTo(padX, baseY)
-            quadraticBezierTo(midX, ctrlY, size.width - padX, baseY)
+            quadraticTo(midX, ctrlY, size.width - padX, baseY)
         }
         drawPath(
             path = fullPath,

@@ -1,8 +1,12 @@
 package com.acavdar.mikat.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -32,6 +36,7 @@ import com.acavdar.mikat.sensors.GpsTelemetry
 import com.acavdar.mikat.ui.components.HorologicalCompass
 import com.acavdar.mikat.ui.components.SolarArcCanvas
 import com.acavdar.mikat.ui.theme.LocalMikatColors
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -73,42 +78,49 @@ fun MikatAppRoot(
     var showLocationDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
+    var showSplash by remember { mutableStateOf(true) }
 
-    Scaffold(
-        containerColor = cs.background,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = cs.background,
-                    titleContentColor = cs.onBackground
-                ),
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(cs.primary),
-                            contentAlignment = Alignment.Center
+    LaunchedEffect(Unit) {
+        delay(2300L)
+        showSplash = false
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = cs.background,
+            topBar = {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = cs.background,
+                        titleContentColor = cs.onBackground
+                    ),
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Explore,
-                                contentDescription = null,
-                                tint = cs.onPrimary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = "Mîkat",
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 19.sp,
-                                lineHeight = 20.sp
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(cs.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Explore,
+                                    contentDescription = null,
+                                    tint = cs.onPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    text = "İkra",
+                                    fontFamily = FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 19.sp,
+                                    lineHeight = 20.sp
+                                )
                             Text(
                                 text = prefs.location.name,
                                 fontSize = 12.sp,
@@ -232,6 +244,15 @@ fun MikatAppRoot(
                 )
                 MainTab.IMSAKIYE -> ImsakiyeTab(prefs = prefs)
             }
+        }
+        }
+
+        // İlk Açılış Karşılama Ekranı ("Yaratan Rabbinin adıyla...")
+        AnimatedVisibility(
+            visible = showSplash,
+            exit = fadeOut(animationSpec = tween(durationMillis = 600))
+        ) {
+            IkraSplashOverlay(onDismiss = { showSplash = false })
         }
     }
 
@@ -1089,4 +1110,87 @@ private fun CalibrationDialog(onDismiss: () -> Unit) {
             TextButton(onClick = onDismiss) { Text("Anladım") }
         }
     )
+}
+
+@Composable
+private fun IkraSplashOverlay(onDismiss: () -> Unit) {
+    val gold = Color(0xFFF2CE72)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF1D5447), Color(0xFF13362E))
+                )
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = gold.copy(alpha = 0.12f),
+                border = BorderStroke(1.dp, gold.copy(alpha = 0.38f)),
+                modifier = Modifier.size(72.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Explore,
+                        contentDescription = null,
+                        tint = gold,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            Text(
+                text = "İkra",
+                fontFamily = FontFamily.Serif,
+                fontSize = 40.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 1.sp,
+                color = gold
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            Box(
+                modifier = Modifier
+                    .width(64.dp)
+                    .height(1.5.dp)
+                    .background(gold.copy(alpha = 0.55f))
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            Text(
+                text = "Yaratan Rabbinin adıyla...",
+                fontFamily = FontFamily.Serif,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFFAF6EC),
+                textAlign = TextAlign.Center,
+                lineHeight = 32.sp
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = "ALAK SURESİ, 1",
+                fontSize = 11.5.sp,
+                letterSpacing = 1.6.sp,
+                color = Color(0xFFFAF6EC).copy(alpha = 0.62f)
+            )
+        }
+    }
 }

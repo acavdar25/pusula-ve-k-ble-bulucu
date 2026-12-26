@@ -704,7 +704,7 @@ function tickLiveClock() {
       playChime('prayer');
       showToast(`${status.current.meta.name} vakti girdi (${status.current.formatted})`);
       if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(`Mîkat — ${status.current.meta.name} Vakti`, {
+        new Notification(`İkra — ${status.current.meta.name} Vakti`, {
           body: `${state.location.name} için ${status.current.meta.name} vakti girdi (${status.current.formatted}).`
         });
       }
@@ -1009,7 +1009,19 @@ async function autoStartHardwareIfPermitted() {
   }
 }
 
+function initSplash() {
+  const splash = document.getElementById('ikra-splash');
+  if (!splash) return;
+  const dismiss = () => {
+    splash.classList.add('is-hidden');
+    setTimeout(() => splash.remove(), 700);
+  };
+  splash.addEventListener('click', dismiss, { once: true });
+  setTimeout(dismiss, 2300);
+}
+
 function init() {
+  initSplash();
   applyTheme();
   buildCompassTicks();
   setupDialDrag();

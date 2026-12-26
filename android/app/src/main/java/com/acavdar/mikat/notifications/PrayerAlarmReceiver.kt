@@ -39,7 +39,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         if (canNotify) {
             val notification = NotificationCompat.Builder(context, PrayerAlarmScheduler.CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("Mîkat — ${prayerKey.titleTr} Vakti")
+                .setContentTitle("İkra — ${prayerKey.titleTr} Vakti")
                 .setContentText("$cityName için ${prayerKey.titleTr} vakti girdi ($timeStr).")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)

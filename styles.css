@@ -155,6 +155,92 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 }
 
 /* ==========================================================================
+   Açılış Ekranı (İkra — Yaratan Rabbinin adıyla...)
+   ========================================================================== */
+.ikra-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: radial-gradient(circle at 50% 35%, hsl(168, 46%, 22%) 0%, hsl(172, 48%, 12%) 100%);
+  color: hsl(40, 42%, 96%);
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), visibility 650ms ease;
+}
+
+.ikra-splash.is-hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ikra-splash-inner {
+  text-align: center;
+  max-width: 380px;
+  animation: ikraFadeRise 720ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+.ikra-splash-emblem {
+  width: 68px;
+  height: 68px;
+  margin: 0 auto 18px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  color: hsl(42, 82%, 70%);
+  background: hsla(42, 82%, 70%, 0.1);
+  border: 1px solid hsla(42, 82%, 70%, 0.35);
+}
+
+.ikra-splash-brand {
+  font-family: var(--font-serif);
+  font-size: 2.35rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+  color: hsl(42, 85%, 74%);
+}
+
+.ikra-splash-rule {
+  width: 56px;
+  height: 1.5px;
+  margin: 18px auto;
+  background: linear-gradient(90deg, transparent, hsl(42, 80%, 68%), transparent);
+}
+
+.ikra-splash-verse {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.42rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  color: hsl(40, 44%, 97%);
+}
+
+.ikra-splash-ref {
+  margin-top: 10px;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: hsla(40, 40%, 92%, 0.65);
+}
+
+@keyframes ikraFadeRise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ==========================================================================
    Üst Çubuk (Header)
    ========================================================================== */
 .app-shell {

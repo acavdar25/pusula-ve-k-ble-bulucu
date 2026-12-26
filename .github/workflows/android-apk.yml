@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build & Publish Android APK
 
 on:
   push:
@@ -7,6 +7,9 @@ on:
       - 'android/**'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -30,8 +33,21 @@ jobs:
         working-directory: android
         run: gradle testDebugUnitTest assembleRelease --no-daemon
 
+      - name: Prepare named APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk mikat-v1.0.0.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mikat-android-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: mikat-v1.0.0-apk
+          path: mikat-v1.0.0.apk
+
+      - name: Attach APK to v1.0.0 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 mikat-v1.0.0.apk --clobber
+          else
+            gh release create v1.0.0 mikat-v1.0.0.apk --title "Mîkat Android v1.0.0" --notes "Mîkat saf yerel Android (Kotlin) sürümü."
+          fi

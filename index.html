@@ -583,13 +583,22 @@
       </div>
       <div class="modal-body">
         <div class="setting-group">
-          <label class="setting-label" for="select-sound-mode">Ezan / Bildirim Sesi</label>
+          <label class="setting-label" for="select-sound-mode">Ezan ve Bildirim Sesi</label>
           <select id="select-sound-mode" class="field-input">
-            <option value="ezan_kisa">Kısa Ezan (11 sn — 4 Tekbir)</option>
-            <option value="ezan_uzun">Uzun Ezan (86 sn — Tam Ezan)</option>
-            <option value="chime">Dingin Melodik Tını</option>
+            <option value="ezan_kisa">Kısa Kâbe Ezanı (18–20 sn — 5 Farklı Müezzin)</option>
+            <option value="ezan_uzun">Uzun Kâbe Ezanı (Tam Ezan — 5 Farklı Müezzin)</option>
+            <option value="hicaz">Hicaz Makamı Melodisi</option>
+            <option value="crystal_bell">Kristal Huzur Çanı</option>
+            <option value="chime">Dingin Armonik Tını</option>
+            <option value="vibrate">Sadece Titreşim</option>
             <option value="silent">Sessiz (Sadece Bildirim)</option>
           </select>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label">5 Vakit Kâbe (Mescid-i Haram) Müezzinleri</div>
+          <div class="setting-help" style="margin-bottom:8px">Her vakit için farklı Kâbe müezzini seçebilir ve ▶ ile dinleyebilirsiniz.</div>
+          <div id="muezzin-list" class="muezzin-list"></div>
         </div>
 
         <div class="setting-group">
@@ -605,10 +614,30 @@
         <div class="setting-group">
           <div class="setting-switch-row">
             <div>
+              <div class="setting-label" style="margin:0">Vakit Çıkış (Kerahat) Uyarısı</div>
+              <div class="setting-help" style="margin:0">Vaktin çıkmasına 20 dakika kala hatırlatır.</div>
+            </div>
+            <input id="toggle-kerahat-exit" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-switch-row">
+            <div>
               <div class="setting-label" style="margin:0">Cuma Namazı Hatırlatıcısı</div>
               <div class="setting-help" style="margin:0">Cuma günleri Öğle vaktinden 45 dk önce hatırlatır.</div>
             </div>
             <input id="toggle-friday-reminder" type="checkbox" checked />
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-switch-row">
+            <div>
+              <div class="setting-label" style="margin:0">Cuma Vaktinde Sessize Al Hatırlatması</div>
+              <div class="setting-help" style="margin:0">Cuma Öğleden 15 dk önce sessize alma uyarısı verir (Android APK’da telefonu otomatik sessize alır).</div>
+            </div>
+            <input id="toggle-friday-silent" type="checkbox" checked />
           </div>
         </div>
 
@@ -662,7 +691,10 @@
           </div>
         </div>
 
-        <button id="btn-test-chime" class="pill-btn" type="button">Vakit Uyarı Sesini Dinle</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="btn-test-chime" class="pill-btn primary" type="button">Seçili Sesi Dinle</button>
+          <button id="btn-check-web-update" class="pill-btn" type="button">Güncellemeleri Denetle</button>
+        </div>
       </div>
     </div>
   </div>
@@ -694,6 +726,18 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Otomatik Sürüm Güncelleme Bildirim Şeridi -->
+  <div id="update-banner" class="update-banner" role="alert" aria-live="polite" hidden>
+    <div class="update-banner-text">
+      <strong>Yeni Güncelleme Mevcut!</strong>
+      <span>İkra’nın en güncel sürümü hazır.</span>
+    </div>
+    <div class="update-banner-actions">
+      <button id="btn-apply-web-update" class="pill-btn primary" type="button">Güncelle</button>
+      <button id="btn-dismiss-web-update" class="icon-btn" type="button" aria-label="Kapat">✕</button>
     </div>
   </div>
 

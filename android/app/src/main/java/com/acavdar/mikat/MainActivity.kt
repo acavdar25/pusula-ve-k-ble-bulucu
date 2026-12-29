@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -106,6 +108,23 @@ class MainActivity : ComponentActivity() {
             val prefs by prefsFlow.collectAsState()
             val compass by compassManager.telemetry.collectAsState()
             val gps by locationManager.telemetry.collectAsState()
+
+            var availableUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+            var updateDownloadProgress by remember { mutableStateOf<Float?>(null) }
+            var updateErrorText by remember { mutableStateOf<String?>(null) }
+            var cachedApkFile by remember { mutableStateOf<File?>(null) }
+            var isCheckingUpdate by remember { mutableStateOf(false) }
+
+            // Uygulama açılışında arka planda otomatik yeni sürüm kontrolü
+            LaunchedEffect(Unit) {
+                delay(1800L)
+                val info = withContext(Dispatchers.IO) {
+                    AppUpdateChecker.checkForUpdate(this@MainActivity)
+                }
+                if (info != null) {
+                    availableUpdate = info
+                }
+            }
 
             val zoneId = remember(prefs.location.timeZoneId) {
                 runCatching { ZoneId.of(prefs.location.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
@@ -244,8 +263,12 @@ class MainActivity : ComponentActivity() {
                         val alarmsChanged = updated.method != prefs.method ||
                             updated.asrSchool != prefs.asrSchool ||
                             updated.preAlertMinutes != prefs.preAlertMinutes ||
+                            updated.kerahatExitAlertEnabled != prefs.kerahatExitAlertEnabled ||
                             updated.fridayReminderEnabled != prefs.fridayReminderEnabled ||
-                            updated.alarmSoundMode != prefs.alarmSoundMode
+                            updated.autoSilentFridayEnabled != prefs.autoSilentFridayEnabled ||
+                            updated.autoSilentPrayerMinutes != prefs.autoSilentPrayerMinutes ||
+                            updated.alarmSoundMode != prefs.alarmSoundMode ||
+                            updated.prayerVoices != prefs.prayerVoices
 
                         prefsFlow.value = updated
                         prefsStore.save(updated)
@@ -259,6 +282,71 @@ class MainActivity : ComponentActivity() {
                     },
                     onHapticTick = { strong ->
                         if (prefs.hapticFeedback) pulseHaptic(strong)
+                    },
+                    availableUpdate = availableUpdate,
+                    updateDownloadProgress = updateDownloadProgress,
+                    updateErrorText = updateErrorText,
+                    onDismissUpdate = {
+                        if (updateDownloadProgress == null) {
+                            availableUpdate = null
+                            updateErrorText = null
+                        }
+                    },
+                    onStartUpdateDownload = { info ->
+                        if (updateDownloadProgress != null) return@MikatAppRoot
+                        updateErrorText = null
+                        val existing = cachedApkFile
+                        if (existing != null && existing.exists() && existing.length() > 100_000L) {
+                            val launched = AppUpdateChecker.launchApkInstaller(this@MainActivity, existing)
+                            if (!launched) {
+                                updateErrorText = "Lütfen açılan ekrandan 'Bilinmeyen uygulamalara izin ver' seçeneğini aktif edip tekrar Güncelle'ye dokunun."
+                            }
+                            return@MikatAppRoot
+                        }
+                        lifecycleScope.launch {
+                            updateDownloadProgress = 0.01f
+                            val file = withContext(Dispatchers.IO) {
+                                AppUpdateChecker.downloadApk(
+                                    context = this@MainActivity,
+                                    downloadUrl = info.apkDownloadUrl
+                                ) { p ->
+                                    runOnUiThread { updateDownloadProgress = p }
+                                }
+                            }
+                            updateDownloadProgress = null
+                            if (file == null) {
+                                updateErrorText = "Güncelleme dosyası indirilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin."
+                            } else {
+                                cachedApkFile = file
+                                val launched = AppUpdateChecker.launchApkInstaller(this@MainActivity, file)
+                                if (!launched) {
+                                    updateErrorText = "Lütfen açılan ekrandan kurulum iznini verip geri dönün ve tekrar 'Şimdi Güncelle'ye dokunun."
+                                }
+                            }
+                        }
+                    },
+                    onManualCheckUpdate = {
+                        if (isCheckingUpdate) return@MikatAppRoot
+                        isCheckingUpdate = true
+                        Toast.makeText(this@MainActivity, "Güncellemeler denetleniyor…", Toast.LENGTH_SHORT).show()
+                        lifecycleScope.launch {
+                            val info = withContext(Dispatchers.IO) {
+                                AppUpdateChecker.checkForUpdate(this@MainActivity)
+                            }
+                            isCheckingUpdate = false
+                            if (info != null) {
+                                updateErrorText = null
+                                cachedApkFile = null
+                                availableUpdate = info
+                            } else {
+                                val ver = AppUpdateChecker.getCurrentVersionName(this@MainActivity)
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "İkra zaten güncel (v$ver)",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                     }
                 )
             }

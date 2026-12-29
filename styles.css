@@ -1504,6 +1504,109 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   transform: translateX(-50%) translateY(0);
 }
 
+/* 5 Vakit Kâbe Müezzin Seçici */
+.muezzin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.muezzin-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.muezzin-row.is-playing {
+  border-color: var(--emerald);
+  background: var(--aligned-soft);
+}
+
+.muezzin-prayer-tag {
+  font-size: 0.78rem;
+  font-weight: 700;
+  min-width: 56px;
+  color: var(--text);
+}
+
+.muezzin-select {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.muezzin-play-btn {
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--emerald);
+  color: var(--emerald-ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.muezzin-play-btn.playing {
+  background: var(--brass);
+  color: #161817;
+}
+
+/* Otomatik Sürüm Güncelleme Şeridi */
+.update-banner {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(480px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  border: 1.5px solid var(--brass);
+  box-shadow: var(--shadow-md);
+  z-index: 260;
+}
+
+.update-banner[hidden] {
+  display: none;
+}
+
+.update-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.8rem;
+}
+
+.update-banner-text strong {
+  color: var(--emerald);
+  font-size: 0.86rem;
+}
+
+[data-theme="dark"] .update-banner-text strong {
+  color: var(--brass-bright);
+}
+
+.update-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 /* Mobil Alt Gezinme Çubuğu */
 .mobile-nav {
   display: none;

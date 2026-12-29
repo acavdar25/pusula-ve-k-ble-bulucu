@@ -14,10 +14,11 @@ import androidx.core.app.NotificationCompat
 import com.acavdar.mikat.MainActivity
 import com.acavdar.mikat.R
 import com.acavdar.mikat.core.AlarmSoundMode
+import com.acavdar.mikat.core.MuezzinVoice
 
 /**
- * Uzun (86 sn) veya Kısa (11 sn) ezanı telefon kilitliyken bile kesintisiz çalan
- * ve bildirim çubuğunda "Ezanı Durdur" düğmesi sunan Android ön-plan servisi.
+ * Her vakte özel seçilen Kâbe müezzininin Kısa veya Uzun ezanını telefon kilitliyken bile
+ * kesintisiz çalan ve bildirimde "Ezanı Durdur" düğmesi sunan Android ön-plan servisi.
  */
 class EzanPlayerService : Service() {
 
@@ -34,9 +35,12 @@ class EzanPlayerService : Service() {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "İkra — Namaz Vakti"
         val body = intent?.getStringExtra(EXTRA_BODY) ?: "Ezan okunuyor..."
         val isLong = intent?.getBooleanExtra(EXTRA_IS_LONG, false) ?: false
+        val voice = runCatching {
+            MuezzinVoice.valueOf(intent?.getStringExtra(EXTRA_VOICE) ?: MuezzinVoice.ALI_MOLLA.name)
+        }.getOrDefault(MuezzinVoice.ALI_MOLLA)
 
         PrayerAlarmScheduler.ensureNotificationChannels(this)
-        val notification = buildPlayingNotification(title, body)
+        val notification = buildPlayingNotification(title, "$body • ${voice.fullName}")
 
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -46,7 +50,7 @@ class EzanPlayerService : Service() {
             }
         }
 
-        startPlayback(if (isLong) R.raw.ezan_uzun else R.raw.ezan_kisa)
+        startPlayback(resolveRawResource(voice, isLong))
         return START_NOT_STICKY
     }
 
@@ -94,6 +98,7 @@ class EzanPlayerService : Service() {
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openPi)
@@ -127,17 +132,29 @@ class EzanPlayerService : Service() {
         const val EXTRA_TITLE = "ezan_title"
         const val EXTRA_BODY = "ezan_body"
         const val EXTRA_IS_LONG = "ezan_is_long"
+        const val EXTRA_VOICE = "ezan_voice"
         private const val NOTIF_ID = 5050
 
         private var previewPlayer: MediaPlayer? = null
 
-        fun playPreview(context: Context, mode: AlarmSoundMode, onEnded: () -> Unit = {}) {
+        fun resolveRawResource(voice: MuezzinVoice, isLong: Boolean): Int = when (voice) {
+            MuezzinVoice.ALI_MOLLA -> if (isLong) R.raw.ezan_sabah_uzun else R.raw.ezan_sabah_kisa
+            MuezzinVoice.ABDULLAH_BASNAWI -> if (isLong) R.raw.ezan_ogle_uzun else R.raw.ezan_ogle_kisa
+            MuezzinVoice.FARUK_HADRAWI -> if (isLong) R.raw.ezan_ikindi_uzun else R.raw.ezan_ikindi_kisa
+            MuezzinVoice.YUNUS_HOCA -> if (isLong) R.raw.ezan_aksam_uzun else R.raw.ezan_aksam_kisa
+            MuezzinVoice.ALI_SAKIR -> if (isLong) R.raw.ezan_yatsi_uzun else R.raw.ezan_yatsi_kisa
+        }
+
+        fun playPreview(context: Context, voice: MuezzinVoice, mode: AlarmSoundMode, onEnded: () -> Unit = {}) {
             stopPreview()
             when (mode) {
                 AlarmSoundMode.EZAN_KISA, AlarmSoundMode.EZAN_UZUN -> {
-                    val resId = if (mode == AlarmSoundMode.EZAN_UZUN) R.raw.ezan_uzun else R.raw.ezan_kisa
+                    val resId = resolveRawResource(voice, isLong = mode == AlarmSoundMode.EZAN_UZUN)
                     runCatching {
-                        val mp = MediaPlayer.create(context.applicationContext, resId) ?: return
+                        val mp = MediaPlayer.create(context.applicationContext, resId) ?: run {
+                            onEnded()
+                            return
+                        }
                         mp.setAudioAttributes(
                             AudioAttributes.Builder()
                                 .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -150,13 +167,16 @@ class EzanPlayerService : Service() {
                         }
                         mp.start()
                         previewPlayer = mp
-                    }
+                    }.onFailure { onEnded() }
                 }
-                AlarmSoundMode.CHIME -> {
-                    PrayerAlarmReceiver.playGentleChimeAsync()
+                AlarmSoundMode.HICAZ_TONE,
+                AlarmSoundMode.CRYSTAL_BELL,
+                AlarmSoundMode.CHIME,
+                AlarmSoundMode.DEFAULT,
+                AlarmSoundMode.VIBRATE_ONLY -> {
+                    PrayerAlarmReceiver.playToneAsync(context, mode)
                     onEnded()
                 }
-                else -> onEnded()
             }
         }
 
@@ -169,7 +189,5 @@ class EzanPlayerService : Service() {
             }
             previewPlayer = null
         }
-
-        fun isPreviewPlaying(): Boolean = runCatching { previewPlayer?.isPlaying == true }.getOrDefault(false)
     }
 }

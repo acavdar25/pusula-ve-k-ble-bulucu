@@ -78,4 +78,32 @@ class MikatCoreTest {
         assertTrue(events.any { it.name.contains("Ramazan") })
         assertTrue(events.any { it.name.contains("Miraç") })
     }
+
+    @Test
+    fun appUpdateCheckerSemverComparisonWorks() {
+        assertTrue(AppUpdateChecker.isNewerVersion("2.2.0", "2.1.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("v3.0.0", "2.9.9"))
+        assertTrue(AppUpdateChecker.isNewerVersion("2.1.1", "2.1.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("2.1.0", "2.1.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("2.0.9", "2.1.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("v2.0.0", "2.1.0"))
+    }
+
+    @Test
+    fun fiveDailyPrayersMapToFiveDistinctKaabaMuezzins() {
+        val fivePrayers = listOf(
+            PrayerKey.IMSAK,
+            PrayerKey.OGLE,
+            PrayerKey.IKINDI,
+            PrayerKey.AKSAM,
+            PrayerKey.YATSI
+        )
+        val voices = fivePrayers.map { MuezzinVoice.defaultFor(it) }
+        assertEquals(5, voices.toSet().size)
+        assertEquals(MuezzinVoice.ALI_MOLLA, MuezzinVoice.defaultFor(PrayerKey.IMSAK))
+        assertEquals(MuezzinVoice.ABDULLAH_BASNAWI, MuezzinVoice.defaultFor(PrayerKey.OGLE))
+        assertEquals(MuezzinVoice.FARUK_HADRAWI, MuezzinVoice.defaultFor(PrayerKey.IKINDI))
+        assertEquals(MuezzinVoice.YUNUS_HOCA, MuezzinVoice.defaultFor(PrayerKey.AKSAM))
+        assertEquals(MuezzinVoice.ALI_SAKIR, MuezzinVoice.defaultFor(PrayerKey.YATSI))
+    }
 }

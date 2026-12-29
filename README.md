@@ -1,43 +1,31 @@
-# İkra — Pusula, Kıble Bulucu ve Namaz Vakitleri
+# İkra — Pusula, Kıble Bulucu ve Namaz Vakitleri (v2.1.0)
 
-*Yaratan Rabbinin adıyla...* Konumunuza göre doğru namaz vakitlerini, büyük daire (great-circle) hassasiyetinde Kıble yönünü ve Güneş destekli pusulayı bir araya getiren Web/PWA ve saf yerel Android (Kotlin) uygulaması.
+*Yaratan Rabbinin adıyla...* Konumunuza göre doğru namaz vakitlerini, 5 vakte özel gerçek Kâbe (Mescid-i Haram) ezanlarını, otomatik Cuma/namaz sessiz modunu, büyük daire (great-circle) hassasiyetinde Kıble yönünü ve harita destekli pusulayı bir araya getiren Web/PWA ve saf yerel Android (Kotlin + Jetpack Compose) uygulaması.
 
-## Özellikler
+## Öne Çıkan Özellikler
 
-- **Konuma Göre Namaz Vakitleri:**
-  - Çevrimdışı astronomik hesaplama motoru (Jean Meeus güneş denklemleri) + isteğe bağlı **Diyanet İşleri (Aladhan API)** eşitleme.
-  - Sıradaki vakte canlı geri sayım (`SS:DD:SN`) ve gün içindeki güneş konumunu gösteren **Güneş Yayı**.
-  - **Hicrî ve Miladî** takvim, günler arası geçiş ve **30 Günlük Aylık İmsakiye** tablosu.
-  - **Kerahat vakti** hatırlatıcısı ve vakit bazlı sesli/tarayıcı bildirimleri.
-  - Diyanet, MWL, Ümmü’l-Kura, ISNA, Mısır, Karaçi yöntemleri ile Standart (Şâfiî) / Hanefî ikindi seçimi.
-- **Kıble Bulucu & Gerçek Donanım Pusulası:**
-  - Kâbe’ye (21.4225°K, 39.8262°D) gerçek yön açısı ve kuş uçuşu mesafe (km).
-  - **Canlı GPS (`watchPosition`):** Hareket ettikçe koordinat, doğruluk (`±m`), rakım ve ilçe/il bilgisini günceller.
-  - **3B Eğim Telafili Gerçek Pusula:** Android `AbsoluteOrientationSensor` (kuaterniyon), iOS `webkitCompassHeading` + doğruluk uyarısı ve `deviceorientationabsolute` üzerinde 3B Euler eğim telafisi.
-  - **Gerçek Kuzey (Manyetik Sapma) Düzeltmesi** ve pusula merkezinde gerçek ivmeölçer/jiroskopla çalışan **canlı su terazisi**.
-  - Kıble hizalandığında (±4°) görsel onay, titreşim ve hafif sesli geri bildirim.
-  - **Güneş ile Kıble Doğrulama:** Gündüz saatlerinde Güneş’in anlık azimutunu kadranda gösterir ve sensör sapması olsa bile Güneş’e göre Kıble yönünü metin olarak tarif eder.
-- **Akıllı Konum Yönetimi:**
-  - Tek tıkla GPS konum tespiti.
-  - Türkiye’nin **81 ili**, önemli ilçeler ve başlıca dünya şehirlerinde Türkçe karakter uyumlu anlık arama.
-  - Özel enlem/boylam girişi.
-- **Gündüz / Gece Teması ve Çevrimdışı PWA:** Harici derleme adımı gerektirmez; telefon ana ekranına uygulama olarak eklenebilir.
+- **5 Vakte Özel 5 Farklı Kâbe (Mescid-i Haram) Müezzini:**
+  - **Sabah:** Şeyh Ali Ahmed Molla
+  - **Öğle:** Şeyh Abdullah Basnawi
+  - **İkindi:** Şeyh Faruk Hadrawi
+  - **Akşam:** Şeyh Yunus Hoca
+  - **Yatsı:** Şeyh Ali Şakir
+  - Her müezzin için hem **Kısa Ezan (18–20 sn açılış tekbirleri)** hem **Uzun Ezan (Tam Ezan)** seçenekleri, Ayarlar’dan vakit bazlı değiştirme ve anında ön dinleme.
+- **Farklı Bildirim Sesleri ve Akıllı Uyarılar:**
+  - **Hicaz Makamı Melodisi**, **Kristal Huzur Çanı**, **Dingin Armonik Tını**, **Telefon Bildirim Sesi** ve **Sadece Titreşim** modları.
+  - Vakit öncesi ön uyarı (**10 / 15 / 30 dk kala**), **20 dk kala Vakit Çıkış / Kerahat Uyarısı** ve **Cuma Namazı Hatırlatıcısı**.
+  - **Cuma Vaktinde ve Namazda Otomatik Sessize Al (Android):** Cuma Öğleden 15 dk önce (veya seçilen her vakitte 15/20/30 dk boyunca) telefonu otomatik sessize alır, süre sonunda eski ses moduna geri döndürür.
+- **Uygulama İçi Otomatik Güncelleme:**
+  - Android’de açılışta GitHub Releases’tan yeni sürümü otomatik denetler, sürüm notlarıyla uyarı verir ve **“Şimdi Güncelle”** ile APK’yı indirip kurulum ekranını açar.
+  - Web/PWA’da yeni sürüm algılandığında tek tıkla güncelleme şeridi gösterir.
+- **Tek Ekrana Sığan 3×2 Namaz Vakitleri & Ana Ekran Widget’ı:**
+  - Tüm 6 vakit (İmsak, Güneş, Öğle, İkindi, Akşam, Yatsı) tek ekranda, canlı geri sayım, Güneş Yayı, Günün Ayeti/Hadisi ve Android 4×2 Ana Ekran Widget’ı.
+- **Kıble Bulucu, Harita Hattı & Yakındaki Camiler:**
+  - Gerçek 3B eğim telafili pusula (`TYPE_ROTATION_VECTOR` + `GeomagneticField`), canlı su terazisi, Güneş ile doğrulama ve uydu haritası üzerinde Kâbe’ye altın Kıble hattı + yakın camiler.
+- **Zikirmatik / Tesbihat (33-33-33), Kaza Namazı Takibi ve Dini Günler Takvimi:**
+  - Titreşimli Zikirmatik, 6 vakit Kaza borç takibi, 30 günlük İmsakiye ve Hicrî Kandil/Ramazan/Bayram geri sayımları.
 
-## Yerel Çalıştırma (Web / PWA)
+## Canlı Kullanım & Android APK
 
-Herhangi bir statik sunucu ile çalıştırabilirsiniz:
-
-```bash
-python3 -m http.server 8080
-```
-
-Ardından tarayıcıda `http://localhost:8080` adresini açın.
-
-## Saf Yerel Android Uygulaması (`android/`)
-
-`android/` klasöründe **Kotlin + Jetpack Compose (Material 3)** ile yazılmış yerel Android sürümü bulunur:
-- Doğrudan Android `SensorManager` (`TYPE_ROTATION_VECTOR` + yerleşik `GeomagneticField` manyetik sapma) ile 3B eğim telafili pusula ve canlı su terazisi.
-- `LocationManager` + Türkçe `Geocoder` ile gerçek GPS takibi.
-- `AlarmManager` + `NotificationChannel` ile uygulama kapalıyken bile çalışan vakit bildirimleri.
-- Hazır kurulum `.apk` dosyasını deponun **Releases** bölümünden indirebilir veya `android/` klasöründe `gradle assembleRelease` komutuyla derleyebilirsiniz.
-
+- **Web / PWA (Canlı):** https://acavdar25.github.io/pusula-ve-k-ble-bulucu/
+- **Android APK (Releases):** https://github.com/acavdar25/pusula-ve-k-ble-bulucu/releases/latest

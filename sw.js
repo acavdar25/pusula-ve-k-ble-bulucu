@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ikra-v5';
+const CACHE_NAME = 'ikra-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -11,14 +11,28 @@ const ASSETS = [
   './js/prayer-calc.js',
   './js/sensors.js',
   './js/islamic-content.js',
-  './audio/ezan_kisa.mp3',
-  './audio/ezan_uzun.mp3'
+  './audio/ezan_sabah_kisa.mp3',
+  './audio/ezan_sabah_uzun.mp3',
+  './audio/ezan_ogle_kisa.mp3',
+  './audio/ezan_ogle_uzun.mp3',
+  './audio/ezan_ikindi_kisa.mp3',
+  './audio/ezan_ikindi_uzun.mp3',
+  './audio/ezan_aksam_kisa.mp3',
+  './audio/ezan_aksam_uzun.mp3',
+  './audio/ezan_yatsi_kisa.mp3',
+  './audio/ezan_yatsi_uzun.mp3'
 ];
 
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))
   );
+});
+
+self.addEventListener('message', event => {
+  if (event.data === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', event => {

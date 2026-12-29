@@ -4,11 +4,39 @@ import android.content.Context
 import java.time.LocalDate
 
 enum class AlarmSoundMode(val titleTr: String, val descTr: String) {
-    EZAN_KISA("Kısa Ezan (11 sn)", "Açılış tekbirleri ile kısa ezan sesi"),
-    EZAN_UZUN("Uzun Ezan (Tam)", "Tam Ezan-ı Şerif (bildirimden durdurulabilir)"),
-    CHIME("Dingin Tını", "Yumuşak melodik vakit uyarısı"),
-    DEFAULT("Standart Bildirim", "Telefonun varsayılan bildirim sesi"),
-    VIBRATE_ONLY("Sessiz (Sadece Titreşim)", "Ses çalmadan hafif titreşim")
+    EZAN_KISA("Kısa Kâbe Ezanı (18–20 sn)", "Her vakitte seçili Kâbe müezzininin açılış tekbirleri"),
+    EZAN_UZUN("Uzun Kâbe Ezanı (Tam)", "Her vakitte seçili Kâbe müezzininin tam ezanı"),
+    HICAZ_TONE("Hicaz Makamı Melodisi", "Klasik Hicaz makamında zarif vakit uyarısı"),
+    CRYSTAL_BELL("Kristal Huzur Çanı", "Berrak 3 vuruşlu sakin cam çan sesi"),
+    CHIME("Dingin Armonik Tını", "Yumuşak melodik vakit uyarısı"),
+    DEFAULT("Telefon Bildirim Sesi", "Cihazın varsayılan bildirim sesi"),
+    VIBRATE_ONLY("Sadece Titreşim", "Ses çalmadan güçlü titreşimle bildir")
+}
+
+enum class MuezzinVoice(
+    val fullName: String,
+    val shortName: String,
+    val subtitleTr: String,
+    val fileKey: String
+) {
+    ALI_MOLLA("Şeyh Ali Ahmed Molla", "Ali Molla", "Mescid-i Haram • Mekke Sabah Ezanı", "sabah"),
+    ABDULLAH_BASNAWI("Şeyh Abdullah Basnawi", "A. Basnawi", "Mescid-i Haram • Kâbe Öğle Ezanı", "ogle"),
+    FARUK_HADRAWI("Şeyh Faruk Hadrawi", "F. Hadrawi", "Mescid-i Haram • Kâbe İkindi Ezanı", "ikindi"),
+    YUNUS_HOCA("Şeyh Yunus Hoca", "Yunus Hoca", "Mescid-i Haram • Kâbe Akşam Ezanı", "aksam"),
+    ALI_SAKIR("Şeyh Ali Şakir", "Ali Şakir", "Mescid-i Haram • Kâbe Yatsı Ezanı", "yatsi");
+
+    companion object {
+        fun defaultFor(key: PrayerKey): MuezzinVoice = when (key) {
+            PrayerKey.IMSAK -> ALI_MOLLA
+            PrayerKey.GUNES -> ALI_MOLLA
+            PrayerKey.OGLE -> ABDULLAH_BASNAWI
+            PrayerKey.IKINDI -> FARUK_HADRAWI
+            PrayerKey.AKSAM -> YUNUS_HOCA
+            PrayerKey.YATSI -> ALI_SAKIR
+        }
+
+        val defaultMap: Map<PrayerKey, MuezzinVoice> = PrayerKey.entries.associateWith { defaultFor(it) }
+    }
 }
 
 data class AppPreferences(
@@ -26,16 +54,20 @@ data class AppPreferences(
         PrayerKey.AKSAM,
         PrayerKey.YATSI
     ),
-    // Gelişmiş alarm ayarları
+    // Gelişmiş alarm, 5 vakte özel Kâbe müezzini ve otomatik sessiz mod ayarları
     val preAlertMinutes: Int = 0, // 0 (Kapalı), 10, 15, 30
+    val kerahatExitAlertEnabled: Boolean = true, // Vakit çıkmasına 20 dk kala uyar
     val fridayReminderEnabled: Boolean = true,
+    val autoSilentFridayEnabled: Boolean = false, // Cuma Öğleden 15 dk önce sessize al, 60 dk sonra aç
+    val autoSilentPrayerMinutes: Int = 0, // 0 (Kapalı), 15, 20, 30 dk
     val alarmSoundMode: AlarmSoundMode = AlarmSoundMode.EZAN_KISA,
+    val prayerVoices: Map<PrayerKey, MuezzinVoice> = MuezzinVoice.defaultMap,
     // Zikirmatik durumu
     val zikirPresetIndex: Int = 0,
     val zikirCount: Int = 0,
     val zikirTarget: Int = 33,
     val zikirTotal: Int = 0,
-    val tesbihatMode: Boolean = true, // 33-33-33 otomatik geçiş
+    val tesbihatMode: Boolean = true,
     // Kaza namazı takibi
     val kazaCounts: Map<KazaKey, Int> = KazaKey.entries.associateWith { 0 },
     val kazaDailyGoal: Int = 5,
@@ -74,8 +106,13 @@ class PreferencesStore(context: Context) {
         }.getOrDefault(AsrSchool.SHAFI)
 
         val soundMode = runCatching {
-            AlarmSoundMode.valueOf(prefs.getString("alarm_sound_mode", AlarmSoundMode.DEFAULT.name)!!)
-        }.getOrDefault(AlarmSoundMode.DEFAULT)
+            AlarmSoundMode.valueOf(prefs.getString("alarm_sound_mode", AlarmSoundMode.EZAN_KISA.name)!!)
+        }.getOrDefault(AlarmSoundMode.EZAN_KISA)
+
+        val voiceMap = PrayerKey.entries.associateWith { key ->
+            val saved = prefs.getString("voice_${key.name}", null)
+            runCatching { MuezzinVoice.valueOf(saved!!) }.getOrDefault(MuezzinVoice.defaultFor(key))
+        }
 
         val alarmStrings = prefs.getStringSet("alarms", null)
         val alarms = if (alarmStrings != null) {
@@ -102,8 +139,12 @@ class PreferencesStore(context: Context) {
             darkTheme = prefs.getBoolean("dark_theme", false),
             enabledAlarms = alarms,
             preAlertMinutes = prefs.getInt("pre_alert_min", 0),
+            kerahatExitAlertEnabled = prefs.getBoolean("kerahat_exit_alert", true),
             fridayReminderEnabled = prefs.getBoolean("friday_reminder", true),
+            autoSilentFridayEnabled = prefs.getBoolean("auto_silent_friday", false),
+            autoSilentPrayerMinutes = prefs.getInt("auto_silent_prayer_min", 0),
             alarmSoundMode = soundMode,
+            prayerVoices = voiceMap,
             zikirPresetIndex = prefs.getInt("zikir_preset_idx", 0)
                 .coerceIn(0, IslamicContent.zikirPresets.lastIndex),
             zikirCount = prefs.getInt("zikir_count", 0).coerceAtLeast(0),
@@ -133,7 +174,10 @@ class PreferencesStore(context: Context) {
             .putBoolean("dark_theme", p.darkTheme)
             .putStringSet("alarms", p.enabledAlarms.map { it.name }.toSet())
             .putInt("pre_alert_min", p.preAlertMinutes)
+            .putBoolean("kerahat_exit_alert", p.kerahatExitAlertEnabled)
             .putBoolean("friday_reminder", p.fridayReminderEnabled)
+            .putBoolean("auto_silent_friday", p.autoSilentFridayEnabled)
+            .putInt("auto_silent_prayer_min", p.autoSilentPrayerMinutes)
             .putString("alarm_sound_mode", p.alarmSoundMode.name)
             .putInt("zikir_preset_idx", p.zikirPresetIndex)
             .putInt("zikir_count", p.zikirCount)
@@ -144,6 +188,9 @@ class PreferencesStore(context: Context) {
             .putInt("kaza_today_done", p.kazaTodayDone)
             .putString("kaza_today_date", p.kazaTodayDate)
 
+        for ((k, v) in p.prayerVoices) {
+            editor.putString("voice_${k.name}", v.name)
+        }
         for ((k, v) in p.kazaCounts) {
             editor.putInt("kaza_${k.name}", v.coerceAtLeast(0))
         }

@@ -9,12 +9,17 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.media.RingtoneManager
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.acavdar.mikat.MainActivity
 import com.acavdar.mikat.core.AlarmSoundMode
+import com.acavdar.mikat.core.MuezzinVoice
 import com.acavdar.mikat.core.PreferencesStore
 import com.acavdar.mikat.widget.IkraPrayerWidgetProvider
 import kotlin.concurrent.thread
@@ -24,6 +29,25 @@ import kotlin.math.sin
 
 class PrayerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val actionType = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_ACTION_TYPE)
+            ?: PrayerAlarmScheduler.ACTION_PRAYER_ALERT
+
+        // 1) Cuma veya Namaz Otomatik Sessiz Mod Başlat / Bitir
+        if (actionType == PrayerAlarmScheduler.ACTION_SILENT_START) {
+            val title = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_TITLE) ?: "İkra — Sessiz Mod"
+            val hint = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_SILENT_HINT) ?: "Süre sonunda normale dönecek."
+            SilentModeManager.enableSilentMode(context, title, hint)
+            return
+        }
+        if (actionType == PrayerAlarmScheduler.ACTION_SILENT_RESTORE) {
+            val hint = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_SILENT_HINT) ?: "Namaz süresi tamamlandı"
+            SilentModeManager.restoreNormalMode(context, hint)
+            val prefs = PreferencesStore(context).load()
+            PrayerAlarmScheduler.scheduleAlarms(context, prefs)
+            return
+        }
+
+        // 2) Namaz Vakti, Ön Uyarı, Çıkış Uyarısı veya Cuma Hatırlatıcı Bildirimi
         val title = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_TITLE) ?: "İkra — Namaz Vakti"
         val body = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_BODY) ?: "Namaz vakti girdi."
         val notifId = intent.getIntExtra(PrayerAlarmScheduler.EXTRA_NOTIF_ID, 2001)
@@ -36,12 +60,15 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 
         PrayerAlarmScheduler.ensureNotificationChannels(context)
 
-        // Ana vakit girdi ve Kısa veya Uzun Ezan seçiliyse EzanPlayerService ile kesintisiz çal
+        // Ana vakit girdi ve Kısa veya Uzun Kâbe Ezanı seçiliyse EzanPlayerService ile kesintisiz çal
         if (isMainPrayer && (mode == AlarmSoundMode.EZAN_KISA || mode == AlarmSoundMode.EZAN_UZUN)) {
+            val voiceName = intent.getStringExtra(PrayerAlarmScheduler.EXTRA_VOICE)
+                ?: MuezzinVoice.ALI_MOLLA.name
             val svcIntent = Intent(context, EzanPlayerService::class.java).apply {
                 putExtra(EzanPlayerService.EXTRA_TITLE, title)
                 putExtra(EzanPlayerService.EXTRA_BODY, body)
                 putExtra(EzanPlayerService.EXTRA_IS_LONG, mode == AlarmSoundMode.EZAN_UZUN)
+                putExtra(EzanPlayerService.EXTRA_VOICE, voiceName)
             }
             runCatching { ContextCompat.startForegroundService(context, svcIntent) }
         } else {
@@ -74,8 +101,16 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
                 }
             }
 
-            if (mode == AlarmSoundMode.CHIME || (!isMainPrayer && (mode == AlarmSoundMode.EZAN_KISA || mode == AlarmSoundMode.EZAN_UZUN))) {
-                playGentleChimeAsync()
+            when (mode) {
+                AlarmSoundMode.HICAZ_TONE,
+                AlarmSoundMode.CRYSTAL_BELL,
+                AlarmSoundMode.CHIME -> playToneAsync(context, mode)
+                AlarmSoundMode.VIBRATE_ONLY -> pulseAlertVibration(context)
+                AlarmSoundMode.EZAN_KISA, AlarmSoundMode.EZAN_UZUN -> {
+                    // Ön uyarı veya Cuma hatırlatıcısında hafif dingin tını
+                    if (!isMainPrayer) playToneAsync(context, AlarmSoundMode.CHIME)
+                }
+                AlarmSoundMode.DEFAULT -> { /* Sistem bildirim kanalı kendi sesini çalar */ }
             }
         }
 
@@ -86,27 +121,95 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        /** Harici ses dosyası gerektirmeyen yumuşak armonik çan tınısı çalar. */
+        fun pulseAlertVibration(context: Context) {
+            runCatching {
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                }
+                vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 220, 120, 220, 120, 320), -1))
+            }
+        }
+
         fun playGentleChimeAsync() {
+            playSynthMelodyAsync(
+                notes = doubleArrayOf(392.0, 440.0, 523.25, 659.25),
+                stepSec = 0.24,
+                noteDur = 0.42,
+                decay = 5.0,
+                harmonic2 = 0.22,
+                harmonic3 = 0.05
+            )
+        }
+
+        fun playToneAsync(context: Context, mode: AlarmSoundMode) {
+            when (mode) {
+                AlarmSoundMode.HICAZ_TONE -> {
+                    // Klasik Hicaz makamı yürüyüşü: Re - Mib - Fa# - Sol - La - Sol - Fa# - Re
+                    playSynthMelodyAsync(
+                        notes = doubleArrayOf(293.66, 311.13, 369.99, 392.0, 440.0, 392.0, 369.99, 293.66),
+                        stepSec = 0.26,
+                        noteDur = 0.52,
+                        decay = 4.2,
+                        harmonic2 = 0.30,
+                        harmonic3 = 0.14
+                    )
+                }
+                AlarmSoundMode.CRYSTAL_BELL -> {
+                    // Berrak 3 vuruşlu kristal huzur çanı (528 Hz Solfeggio temelli)
+                    playSynthMelodyAsync(
+                        notes = doubleArrayOf(528.0, 792.0, 1056.0),
+                        stepSec = 0.42,
+                        noteDur = 0.95,
+                        decay = 3.1,
+                        harmonic2 = 0.15,
+                        harmonic3 = 0.28
+                    )
+                }
+                AlarmSoundMode.CHIME -> playGentleChimeAsync()
+                AlarmSoundMode.DEFAULT -> {
+                    runCatching {
+                        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        RingtoneManager.getRingtone(context.applicationContext, uri)?.play()
+                    }
+                }
+                AlarmSoundMode.VIBRATE_ONLY -> pulseAlertVibration(context)
+                else -> playGentleChimeAsync()
+            }
+        }
+
+        private fun playSynthMelodyAsync(
+            notes: DoubleArray,
+            stepSec: Double,
+            noteDur: Double,
+            decay: Double,
+            harmonic2: Double,
+            harmonic3: Double
+        ) {
             thread(start = true) {
                 runCatching {
                     val sampleRate = 22050
-                    val notes = doubleArrayOf(392.0, 440.0, 523.25, 659.25)
-                    val noteDur = 0.38
-                    val totalSamples = (sampleRate * (notes.size * 0.24 + noteDur)).toInt()
+                    val totalSec = notes.size * stepSec + noteDur + 0.15
+                    val totalSamples = (sampleRate * totalSec).toInt()
                     val pcm = ShortArray(totalSamples)
 
                     for (nIdx in notes.indices) {
-                        val startSample = (nIdx * 0.24 * sampleRate).toInt()
+                        val startSample = (nIdx * stepSec * sampleRate).toInt()
                         val durSamples = (noteDur * sampleRate).toInt()
                         val freq = notes[nIdx]
                         for (i in 0 until durSamples) {
                             val pos = startSample + i
                             if (pos >= totalSamples) break
                             val t = i.toDouble() / sampleRate
-                            val env = exp(-t * 5.2) * (1.0 - exp(-t * 80.0))
-                            val sample = (sin(2.0 * PI * freq * t) * 0.7 + sin(4.0 * PI * freq * t) * 0.2) * env
-                            val mixed = pcm[pos] + (sample * 11000).toInt()
+                            val env = exp(-t * decay) * (1.0 - exp(-t * 75.0))
+                            val sample = (
+                                sin(2.0 * PI * freq * t) * 0.65 +
+                                    sin(4.0 * PI * freq * t) * harmonic2 +
+                                    sin(6.0 * PI * freq * t) * harmonic3
+                                ) * env
+                            val mixed = pcm[pos] + (sample * 11500).toInt()
                             pcm[pos] = mixed.coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                         }
                     }
@@ -131,7 +234,7 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 
                     track.write(pcm, 0, pcm.size)
                     track.play()
-                    Thread.sleep(1600)
+                    Thread.sleep((totalSec * 1000).toLong().coerceAtMost(3200L))
                     track.stop()
                     track.release()
                 }

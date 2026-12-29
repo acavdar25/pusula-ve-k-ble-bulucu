@@ -34,22 +34,22 @@ jobs:
         run: gradle testDebugUnitTest assembleRelease --no-daemon
 
       - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk ikra-v2.0.0.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk ikra-v2.1.0.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v2.0.0-apk
-          path: ikra-v2.0.0.apk
+          name: ikra-v2.1.0-apk
+          path: ikra-v2.1.0.apk
 
-      - name: Publish APK to v2.0.0 Release
+      - name: Publish APK to v2.1.0 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v2.0.0 >/dev/null 2>&1; then
-            gh release upload v2.0.0 ikra-v2.0.0.apk --clobber
+          if gh release view v2.1.0 >/dev/null 2>&1; then
+            gh release upload v2.1.0 ikra-v2.1.0.apk --clobber
           else
-            gh release create v2.0.0 ikra-v2.0.0.apk \
-              --title "İkra Android v2.0.0" \
-              --notes "İkra v2.0.0: 3x2 tek ekrana sığan vakitler, Android Ana Ekran Widget'ı, Zikirmatik/Tesbihat, Kaza Namazı Takibi, Harita Üzerinde Kıble Hattı & Yakındaki Camiler, Dini Günler Takvimi, Günün Ayeti/Hadisi ve gelişmiş vakit öncesi/Cuma alarmları."
+            gh release create v2.1.0 ikra-v2.1.0.apk \
+              --title "İkra Android v2.1.0" \
+              --notes "İkra v2.1.0: 5 vakte özel 5 farklı Kâbe (Mescid-i Haram) müezzini (Kısa & Uzun Ezan), yeni bildirim sesleri (Hicaz Makamı, Kristal Huzur Çanı, Dingin Tını, Titreşim), Cuma ve namaz vakitlerinde otomatik telefon sessize alma, 20 dk kala vakit çıkış uyarısı ve uygulama içi otomatik güncelleme."
           fi

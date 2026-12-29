@@ -40,6 +40,36 @@ import {
 
 const STORAGE_KEY = 'ikra_state_v2';
 
+const MUEZZIN_VOICES = [
+  { id: 'sabah', fullName: 'Şeyh Ali Ahmed Molla', shortName: 'Ali Molla', desc: 'Kâbe Sabah Ezanı' },
+  { id: 'ogle', fullName: 'Şeyh Abdullah Basnawi', shortName: 'A. Basnawi', desc: 'Kâbe Öğle Ezanı' },
+  { id: 'ikindi', fullName: 'Şeyh Faruk Hadrawi', shortName: 'F. Hadrawi', desc: 'Kâbe İkindi Ezanı' },
+  { id: 'aksam', fullName: 'Şeyh Yunus Hoca', shortName: 'Yunus Hoca', desc: 'Kâbe Akşam Ezanı' },
+  { id: 'yatsi', fullName: 'Şeyh Ali Şakir', shortName: 'Ali Şakir', desc: 'Kâbe Yatsı Ezanı' }
+];
+
+const FIVE_PRAYERS_FOR_MUEZZIN = [
+  { key: 'imsak', label: 'Sabah' },
+  { key: 'ogle', label: 'Öğle' },
+  { key: 'ikindi', label: 'İkindi' },
+  { key: 'aksam', label: 'Akşam' },
+  { key: 'yatsi', label: 'Yatsı' }
+];
+
+const DEFAULT_PRAYER_VOICES = {
+  imsak: 'sabah',
+  gunes: 'sabah',
+  ogle: 'ogle',
+  ikindi: 'ikindi',
+  aksam: 'aksam',
+  yatsi: 'yatsi'
+};
+
+function getMuezzinForPrayer(prayerKey) {
+  const voiceId = (state.prayerVoices && state.prayerVoices[prayerKey]) || DEFAULT_PRAYER_VOICES[prayerKey] || 'sabah';
+  return MUEZZIN_VOICES.find(v => v.id === voiceId) || MUEZZIN_VOICES[0];
+}
+
 const DEFAULT_STATE = {
   location: CITIES.find(c => c.name === 'İstanbul') || CITIES[0],
   methodId: 'DIYANET',
@@ -48,8 +78,11 @@ const DEFAULT_STATE = {
   trueNorthCorrection: true,
   soundEnabled: true,
   soundMode: 'ezan_kisa',
+  prayerVoices: { ...DEFAULT_PRAYER_VOICES },
   preAlertMinutes: 0,
+  kerahatExitAlert: true,
   fridayReminder: true,
+  fridaySilentHint: true,
   theme: 'light',
   compassMode: 'qibla', // 'qibla' | 'map' | 'classic'
   alarms: {
@@ -98,6 +131,7 @@ function loadState() {
       ...parsed,
       location: { ...DEFAULT_STATE.location, ...(parsed.location || {}) },
       alarms: { ...DEFAULT_STATE.alarms, ...(parsed.alarms || {}) },
+      prayerVoices: { ...DEFAULT_PRAYER_VOICES, ...(parsed.prayerVoices || {}) },
       zikir: { ...DEFAULT_STATE.zikir, ...(parsed.zikir || {}) },
       kaza
     };
@@ -259,29 +293,37 @@ const els = {
 
   // Ayarlar
   selectSoundMode: $('select-sound-mode'),
+  muezzinList: $('muezzin-list'),
   selectPreAlert: $('select-pre-alert'),
+  toggleKerahatExit: $('toggle-kerahat-exit'),
   toggleFridayReminder: $('toggle-friday-reminder'),
+  toggleFridaySilent: $('toggle-friday-silent'),
   selectMethod: $('select-method'),
   selectAsr: $('select-asr'),
   toggleOnlineApi: $('toggle-online-api'),
   toggleTrueNorth: $('toggle-true-north'),
   toggleSound: $('toggle-sound'),
   btnTestChime: $('btn-test-chime'),
+  btnCheckWebUpdate: $('btn-check-web-update'),
+  updateBanner: $('update-banner'),
+  btnApplyWebUpdate: $('btn-apply-web-update'),
+  btnDismissWebUpdate: $('btn-dismiss-web-update'),
   toast: $('toast')
 };
 
 /* ==========================================================================
-   Toast, Ezan / Sesli Uyarı, İkonlar
+   Toast, 5 Vakit Kâbe Ezanları, Farklı Bildirim Sesleri, İkonlar
    ========================================================================== */
 let toastTimer = null;
 function showToast(msg) {
   els.toast.textContent = msg;
   els.toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 3000);
+  toastTimer = setTimeout(() => els.toast.classList.remove('show'), 3200);
 }
 
 let activeEzanAudio = null;
+let playingPreviewKey = null;
 
 function stopEzanAudio() {
   if (activeEzanAudio) {
@@ -291,16 +333,22 @@ function stopEzanAudio() {
     } catch {}
     activeEzanAudio = null;
   }
+  playingPreviewKey = null;
   if (els.btnTestChime) els.btnTestChime.textContent = 'Seçili Sesi Dinle';
+  renderMuezzinSelector();
 }
 
-function playEzanFile(mode) {
+function playEzanFile(mode, prayerKey = 'imsak') {
   stopEzanAudio();
-  const src = mode === 'ezan_uzun' ? './audio/ezan_uzun.mp3' : './audio/ezan_kisa.mp3';
+  const muezzin = getMuezzinForPrayer(prayerKey);
+  const suffix = mode === 'ezan_uzun' ? 'uzun' : 'kisa';
+  const src = `./audio/ezan_${muezzin.id}_${suffix}.mp3`;
   try {
     const audio = new Audio(src);
     activeEzanAudio = audio;
+    playingPreviewKey = prayerKey;
     if (els.btnTestChime) els.btnTestChime.textContent = 'Ezanı Durdur';
+    renderMuezzinSelector();
     audio.addEventListener('ended', stopEzanAudio);
     audio.addEventListener('error', () => {
       stopEzanAudio();
@@ -315,30 +363,104 @@ function playEzanFile(mode) {
   }
 }
 
-function playChime(type = 'prayer') {
-  if (!state.soundEnabled) return;
+function playSynthSequence(notes, { step = 0.2, duration = 0.7, gainPeak = 0.11, wave = 'sine', harmonic = 0.2 } = {}) {
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   try {
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
-    const notes = type === 'align' ? [528, 660] : [392, 440, 523.25, 659.25];
     notes.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
+      const start = now + i * step;
+      const osc1 = ctx.createOscillator();
+      const osc2 = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + i * 0.14);
-      gain.gain.setValueAtTime(0.0001, now + i * 0.14);
-      gain.gain.exponentialRampToValueAtTime(type === 'align' ? 0.08 : 0.11, now + i * 0.14 + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + (type === 'align' ? 0.45 : 1.0));
-      osc.connect(gain);
+      osc1.type = wave;
+      osc2.type = 'sine';
+      osc1.frequency.setValueAtTime(freq, start);
+      osc2.frequency.setValueAtTime(freq * 2, start);
+
+      const g2 = ctx.createGain();
+      g2.gain.setValueAtTime(harmonic, start);
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, start + 0.035);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+      osc1.connect(gain);
+      osc2.connect(g2);
+      g2.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + i * 0.14);
-      osc.stop(now + i * 0.14 + 1.1);
+
+      osc1.start(start);
+      osc2.start(start);
+      osc1.stop(start + duration + 0.05);
+      osc2.stop(start + duration + 0.05);
     });
   } catch {
     // ignore autoplay restriction
   }
+}
+
+function playAlertTone(mode) {
+  if (mode === 'vibrate') {
+    if (navigator.vibrate) navigator.vibrate([220, 120, 220, 120, 320]);
+    return;
+  }
+  if (mode === 'hicaz') {
+    // Klasik Hicaz makamı yürüyüşü: Re - Mib - Fa# - Sol - La - Sol - Fa# - Re
+    playSynthSequence([293.66, 311.13, 369.99, 392.0, 440.0, 392.0, 369.99, 293.66], {
+      step: 0.23,
+      duration: 0.65,
+      gainPeak: 0.11,
+      wave: 'triangle',
+      harmonic: 0.22
+    });
+    return;
+  }
+  if (mode === 'crystal_bell') {
+    // 528 Hz Solfeggio temelli 3'lü kristal huzur çanı
+    playSynthSequence([528.0, 792.0, 1056.0], {
+      step: 0.38,
+      duration: 1.15,
+      gainPeak: 0.095,
+      wave: 'sine',
+      harmonic: 0.3
+    });
+    return;
+  }
+  playChime('prayer');
+}
+
+function playChime(type = 'prayer') {
+  if (!state.soundEnabled) return;
+  const notes = type === 'align' ? [528, 660] : [392, 440, 523.25, 659.25];
+  playSynthSequence(notes, {
+    step: 0.14,
+    duration: type === 'align' ? 0.45 : 1.0,
+    gainPeak: type === 'align' ? 0.08 : 0.11,
+    wave: 'sine',
+    harmonic: 0.15
+  });
+}
+
+function renderMuezzinSelector() {
+  if (!els.muezzinList) return;
+  els.muezzinList.innerHTML = FIVE_PRAYERS_FOR_MUEZZIN.map(p => {
+    const selectedId = (state.prayerVoices && state.prayerVoices[p.key]) || DEFAULT_PRAYER_VOICES[p.key];
+    const isPlaying = playingPreviewKey === p.key && Boolean(activeEzanAudio);
+    const options = MUEZZIN_VOICES.map(
+      v => `<option value="${v.id}" ${v.id === selectedId ? 'selected' : ''}>${v.fullName}</option>`
+    ).join('');
+    return `
+      <div class="muezzin-row ${isPlaying ? 'is-playing' : ''}">
+        <span class="muezzin-prayer-tag">${p.label}</span>
+        <select class="muezzin-select" data-muezzin-prayer="${p.key}" aria-label="${p.label} müezzini">${options}</select>
+        <button class="muezzin-play-btn ${isPlaying ? 'playing' : ''}" type="button" data-muezzin-play="${p.key}">
+          ${isPlaying ? '■ Dur' : '▶ Dinle'}
+        </button>
+      </div>
+    `;
+  }).join('');
 }
 
 function bellSvg(enabled) {
@@ -834,13 +956,14 @@ function renderPrayerList() {
     const isCurrent = status && status.current.key === item.key;
     const isNext = status && status.next.key === item.key;
     const alarmOn = Boolean(state.alarms[item.key]);
+    const muezzin = item.key !== 'gunes' ? getMuezzinForPrayer(item.key) : null;
 
     const foot = isCurrent
       ? '<span class="prayer-badge current">Şu an</span>'
       : isNext
         ? '<span class="prayer-badge next">Sıradaki</span>'
-        : alarmOn && state.preAlertMinutes > 0
-          ? `<span style="font-size:0.64rem;color:var(--text-muted)">-${state.preAlertMinutes} dk</span>`
+        : muezzin
+          ? `<span style="font-size:0.62rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${muezzin.shortName}</span>`
           : '';
 
     return `
@@ -867,10 +990,25 @@ function updateSolarArc(progress) {
   els.solarArcProgress.style.strokeDashoffset = `${totalLen * (1 - t)}`;
 }
 
-function fireNotification(title, body, isMainPrayer = false) {
+function richPrayerBody(prayerKey, city, formatted) {
+  const m = getMuezzinForPrayer(prayerKey);
+  switch (prayerKey) {
+    case 'imsak': return `Hayye ale's-salâh! ${city} için Sabah (İmsak) vakti girdi (${formatted}) • ${m.fullName}`;
+    case 'gunes': return `${city} için Güneş doğdu (${formatted}). İşrak vaktine yaklaşık 45 dk var.`;
+    case 'ogle': return `${city} için Öğle namazı vakti girdi (${formatted}) • ${m.fullName}`;
+    case 'ikindi': return `${city} için İkindi (Orta Namaz) vakti girdi (${formatted}) • ${m.fullName}`;
+    case 'aksam': return `${city} için Akşam vakti girdi (${formatted}) • ${m.fullName}`;
+    case 'yatsi': return `${city} için Yatsı vakti girdi (${formatted}) • ${m.fullName}`;
+    default: return `${city} için vakit girdi (${formatted}).`;
+  }
+}
+
+function fireNotification(title, body, isMainPrayer = false, prayerKey = 'imsak') {
   if (state.soundEnabled && state.soundMode !== 'silent') {
     if (isMainPrayer && (state.soundMode === 'ezan_kisa' || state.soundMode === 'ezan_uzun')) {
-      playEzanFile(state.soundMode);
+      playEzanFile(state.soundMode, prayerKey);
+    } else if (state.soundMode === 'hicaz' || state.soundMode === 'crystal_bell' || state.soundMode === 'vibrate') {
+      playAlertTone(state.soundMode);
     } else {
       playChime('prayer');
     }
@@ -919,15 +1057,17 @@ function tickLiveClock() {
   }
 
   // Ana vakit girişi bildirimi
-  const dayKey = new Date().toDateString();
+  const nowDate = new Date();
+  const dayKey = nowDate.toDateString();
   const mainStamp = `${dayKey}_main_${status.current.key}`;
   if (nowObj.totalSeconds === status.current.sec && lastNotifiedKey !== mainStamp) {
     lastNotifiedKey = mainStamp;
     if (state.alarms[status.current.key]) {
       fireNotification(
-        `İkra — ${status.current.meta.name} Vakti`,
-        `${state.location.name} için ${status.current.meta.name} vakti girdi (${status.current.formatted}).`,
-        true
+        `İkra — ${status.current.meta.name} Vakti Girdi`,
+        richPrayerBody(status.current.key, state.location.name, status.current.formatted),
+        true,
+        status.current.key
       );
     }
     renderPrayerList();
@@ -940,8 +1080,48 @@ function tickLiveClock() {
       lastNotifiedKey = preStamp;
       fireNotification(
         `İkra — ${status.next.meta.name} Vaktine ${state.preAlertMinutes} dk Kaldı`,
-        `${state.location.name} • ${status.next.meta.name} vakti ${status.next.formatted}.`
+        `${state.location.name} • Abdest ve hazırlık için hatırlatma (${status.next.formatted}).`,
+        false
       );
+    }
+  }
+
+  // Vakit çıkış / Kerahat uyarısı (20 dk kala)
+  if (state.kerahatExitAlert && ['gunes', 'ikindi', 'aksam', 'yatsi'].includes(status.next.key)) {
+    const exitStamp = `${dayKey}_exit_${status.next.key}`;
+    if (status.remainingSec === 20 * 60 && lastNotifiedKey !== exitStamp) {
+      lastNotifiedKey = exitStamp;
+      fireNotification(
+        `İkra — ${status.current.meta.name} Vakti Çıkıyor`,
+        `${status.current.meta.name} vaktinin çıkmasına 20 dakika kaldı (${state.location.name}).`,
+        false
+      );
+    }
+  }
+
+  // Cuma günü hatırlatıcısı (45 dk kala) ve sessize alma hatırlatması (15 dk kala)
+  if (nowDate.getDay() === 5 && status.next.key === 'ogle') {
+    if (state.fridayReminder && status.remainingSec === 45 * 60) {
+      const friStamp = `${dayKey}_fri45`;
+      if (lastNotifiedKey !== friStamp) {
+        lastNotifiedKey = friStamp;
+        fireNotification(
+          'Hayırlı Cumalar — İkra',
+          `${state.location.name} için Cuma namazına 45 dakika kaldı (${status.next.formatted}).`,
+          false
+        );
+      }
+    }
+    if (state.fridaySilentHint && status.remainingSec === 15 * 60) {
+      const friSilStamp = `${dayKey}_fri_silent`;
+      if (lastNotifiedKey !== friSilStamp) {
+        lastNotifiedKey = friSilStamp;
+        fireNotification(
+          'Cuma Vakti — Telefonu Sessize Alın',
+          `Cuma namazına 15 dk kaldı. Lütfen telefonunuzu sessize almayı unutmayın.`,
+          false
+        );
+      }
     }
   }
 }
@@ -1251,13 +1431,16 @@ function bindEvents() {
   els.btnOpenSettings.addEventListener('click', () => {
     els.selectSoundMode.value = state.soundMode || 'ezan_kisa';
     els.selectPreAlert.value = String(state.preAlertMinutes);
+    if (els.toggleKerahatExit) els.toggleKerahatExit.checked = state.kerahatExitAlert;
     els.toggleFridayReminder.checked = state.fridayReminder;
+    if (els.toggleFridaySilent) els.toggleFridaySilent.checked = state.fridaySilentHint;
     els.selectMethod.value = state.methodId;
     els.selectAsr.value = state.asrSchool;
     els.toggleOnlineApi.checked = state.useOnlineApi;
     els.toggleTrueNorth.checked = state.trueNorthCorrection;
     els.toggleSound.checked = state.soundEnabled;
     els.btnTestChime.textContent = activeEzanAudio ? 'Ezanı Durdur' : 'Seçili Sesi Dinle';
+    renderMuezzinSelector();
     openModal(els.modalSettings);
   });
   els.btnOpenCalibration.addEventListener('click', () => openModal(els.modalCalibration));
@@ -1299,15 +1482,49 @@ function bindEvents() {
     state.soundMode = e.target.value;
     saveState(state);
   });
+  if (els.muezzinList) {
+    els.muezzinList.addEventListener('change', e => {
+      const sel = e.target.closest('[data-muezzin-prayer]');
+      if (!sel) return;
+      const pKey = sel.dataset.muezzinPrayer;
+      state.prayerVoices = { ...DEFAULT_PRAYER_VOICES, ...(state.prayerVoices || {}), [pKey]: sel.value };
+      saveState(state);
+      renderPrayerList();
+      if (playingPreviewKey === pKey) stopEzanAudio();
+    });
+    els.muezzinList.addEventListener('click', e => {
+      const btn = e.target.closest('[data-muezzin-play]');
+      if (!btn) return;
+      const pKey = btn.dataset.muezzinPlay;
+      if (playingPreviewKey === pKey && activeEzanAudio) {
+        stopEzanAudio();
+      } else {
+        const modeToPlay = state.soundMode === 'ezan_uzun' ? 'ezan_uzun' : 'ezan_kisa';
+        playEzanFile(modeToPlay, pKey);
+      }
+    });
+  }
   els.selectPreAlert.addEventListener('change', e => {
     state.preAlertMinutes = Number(e.target.value);
     saveState(state);
     renderPrayerList();
   });
+  if (els.toggleKerahatExit) {
+    els.toggleKerahatExit.addEventListener('change', e => {
+      state.kerahatExitAlert = e.target.checked;
+      saveState(state);
+    });
+  }
   els.toggleFridayReminder.addEventListener('change', e => {
     state.fridayReminder = e.target.checked;
     saveState(state);
   });
+  if (els.toggleFridaySilent) {
+    els.toggleFridaySilent.addEventListener('change', e => {
+      state.fridaySilentHint = e.target.checked;
+      saveState(state);
+    });
+  }
   els.selectMethod.addEventListener('change', e => { state.methodId = e.target.value; saveState(state); refreshPrayerTimes(); });
   els.selectAsr.addEventListener('change', e => { state.asrSchool = e.target.value; saveState(state); refreshPrayerTimes(); });
   els.toggleOnlineApi.addEventListener('change', e => { state.useOnlineApi = e.target.checked; saveState(state); refreshPrayerTimes(); });
@@ -1323,13 +1540,49 @@ function bindEvents() {
       return;
     }
     if (state.soundMode === 'ezan_kisa' || state.soundMode === 'ezan_uzun') {
-      playEzanFile(state.soundMode);
-    } else if (state.soundMode === 'chime') {
-      playChime('prayer');
+      playEzanFile(state.soundMode, 'imsak');
+    } else if (state.soundMode === 'hicaz' || state.soundMode === 'crystal_bell' || state.soundMode === 'chime' || state.soundMode === 'vibrate') {
+      playAlertTone(state.soundMode);
     } else {
-      showToast('Sessiz mod seçili — dinlemek için Ezan veya Dingin Tını seçin.');
+      showToast('Sessiz mod seçili — dinlemek için bir ezan veya melodi seçin.');
     }
   });
+
+  if (els.btnApplyWebUpdate) {
+    els.btnApplyWebUpdate.addEventListener('click', () => {
+      if (waitingSwWorker) {
+        waitingSwWorker.postMessage('SKIP_WAITING');
+      } else {
+        location.reload();
+      }
+    });
+  }
+  if (els.btnDismissWebUpdate) {
+    els.btnDismissWebUpdate.addEventListener('click', () => {
+      if (els.updateBanner) els.updateBanner.hidden = true;
+    });
+  }
+  if (els.btnCheckWebUpdate) {
+    els.btnCheckWebUpdate.addEventListener('click', async () => {
+      if (!swRegistration) {
+        showToast('İkra en güncel sürümde çalışıyor.');
+        return;
+      }
+      showToast('Güncellemeler denetleniyor…');
+      try {
+        await swRegistration.update();
+        if (swRegistration.waiting) {
+          showUpdateBanner(swRegistration.waiting);
+        } else {
+          setTimeout(() => {
+            if (!waitingSwWorker) showToast('İkra zaten en güncel sürümde (v2.1.0).');
+          }, 900);
+        }
+      } catch {
+        showToast('Güncelleme kontrol edilemedi.');
+      }
+    });
+  }
 
   // Mobil alt sekmeler
   const setMobileTab = tab => {
@@ -1341,6 +1594,39 @@ function bindEvents() {
   els.navPusula.addEventListener('click', () => setMobileTab('pusula'));
   els.navZikir.addEventListener('click', openZikirModal);
   els.navImsakiye.addEventListener('click', openTakvim);
+}
+
+let swRegistration = null;
+let waitingSwWorker = null;
+let swReloading = false;
+
+function showUpdateBanner(worker) {
+  waitingSwWorker = worker;
+  if (els.updateBanner) els.updateBanner.hidden = false;
+}
+
+function registerServiceWorkerUpdates() {
+  if (!('serviceWorker' in navigator) || !location.protocol.startsWith('http')) return;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swReloading) return;
+    swReloading = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    swRegistration = reg;
+    if (reg.waiting) {
+      showUpdateBanner(reg.waiting);
+    }
+    reg.addEventListener('updatefound', () => {
+      const installing = reg.installing;
+      if (!installing) return;
+      installing.addEventListener('statechange', () => {
+        if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+          showUpdateBanner(installing);
+        }
+      });
+    });
+  }).catch(() => {});
 }
 
 async function autoStartHardwareIfPermitted() {
@@ -1382,9 +1668,7 @@ function init() {
   setInterval(updateSolarHint, 60000);
   requestAnimationFrame(animateCompassLoop);
 
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
+  registerServiceWorkerUpdates();
 }
 
 init();

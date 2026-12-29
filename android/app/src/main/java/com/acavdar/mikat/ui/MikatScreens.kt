@@ -73,7 +73,13 @@ fun MikatAppRoot(
     onToday: () -> Unit,
     onToggleAlarm: (PrayerKey) -> Unit,
     onUpdatePrefs: (AppPreferences) -> Unit,
-    onHapticTick: (Boolean) -> Unit
+    onHapticTick: (Boolean) -> Unit,
+    availableUpdate: UpdateInfo? = null,
+    updateDownloadProgress: Float? = null,
+    updateErrorText: String? = null,
+    onDismissUpdate: () -> Unit = {},
+    onStartUpdateDownload: (UpdateInfo) -> Unit = {},
+    onManualCheckUpdate: () -> Unit = {}
 ) {
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
@@ -288,12 +294,23 @@ fun MikatAppRoot(
         SettingsDialog(
             prefs = prefs,
             onDismiss = { showSettingsDialog = false },
-            onUpdate = onUpdatePrefs
+            onUpdate = onUpdatePrefs,
+            onManualCheckUpdate = onManualCheckUpdate
         )
     }
 
     if (showCalibrationDialog) {
         CalibrationDialog(onDismiss = { showCalibrationDialog = false })
+    }
+
+    if (availableUpdate != null && !showSplash) {
+        UpdateAvailableDialog(
+            info = availableUpdate,
+            downloadProgress = updateDownloadProgress,
+            errorText = updateErrorText,
+            onDismiss = onDismissUpdate,
+            onInstallClick = { onStartUpdateDownload(availableUpdate) }
+        )
     }
 }
 
@@ -545,8 +562,18 @@ private fun PrayerTimesTab(
                                     when {
                                         isCurrent -> BadgePill("ŞU AN", cs.primary, cs.onPrimary)
                                         isNext -> BadgePill("SIRADAKİ", extras.brass, Color.White)
+                                        key != PrayerKey.GUNES -> {
+                                            val voice = prefs.prayerVoices[key] ?: MuezzinVoice.defaultFor(key)
+                                            Text(
+                                                text = voice.shortName,
+                                                fontSize = 9.5.sp,
+                                                color = cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         else -> Text(
-                                            text = if (alarmOn && prefs.preAlertMinutes > 0) "-${prefs.preAlertMinutes}dk" else "",
+                                            text = "Doğuş",
                                             fontSize = 9.5.sp,
                                             color = cs.onSurfaceVariant
                                         )
@@ -947,12 +974,13 @@ private fun LocationPickerDialog(
 private fun SettingsDialog(
     prefs: AppPreferences,
     onDismiss: () -> Unit,
-    onUpdate: (AppPreferences) -> Unit
+    onUpdate: (AppPreferences) -> Unit,
+    onManualCheckUpdate: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
-    var isPreviewPlaying by remember { mutableStateOf(false) }
+    var playingKey by remember { mutableStateOf<PrayerKey?>(null) }
 
     DisposableEffect(Unit) {
         onDispose { com.acavdar.mikat.notifications.EzanPlayerService.stopPreview() }
@@ -963,56 +991,132 @@ private fun SettingsDialog(
             com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
             onDismiss()
         },
-        title = { Text("Ayarlar ve Ezan Sesleri", fontFamily = FontFamily.Serif) },
+        title = { Text("Ayarlar ve Kâbe Ezanları", fontFamily = FontFamily.Serif) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Ezan / Bildirim Sesi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("Ezan ve Bildirim Sesleri", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 for (mode in AlarmSoundMode.entries) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onUpdate(prefs.copy(alarmSoundMode = mode)) }
+                            .clickable {
+                                com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                                playingKey = null
+                                onUpdate(prefs.copy(alarmSoundMode = mode))
+                            }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         RadioButton(
                             selected = prefs.alarmSoundMode == mode,
-                            onClick = { onUpdate(prefs.copy(alarmSoundMode = mode)) }
-                        )
-                        Column {
-                            Text(mode.titleTr, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text(mode.descTr, fontSize = 11.sp, color = cs.onSurfaceVariant)
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = {
-                            if (isPreviewPlaying) {
+                            onClick = {
                                 com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
-                                isPreviewPlaying = false
-                            } else {
-                                isPreviewPlaying = prefs.alarmSoundMode == AlarmSoundMode.EZAN_KISA ||
-                                    prefs.alarmSoundMode == AlarmSoundMode.EZAN_UZUN
-                                com.acavdar.mikat.notifications.EzanPlayerService.playPreview(
-                                    context,
-                                    prefs.alarmSoundMode
-                                ) { isPreviewPlaying = false }
+                                playingKey = null
+                                onUpdate(prefs.copy(alarmSoundMode = mode))
                             }
-                        },
-                        shape = CircleShape,
-                        enabled = prefs.alarmSoundMode != AlarmSoundMode.VIBRATE_ONLY &&
-                            prefs.alarmSoundMode != AlarmSoundMode.DEFAULT
-                    ) {
-                        Text(if (isPreviewPlaying) "Ezanı Durdur" else "Seçili Sesi Dinle", fontSize = 12.sp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(mode.titleTr, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+                            Text(mode.descTr, fontSize = 10.5.sp, color = cs.onSurfaceVariant)
+                        }
+                        if (mode != AlarmSoundMode.EZAN_KISA && mode != AlarmSoundMode.EZAN_UZUN) {
+                            IconButton(
+                                onClick = {
+                                    playingKey = null
+                                    com.acavdar.mikat.notifications.EzanPlayerService.playPreview(
+                                        context,
+                                        MuezzinVoice.ALI_MOLLA,
+                                        mode
+                                    )
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Dinle",
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
                 HorizontalDivider()
-                Text("Vakit Öncesi Ön Uyarı", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text("5 Vakit Kâbe Müezzinleri", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(
+                    "Müezzini değiştirmek için vakte dokunun; dinlemek için ▶ düğmesine basın.",
+                    fontSize = 11.sp,
+                    color = cs.onSurfaceVariant
+                )
+
+                val fivePrayers = listOf(
+                    PrayerKey.IMSAK to "Sabah (İmsak)",
+                    PrayerKey.OGLE to "Öğle",
+                    PrayerKey.IKINDI to "İkindi",
+                    PrayerKey.AKSAM to "Akşam",
+                    PrayerKey.YATSI to "Yatsı"
+                )
+                val allVoices = MuezzinVoice.entries
+
+                for ((pKey, pLabel) in fivePrayers) {
+                    val assigned = prefs.prayerVoices[pKey] ?: MuezzinVoice.defaultFor(pKey)
+                    val isPlayingThis = playingKey == pKey
+
+                    Surface(
+                        onClick = {
+                            val nextVoice = allVoices[(assigned.ordinal + 1) % allVoices.size]
+                            val nextMap = prefs.prayerVoices.toMutableMap().apply { put(pKey, nextVoice) }
+                            onUpdate(prefs.copy(prayerVoices = nextMap))
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = extras.subtleSurface,
+                        border = BorderStroke(1.dp, if (isPlayingThis) cs.primary else extras.border)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 11.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                                Text(pLabel, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                Text(assigned.fullName, fontSize = 11.5.sp, color = extras.brass, fontWeight = FontWeight.SemiBold)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    if (isPlayingThis) {
+                                        com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                                        playingKey = null
+                                    } else {
+                                        val modeToPlay = if (prefs.alarmSoundMode == AlarmSoundMode.EZAN_UZUN) {
+                                            AlarmSoundMode.EZAN_UZUN
+                                        } else {
+                                            AlarmSoundMode.EZAN_KISA
+                                        }
+                                        playingKey = pKey
+                                        com.acavdar.mikat.notifications.EzanPlayerService.playPreview(
+                                            context, assigned, modeToPlay
+                                        ) { playingKey = null }
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                modifier = Modifier.height(30.dp)
+                            ) {
+                                Text(if (isPlayingThis) "■ Dur" else "▶ Dinle", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider()
+                Text("Akıllı Bildirimler & Sessiz Mod", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+
+                Text("Vakit Öncesi Ön Uyarı", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = cs.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     for ((lbl, min) in listOf("Kapalı" to 0, "10 dk" to 10, "15 dk" to 15, "30 dk" to 30)) {
                         val active = prefs.preAlertMinutes == min
@@ -1035,10 +1139,82 @@ private fun SettingsDialog(
                 }
 
                 SettingSwitchRow(
+                    title = "Vakit Çıkış (Kerahat) Uyarısı",
+                    subtitle = "Vaktin çıkmasına 20 dakika kala hatırlatır",
+                    checked = prefs.kerahatExitAlertEnabled
+                ) { onUpdate(prefs.copy(kerahatExitAlertEnabled = it)) }
+
+                SettingSwitchRow(
                     title = "Cuma Namazı Hatırlatıcısı",
-                    subtitle = "Cuma günleri Öğleden 45 dk önce hatırlat",
+                    subtitle = "Cuma günleri Öğleden 45 dk önce hatırlatır",
                     checked = prefs.fridayReminderEnabled
                 ) { onUpdate(prefs.copy(fridayReminderEnabled = it)) }
+
+                val hasDnd = com.acavdar.mikat.notifications.SilentModeManager.hasDndPermission(context)
+
+                SettingSwitchRow(
+                    title = "Cuma Vaktinde Telefonu Sessize Al",
+                    subtitle = "Cuma Öğleden 15 dk önce sessize alır, 60 dk sonra otomatik açar",
+                    checked = prefs.autoSilentFridayEnabled
+                ) { enabled ->
+                    if (enabled && !hasDnd) {
+                        com.acavdar.mikat.notifications.SilentModeManager.openDndPermissionSettings(context)
+                        android.widget.Toast.makeText(
+                            context,
+                            "Otomatik sessiz mod için İkra'ya 'Rahatsız Etme' izni verin.",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    onUpdate(prefs.copy(autoSilentFridayEnabled = enabled))
+                }
+
+                Text("Her Vakit Namazında Otomatik Sessize Al", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = cs.onSurfaceVariant)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    for ((lbl, min) in listOf("Kapalı" to 0, "15 dk" to 15, "20 dk" to 20, "30 dk" to 30)) {
+                        val active = prefs.autoSilentPrayerMinutes == min
+                        Surface(
+                            onClick = {
+                                if (min > 0 && !hasDnd) {
+                                    com.acavdar.mikat.notifications.SilentModeManager.openDndPermissionSettings(context)
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Otomatik sessiz mod için İkra'ya 'Rahatsız Etme' izni verin.",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                                onUpdate(prefs.copy(autoSilentPrayerMinutes = min))
+                            },
+                            shape = CircleShape,
+                            color = if (active) cs.primary else extras.subtleSurface,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = lbl,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) cs.onPrimary else cs.onSurface,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                if ((prefs.autoSilentFridayEnabled || prefs.autoSilentPrayerMinutes > 0) && !hasDnd) {
+                    Surface(
+                        onClick = { com.acavdar.mikat.notifications.SilentModeManager.openDndPermissionSettings(context) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = extras.warnSoft,
+                        border = BorderStroke(1.dp, extras.warn.copy(alpha = 0.35f))
+                    ) {
+                        Text(
+                            text = "⚠ Tam sessiz mod için 'Rahatsız Etme Erişimi' izni gerekli — izin vermek için dokunun.",
+                            fontSize = 11.sp,
+                            color = extras.warn,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
 
                 HorizontalDivider()
                 Text("Hesaplama Yöntemi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -1094,10 +1270,111 @@ private fun SettingsDialog(
                     subtitle = "Kıble hizalama ve Zikirmatik dokunuş titreşimi",
                     checked = prefs.hapticFeedback
                 ) { onUpdate(prefs.copy(hapticFeedback = it)) }
+
+                HorizontalDivider()
+                OutlinedButton(
+                    onClick = {
+                        com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                        onDismiss()
+                        onManualCheckUpdate()
+                    },
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Güncellemeleri Denetle (v${AppUpdateChecker.getCurrentVersionName(context)})", fontSize = 12.sp)
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Tamam") }
+            TextButton(onClick = {
+                com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                onDismiss()
+            }) { Text("Tamam") }
+        }
+    )
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    info: UpdateInfo,
+    downloadProgress: Float?,
+    errorText: String?,
+    onDismiss: () -> Unit,
+    onInstallClick: () -> Unit
+) {
+    val extras = LocalMikatColors.current
+    val cs = MaterialTheme.colorScheme
+    val isDownloading = downloadProgress != null
+
+    AlertDialog(
+        onDismissRequest = { if (!isDownloading) onDismiss() },
+        icon = { Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = cs.primary) },
+        title = {
+            Text(
+                text = "Yeni Güncelleme Mevcut!",
+                fontFamily = FontFamily.Serif,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = CircleShape,
+                    color = extras.brassSoft,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                        text = "v${info.currentVersion} → v${info.latestVersion}",
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp,
+                        color = extras.brass,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+
+                Text(
+                    text = info.releaseNotes.take(360),
+                    fontSize = 12.5.sp,
+                    color = cs.onSurfaceVariant,
+                    lineHeight = 18.sp
+                )
+
+                if (downloadProgress != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LinearProgressIndicator(
+                            progress = { downloadProgress },
+                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(CircleShape)
+                        )
+                        Text(
+                            text = "Güncelleme indiriliyor... %${(downloadProgress * 100).roundToInt()}",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            color = cs.primary
+                        )
+                    }
+                }
+
+                if (!errorText.isNullOrBlank()) {
+                    Text(text = errorText, fontSize = 12.sp, color = extras.warn)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onInstallClick,
+                enabled = !isDownloading,
+                shape = CircleShape
+            ) {
+                Text(if (isDownloading) "İndiriliyor..." else "Şimdi Güncelle")
+            }
+        },
+        dismissButton = {
+            if (!isDownloading) {
+                TextButton(onClick = onDismiss) { Text("Sonra") }
+            }
         }
     )
 }

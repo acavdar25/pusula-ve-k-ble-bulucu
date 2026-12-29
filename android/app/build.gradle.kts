@@ -12,12 +12,27 @@ android {
         applicationId = "com.acavdar.mikat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "2.2.1"
+        versionCode = 7
+        versionName = "2.2.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        create("release") {
+            val ksPath = System.getenv("IKRA_KEYSTORE_FILE")
+            if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                storeFile = file(ksPath)
+                storePassword = System.getenv("IKRA_KEYSTORE_PASS")
+                keyAlias = System.getenv("IKRA_KEY_ALIAS")
+                keyPassword = System.getenv("IKRA_KEY_PASS")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
@@ -28,8 +43,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Kolay doğrudan kurulum için debug anahtarıyla imzalanabilir APK üretimi (kullanıcı kendi keystore'unu eklediğinde değiştirebilir)
-            signingConfig = signingConfigs.getByName("debug")
+            val ksPath = System.getenv("IKRA_KEYSTORE_FILE")
+            signingConfig = if (!ksPath.isNullOrBlank() && file(ksPath).exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 

@@ -1,0 +1,4 @@
+
+# Android Release Keystores (never commit)
+*.jks
+*.keystore

@@ -8,9 +8,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Kıble hizalandığında hafif titreşim -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- Android 13+ vakit bildirim izni ve yeniden başlatma sonrası alarm yenileme -->
+    <!-- Android 13+ vakit bildirim izni, uzun ezan arka plan oynatma ve yeniden başlatma -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <!-- Pusula ve GPS donanımı isteğe bağlı (tüm cihazlara kurulabilmesi için required=false) -->
     <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />
@@ -47,5 +49,22 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".widget.IkraPrayerWidgetProvider"
+            android:exported="true"
+            android:label="İkra — Namaz Vakitleri">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.acavdar.mikat.widget.ACTION_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/ikra_widget_info" />
+        </receiver>
+        <service
+            android:name=".notifications.EzanPlayerService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

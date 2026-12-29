@@ -65,4 +65,17 @@ class MikatCoreTest {
         val nearAnkara = CitiesRepository.findNearest(39.92, 32.85)
         assertEquals("Ankara", nearAnkara.name)
     }
+
+    @Test
+    fun religiousDaysAndDailyInspirationWork() {
+        val today = LocalDate.of(2026, 12, 29)
+        val quote = IslamicContent.inspirationForDate(today)
+        assertTrue(quote.text.isNotBlank())
+        assertTrue(quote.source.isNotBlank())
+
+        val events = IslamicContent.upcomingReligiousDays(today)
+        assertTrue("Expected upcoming religious days", events.size >= 8)
+        assertTrue(events.any { it.name.contains("Ramazan") })
+        assertTrue(events.any { it.name.contains("Miraç") })
+    }
 }

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ikra-v3';
+const CACHE_NAME = 'ikra-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,10 @@ const ASSETS = [
   './js/cities.js',
   './js/qibla.js',
   './js/prayer-calc.js',
-  './js/sensors.js'
+  './js/sensors.js',
+  './js/islamic-content.js',
+  './audio/ezan_kisa.mp3',
+  './audio/ezan_uzun.mp3'
 ];
 
 self.addEventListener('install', event => {

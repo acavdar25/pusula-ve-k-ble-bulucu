@@ -21,6 +21,7 @@ import com.acavdar.mikat.sensors.NativeCompassManager
 import com.acavdar.mikat.sensors.NativeLocationManager
 import com.acavdar.mikat.ui.MikatAppRoot
 import com.acavdar.mikat.ui.theme.MikatTheme
+import com.acavdar.mikat.widget.IkraPrayerWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,13 +84,13 @@ class MainActivity : ComponentActivity() {
             if (movedEnough) {
                 lastSyncedCoord = resolvedCity.lat to resolvedCity.lng
                 PrayerAlarmScheduler.scheduleAlarms(this, updated)
+                IkraPrayerWidgetProvider.updateAllWidgets(this)
             }
         }
 
-        // İlk açılışta arka plan vakit alarmlarını planla
         PrayerAlarmScheduler.scheduleAlarms(this, initialPrefs)
+        IkraPrayerWidgetProvider.updateAllWidgets(this)
 
-        // Konum izni zaten verilmişse canlı GPS'i otomatik başlat
         if (locationManager.hasLocationPermission()) {
             locationManager.start()
         } else {
@@ -113,7 +114,6 @@ class MainActivity : ComponentActivity() {
             var selectedDate by remember { mutableStateOf(LocalDate.now(zoneId)) }
             var nowEpoch by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-            // 1 saniyelik canlı saat tik'i
             LaunchedEffect(Unit) {
                 while (true) {
                     nowEpoch = System.currentTimeMillis()
@@ -121,7 +121,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Seçilen günün vakit tablosu (önce anında çevrimdışı, sonra çevrimiçi Diyanet API eşitleme)
             var schedule by remember(selectedDate, prefs.location.lat, prefs.location.lng, prefs.method, prefs.asrSchool) {
                 mutableStateOf(
                     PrayerCalculator.calculateOffline(
@@ -181,12 +180,11 @@ class MainActivity : ComponentActivity() {
                 QiblaMath.getSolarQiblaHint(nowEpoch, prefs.location.lat, prefs.location.lng, qiblaBearing)
             }
 
-            // Kıble hizalandığında hafif Android haptik titreşim
             LaunchedEffect(compass.trueHeading, qiblaBearing, prefs.hapticFeedback) {
                 val guidance = QiblaMath.getQiblaGuidance(compass.trueHeading, qiblaBearing, 4.0)
                 if (guidance.aligned && !wasAligned && compass.sensorActive) {
                     wasAligned = true
-                    if (prefs.hapticFeedback) pulseHaptic()
+                    if (prefs.hapticFeedback) pulseHaptic(strong = true)
                 } else if (!guidance.aligned && guidance.absDiff > 7.0) {
                     wasAligned = false
                 }
@@ -225,6 +223,7 @@ class MainActivity : ComponentActivity() {
                         prefsStore.save(updated)
                         compassManager.updateLocation(city.lat, city.lng)
                         PrayerAlarmScheduler.scheduleAlarms(this, updated)
+                        IkraPrayerWidgetProvider.updateAllWidgets(this)
                     },
                     onPrevDay = { selectedDate = selectedDate.minusDays(1) },
                     onNextDay = { selectedDate = selectedDate.plusDays(1) },
@@ -242,10 +241,24 @@ class MainActivity : ComponentActivity() {
                         PrayerAlarmScheduler.scheduleAlarms(this, updated)
                     },
                     onUpdatePrefs = { updated ->
+                        val alarmsChanged = updated.method != prefs.method ||
+                            updated.asrSchool != prefs.asrSchool ||
+                            updated.preAlertMinutes != prefs.preAlertMinutes ||
+                            updated.fridayReminderEnabled != prefs.fridayReminderEnabled ||
+                            updated.alarmSoundMode != prefs.alarmSoundMode
+
                         prefsFlow.value = updated
                         prefsStore.save(updated)
                         compassManager.setTrueNorthCorrection(updated.trueNorthCorrection)
-                        PrayerAlarmScheduler.scheduleAlarms(this, updated)
+
+                        if (alarmsChanged) {
+                            requestNotificationPermissionIfNeeded()
+                            PrayerAlarmScheduler.scheduleAlarms(this, updated)
+                            IkraPrayerWidgetProvider.updateAllWidgets(this)
+                        }
+                    },
+                    onHapticTick = { strong ->
+                        if (prefs.hapticFeedback) pulseHaptic(strong)
                     }
                 )
             }
@@ -255,6 +268,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         compassManager.start()
+        IkraPrayerWidgetProvider.updateAllWidgets(this)
     }
 
     override fun onPause() {
@@ -280,7 +294,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun pulseHaptic() {
+    private fun pulseHaptic(strong: Boolean) {
         runCatching {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
@@ -288,7 +302,11 @@ class MainActivity : ComponentActivity() {
                 @Suppress("DEPRECATION")
                 getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
             }
-            vibrator.vibrate(VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE))
+            if (strong) {
+                vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 45, 70, 65), -1))
+            } else {
+                vibrator.vibrate(VibrationEffect.createOneShot(18L, VibrationEffect.DEFAULT_AMPLITUDE))
+            }
         }
     }
 }

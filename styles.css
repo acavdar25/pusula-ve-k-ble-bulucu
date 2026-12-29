@@ -605,74 +605,89 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   display: none;
 }
 
-/* Vakit Listesi */
+/* Vakit Listesi — 3x2 Kompakt Izgara (Tüm 6 Vakit Tek Ekrana Sığar) */
 .prayer-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .prayer-row {
-  display: grid;
-  grid-template-columns: 34px 1fr auto auto;
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  text-align: center;
+  gap: 4px;
+  padding: 10px 8px;
   border-radius: var(--radius-sm);
-  border: 1px solid transparent;
+  border: 1px solid var(--border);
   background: var(--bg-subtle);
+  cursor: pointer;
   transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.prayer-row:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
 }
 
 .prayer-row.is-current {
   background: var(--emerald-soft);
-  border-color: hsla(168, 48%, 24%, 0.28);
+  border-color: var(--emerald);
 }
 
 [data-theme="dark"] .prayer-row.is-current {
-  border-color: hsla(164, 42%, 44%, 0.35);
+  border-color: var(--emerald);
 }
 
 .prayer-row.is-next {
   background: var(--brass-soft);
-  border-color: hsla(37, 66%, 43%, 0.32);
+  border-color: var(--brass);
 }
 
-.prayer-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  display: grid;
-  place-items: center;
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
-  border: 1px solid var(--border);
-}
-
-.prayer-row.is-current .prayer-icon {
-  color: var(--emerald);
-  border-color: hsla(168, 48%, 24%, 0.25);
-}
-
-.prayer-row.is-next .prayer-icon {
-  color: var(--brass);
-  border-color: hsla(37, 66%, 43%, 0.3);
+.prayer-tile-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
 }
 
 .prayer-name {
   font-weight: 600;
-  font-size: 0.94rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.prayer-row.is-current .prayer-name {
+  color: var(--emerald);
+}
+
+.prayer-row.is-next .prayer-name {
+  color: var(--brass);
+}
+
+.prayer-time {
+  font-family: var(--font-mono);
+  font-size: 1.18rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.prayer-tile-foot {
+  min-height: 16px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
 }
 
 .prayer-badge {
-  font-size: 0.68rem;
+  font-size: 0.62rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: var(--radius-pill);
 }
 
@@ -686,36 +701,228 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   color: #fff;
 }
 
-.prayer-sub {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
-
-.prayer-time {
-  font-family: var(--font-mono);
-  font-size: 1.08rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-
 .alarm-toggle {
-  width: 32px;
-  height: 32px;
+  width: 22px;
+  height: 22px;
   border-radius: var(--radius-pill);
   display: grid;
   place-items: center;
   color: var(--text-muted);
-  transition: color var(--transition-fast), background var(--transition-fast);
-}
-
-.alarm-toggle:hover {
-  background: var(--bg-elevated);
-  color: var(--text);
+  transition: color var(--transition-fast);
 }
 
 .alarm-toggle.enabled {
   color: var(--brass);
-  background: var(--bg-elevated);
+}
+
+/* Günün Ayeti / Hadisi Kartı */
+.daily-quote-card {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.daily-quote-tag {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--brass);
+}
+
+.daily-quote-text {
+  margin: 3px 0 2px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: var(--text);
+}
+
+.daily-quote-source {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* Harita Üzerinde Kıble Hattı */
+.qibla-map-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.qibla-map-frame {
+  width: 100%;
+  height: 330px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+
+/* Zikirmatik & Kaza Takibi */
+.zikir-preset-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+}
+
+.zikir-chip {
+  white-space: nowrap;
+  padding: 6px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.zikir-chip.active {
+  background: var(--emerald);
+  color: var(--emerald-ink);
+  border-color: var(--emerald);
+}
+
+.zikir-card-phrase {
+  text-align: center;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  margin-bottom: 14px;
+}
+
+.zikir-arabic {
+  font-size: 1.45rem;
+  color: var(--brass);
+  font-weight: 600;
+}
+
+.zikir-title {
+  font-family: var(--font-serif);
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.zikir-meaning {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.zikir-tap-circle {
+  width: 204px;
+  height: 204px;
+  margin: 0 auto 14px;
+  border-radius: 50%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  user-select: none;
+  transition: transform 90ms ease;
+}
+
+.zikir-tap-circle:active {
+  transform: scale(0.96);
+}
+
+.zikir-ring-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.zikir-count-big {
+  font-family: var(--font-mono);
+  font-size: 2.8rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.zikir-target-sub {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--brass);
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+.kaza-summary {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(155deg, var(--emerald), hsl(172, 46%, 16%));
+  color: #faf8f3;
+  margin-bottom: 12px;
+}
+
+.kaza-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kaza-tile {
+  padding: 11px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.kaza-num {
+  font-family: var(--font-mono);
+  font-size: 1.45rem;
+  font-weight: 700;
+  margin: 4px 0 8px;
+}
+
+.kaza-actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Dini Günler Listesi */
+.rel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.rel-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.rel-days-pill {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--brass-soft);
+  color: var(--brass);
+  white-space: nowrap;
 }
 
 /* ==========================================================================
@@ -1306,7 +1513,8 @@ button:focus-visible, input:focus-visible, select:focus-visible {
    Duyarlı Kırılım Noktaları (Responsive)
    ========================================================================== */
 @media (max-width: 860px) {
-  #btn-open-imsakiye {
+  #btn-open-imsakiye,
+  #btn-open-zikir {
     display: none;
   }
 
@@ -1328,7 +1536,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 
   .mobile-nav {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     position: fixed;
     left: 12px;
     right: 12px;

@@ -1,10 +1,12 @@
 /**
- * Mîkat — Ana Uygulama Kontrolcüsü
- * Gerçek GPS (watchPosition) + 3B eğim telafili donanım pusulası + canlı su terazisi + namaz vakitleri.
+ * İkra — Ana Web/PWA Uygulama Kontrolcüsü (v2.0.0)
+ * 3x2 kompakt vakitler, Günün Ayeti/Hadisi, Gerçek GPS + 3B pusula + Harita Üzerinde Kıble Hattı,
+ * Zikirmatik/Tesbihat, Kaza Namazı Takibi, Dini Günler ve gelişmiş ön uyarılar.
  */
 
 import { CITIES, searchCities, findNearestCity } from './cities.js';
 import {
+  KAABA,
   calculateQiblaBearing,
   calculateDistanceToKaaba,
   getCardinalDirection,
@@ -29,8 +31,14 @@ import {
   HardwareCompassController,
   estimateMagneticDeclination
 } from './sensors.js';
+import {
+  ZIKIR_PRESETS,
+  KAZA_KEYS,
+  getInspirationForDate,
+  getUpcomingReligiousDays
+} from './islamic-content.js';
 
-const STORAGE_KEY = 'mikat_state_v2';
+const STORAGE_KEY = 'ikra_state_v2';
 
 const DEFAULT_STATE = {
   location: CITIES.find(c => c.name === 'İstanbul') || CITIES[0],
@@ -39,8 +47,11 @@ const DEFAULT_STATE = {
   useOnlineApi: true,
   trueNorthCorrection: true,
   soundEnabled: true,
+  soundMode: 'ezan_kisa',
+  preAlertMinutes: 0,
+  fridayReminder: true,
   theme: 'light',
-  compassMode: 'qibla',
+  compassMode: 'qibla', // 'qibla' | 'map' | 'classic'
   alarms: {
     imsak: true,
     gunes: false,
@@ -48,19 +59,47 @@ const DEFAULT_STATE = {
     ikindi: true,
     aksam: true,
     yatsi: true
+  },
+  zikir: {
+    presetIdx: 0,
+    count: 0,
+    target: 33,
+    total: 0,
+    tesbihat: true
+  },
+  kaza: {
+    counts: { sabah: 0, ogle: 0, ikindi: 0, aksam: 0, yatsi: 0, vitir: 0 },
+    dailyGoal: 5,
+    todayDone: 0,
+    todayDate: new Date().toDateString()
   }
 };
 
 function loadState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('mikat_state_v1');
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('mikat_state_v2') ||
+      localStorage.getItem('mikat_state_v1');
     if (!raw) return structuredClone(DEFAULT_STATE);
     const parsed = JSON.parse(raw);
+    const todayStr = new Date().toDateString();
+    const kaza = {
+      ...DEFAULT_STATE.kaza,
+      ...(parsed.kaza || {}),
+      counts: { ...DEFAULT_STATE.kaza.counts, ...(parsed.kaza?.counts || {}) }
+    };
+    if (kaza.todayDate !== todayStr) {
+      kaza.todayDate = todayStr;
+      kaza.todayDone = 0;
+    }
     return {
       ...DEFAULT_STATE,
       ...parsed,
       location: { ...DEFAULT_STATE.location, ...(parsed.location || {}) },
-      alarms: { ...DEFAULT_STATE.alarms, ...(parsed.alarms || {}) }
+      alarms: { ...DEFAULT_STATE.alarms, ...(parsed.alarms || {}) },
+      zikir: { ...DEFAULT_STATE.zikir, ...(parsed.zikir || {}) },
+      kaza
     };
   } catch {
     return structuredClone(DEFAULT_STATE);
@@ -81,8 +120,10 @@ let currentPrayerPayload = null;
 let qiblaBearing = 151.6;
 let kaabaDistance = 2405;
 let lastPrayerFixCoord = null;
+let quoteOffset = 0;
+let mapSatellite = true;
+let lastMapKey = '';
 
-// Pusula ve eğim durumu
 let targetHeading = 0;
 let displayHeading = 0;
 let wasAligned = false;
@@ -97,13 +138,14 @@ const els = {
   gpsBtnLabel: $('gps-btn-label'),
   locLabel: $('current-location-label'),
   btnOpenLocation: $('btn-open-location'),
+  btnOpenZikir: $('btn-open-zikir'),
   btnOpenImsakiye: $('btn-open-imsakiye'),
   btnOpenSettings: $('btn-open-settings'),
   btnToggleTheme: $('btn-toggle-theme'),
   themeIconMoon: $('theme-icon-moon'),
   themeIconSun: $('theme-icon-sun'),
 
-  // Namaz Vakitleri
+  // Namaz Vakitleri & Günün Ayeti
   prayerMethodSub: $('prayer-method-subtitle'),
   btnToday: $('btn-today'),
   btnPrevDay: $('btn-prev-day'),
@@ -120,11 +162,21 @@ const els = {
   kerahatBanner: $('kerahat-banner'),
   kerahatText: $('kerahat-text'),
   prayerList: $('prayer-list'),
+  quoteTag: $('daily-quote-tag'),
+  quoteText: $('daily-quote-text'),
+  quoteSource: $('daily-quote-source'),
+  btnNextQuote: $('btn-next-quote'),
 
-  // Pusula, Kıble & Donanım Sensörleri
+  // Pusula, Kıble & Harita
   compassCoordSub: $('compass-coord-subtitle'),
   modeQibla: $('mode-qibla'),
+  modeMap: $('mode-map'),
   modeClassic: $('mode-classic'),
+  compassDialStage: $('compass-dial-stage'),
+  qiblaMapStage: $('qibla-map-stage'),
+  qiblaMapIframe: $('qibla-map-iframe'),
+  btnToggleSat: $('btn-toggle-sat'),
+  btnNearbyMosques: $('btn-nearby-mosques'),
   guidanceStrip: $('guidance-strip'),
   guidanceMain: $('guidance-main'),
   guidanceSub: $('guidance-sub'),
@@ -150,7 +202,6 @@ const els = {
   btnEnableSensor: $('btn-enable-sensor'),
   btnSensorLabel: $('btn-sensor-label'),
   btnOpenCalibration: $('btn-open-calibration'),
-  manualTestDetails: $('manual-test-details'),
   simSlider: $('sim-heading-slider'),
   btnSnapQibla: $('btn-snap-qibla'),
   solarQiblaText: $('solar-qibla-text'),
@@ -158,11 +209,13 @@ const els = {
   // Mobil Alt Menü
   navVakitler: $('nav-vakitler'),
   navPusula: $('nav-pusula'),
+  navZikir: $('nav-zikir'),
   navImsakiye: $('nav-imsakiye'),
 
   // Modallar
   modalLocation: $('modal-location'),
   modalImsakiye: $('modal-imsakiye'),
+  modalZikir: $('modal-zikir'),
   modalSettings: $('modal-settings'),
   modalCalibration: $('modal-calibration'),
   btnDetectGps: $('btn-detect-gps'),
@@ -171,8 +224,43 @@ const els = {
   manualLat: $('manual-lat'),
   manualLng: $('manual-lng'),
   btnApplyCoords: $('btn-apply-coords'),
+
+  // Takvim / İmsakiye & Dini Günler
   imsakiyeSub: $('imsakiye-subtitle'),
+  tabImsakiye30: $('tab-imsakiye-30'),
+  tabReligiousDays: $('tab-religious-days'),
+  viewImsakiye30: $('view-imsakiye-30'),
+  viewReligiousDays: $('view-religious-days'),
   imsakiyeTbody: $('imsakiye-tbody'),
+
+  // Zikir & Kaza
+  tabZikir: $('tab-zikir'),
+  tabKaza: $('tab-kaza'),
+  viewZikir: $('view-zikir'),
+  viewKaza: $('view-kaza'),
+  zikirPresets: $('zikir-presets'),
+  zikirArabic: $('zikir-arabic'),
+  zikirTitle: $('zikir-title'),
+  zikirMeaning: $('zikir-meaning'),
+  btnZikirTap: $('btn-zikir-tap'),
+  zikirRingProg: $('zikir-ring-prog'),
+  zikirCountVal: $('zikir-count-val'),
+  zikirTargetVal: $('zikir-target-val'),
+  toggleTesbihat: $('toggle-tesbihat'),
+  btnZikirUndo: $('btn-zikir-undo'),
+  btnZikirReset: $('btn-zikir-reset'),
+  zikirTotalLabel: $('zikir-total-label'),
+  kazaTotalDebt: $('kaza-total-debt'),
+  kazaTodayVal: $('kaza-today-val'),
+  kazaGrid: $('kaza-grid'),
+  kazaAddYears: $('kaza-add-years'),
+  kazaAddMonths: $('kaza-add-months'),
+  btnKazaBulk: $('btn-kaza-bulk'),
+
+  // Ayarlar
+  selectSoundMode: $('select-sound-mode'),
+  selectPreAlert: $('select-pre-alert'),
+  toggleFridayReminder: $('toggle-friday-reminder'),
   selectMethod: $('select-method'),
   selectAsr: $('select-asr'),
   toggleOnlineApi: $('toggle-online-api'),
@@ -183,7 +271,7 @@ const els = {
 };
 
 /* ==========================================================================
-   Toast, Sesli Uyarı, İkonlar
+   Toast, Ezan / Sesli Uyarı, İkonlar
    ========================================================================== */
 let toastTimer = null;
 function showToast(msg) {
@@ -193,6 +281,40 @@ function showToast(msg) {
   toastTimer = setTimeout(() => els.toast.classList.remove('show'), 3000);
 }
 
+let activeEzanAudio = null;
+
+function stopEzanAudio() {
+  if (activeEzanAudio) {
+    try {
+      activeEzanAudio.pause();
+      activeEzanAudio.currentTime = 0;
+    } catch {}
+    activeEzanAudio = null;
+  }
+  if (els.btnTestChime) els.btnTestChime.textContent = 'Seçili Sesi Dinle';
+}
+
+function playEzanFile(mode) {
+  stopEzanAudio();
+  const src = mode === 'ezan_uzun' ? './audio/ezan_uzun.mp3' : './audio/ezan_kisa.mp3';
+  try {
+    const audio = new Audio(src);
+    activeEzanAudio = audio;
+    if (els.btnTestChime) els.btnTestChime.textContent = 'Ezanı Durdur';
+    audio.addEventListener('ended', stopEzanAudio);
+    audio.addEventListener('error', () => {
+      stopEzanAudio();
+      playChime('prayer');
+    });
+    audio.play().catch(() => {
+      stopEzanAudio();
+      playChime('prayer');
+    });
+  } catch {
+    playChime('prayer');
+  }
+}
+
 function playChime(type = 'prayer') {
   if (!state.soundEnabled) return;
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -200,39 +322,29 @@ function playChime(type = 'prayer') {
   try {
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
-    const notes = type === 'align' ? [528, 660] : [392, 493.88, 587.33];
-
+    const notes = type === 'align' ? [528, 660] : [392, 440, 523.25, 659.25];
     notes.forEach((freq, i) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + i * 0.12);
-      gain.gain.setValueAtTime(0.0001, now + i * 0.12);
-      gain.gain.exponentialRampToValueAtTime(type === 'align' ? 0.08 : 0.12, now + i * 0.12 + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.12 + (type === 'align' ? 0.45 : 1.1));
+      osc.frequency.setValueAtTime(freq, now + i * 0.14);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(type === 'align' ? 0.08 : 0.11, now + i * 0.14 + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + (type === 'align' ? 0.45 : 1.0));
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + i * 0.12);
-      osc.stop(now + i * 0.12 + 1.2);
+      osc.start(now + i * 0.14);
+      osc.stop(now + i * 0.14 + 1.1);
     });
   } catch {
     // ignore autoplay restriction
   }
 }
 
-const PRAYER_ICONS = {
-  imsak: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
-  gunes: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M8 18a4 4 0 0 1 8 0"/></svg>`,
-  ogle: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`,
-  ikindi: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="4"/><path d="M12 5v2M5.6 8.6l1.4 1.4M18.4 8.6 17 10M3 17h18"/></svg>`,
-  aksam: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10V2M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M16 18a4 4 0 0 0-8 0"/></svg>`,
-  yatsi: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4M21 5h-4"/></svg>`
-};
-
 function bellSvg(enabled) {
   return enabled
-    ? `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none"/></svg>`
-    : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`;
+    ? `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" fill="none"/></svg>`
+    : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><line x1="2" y1="2" x2="22" y2="22"/></svg>`;
 }
 
 function applyTheme() {
@@ -240,6 +352,129 @@ function applyTheme() {
   const isDark = state.theme === 'dark';
   els.themeIconMoon.style.display = isDark ? 'none' : 'block';
   els.themeIconSun.style.display = isDark ? 'block' : 'none';
+}
+
+/* ==========================================================================
+   Günün Ayeti / Hadisi
+   ========================================================================== */
+function renderDailyQuote() {
+  const q = getInspirationForDate(selectedDate, quoteOffset);
+  els.quoteTag.textContent = `GÜNÜN ${q.type.toUpperCase()}İ`;
+  els.quoteText.textContent = `“${q.text}”`;
+  els.quoteSource.textContent = `— ${q.source}`;
+}
+
+/* ==========================================================================
+   Harita Üzerinde Kıble Hattı & Yakındaki Camiler
+   ========================================================================== */
+function renderQiblaMap(force = false) {
+  const { lat, lng } = state.location;
+  els.btnNearbyMosques.href = `https://www.google.com/maps/search/cami/@${lat.toFixed(5)},${lng.toFixed(5)},15z`;
+  const key = `${lat.toFixed(4)}_${lng.toFixed(4)}_${mapSatellite}`;
+  if (!force && key === lastMapKey) return;
+  lastMapKey = key;
+
+  const tileUrl = mapSatellite
+    ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+    : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+  const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>html,body,#m{margin:0;padding:0;width:100%;height:100%;background:#153d34;font-family:sans-serif}
+  .b{position:fixed;bottom:8px;left:8px;z-index:999;background:rgba(21,61,52,.88);color:#f6e2a5;padding:4px 10px;border-radius:99px;font-size:11px;font-weight:600}</style>
+  </head><body><div id="m"></div><div id="s" class="b">Kıble hattı çizildi • Camiler aranıyor...</div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>
+  <script>
+  const lat1=${lat.toFixed(6)},lng1=${lng.toFixed(6)},lat2=${KAABA.lat},lng2=${KAABA.lng};
+  const map=L.map('m',{attributionControl:false}).setView([lat1,lng1],17);
+  L.tileLayer('${tileUrl}',{maxZoom:19}).addTo(map);
+  function geo(a,b,c,d,n){const D=Math.PI/180,R=180/Math.PI,p1=a*D,l1=b*D,p2=c*D,l2=d*D;
+    const dist=2*Math.asin(Math.sqrt(Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin((l2-l1)/2)**2));
+    const pts=[];for(let i=0;i<=n;i++){const f=i/n,A=Math.sin((1-f)*dist)/Math.sin(dist),B=Math.sin(f*dist)/Math.sin(dist);
+    const x=A*Math.cos(p1)*Math.cos(l1)+B*Math.cos(p2)*Math.cos(l2),y=A*Math.cos(p1)*Math.sin(l1)+B*Math.cos(p2)*Math.sin(l2),z=A*Math.sin(p1)+B*Math.sin(p2);
+    pts.push([Math.atan2(z,Math.hypot(x,y))*R,Math.atan2(y,x)*R]);}return pts;}
+  const line=geo(lat1,lng1,lat2,lng2,64);
+  L.polyline(line,{color:'#f3d078',weight:4,opacity:0.95}).addTo(map);
+  L.circleMarker([lat1,lng1],{radius:8,color:'#fff',fillColor:'#1d5447',fillOpacity:1,weight:2.5}).addTo(map).bindPopup('<b>Konumunuz</b>');
+  L.circleMarker([lat2,lng2],{radius:8,color:'#f3d078',fillColor:'#181b1a',fillOpacity:1,weight:2.5}).addTo(map).bindPopup('<b>Kâbe-i Muazzama</b>');
+  const q='[out:json][timeout:6];(node["amenity"="place_of_worship"]["religion"="muslim"](around:1500,'+lat1+','+lng1+');way["amenity"="place_of_worship"]["religion"="muslim"](around:1500,'+lat1+','+lng1+'););out center 18;';
+  fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q)).then(r=>r.json()).then(d=>{
+    let cnt=0;for(const el of (d.elements||[])){const ml=el.lat||(el.center&&el.center.lat),mg=el.lon||(el.center&&el.center.lon);if(!ml||!mg)continue;cnt++;
+    const nm=(el.tags&&el.tags.name)||'Cami';const dm=Math.round(Math.hypot((ml-lat1)*111320,(mg-lng1)*111320*Math.cos(lat1*Math.PI/180)));
+    L.circleMarker([ml,mg],{radius:6,color:'#fff',fillColor:'#2ea06f',fillOpacity:.95,weight:1.8}).addTo(map).bindPopup('<b>'+nm+'</b><br>~'+dm+' m');}
+    document.getElementById('s').textContent=cnt>0?'Kıble hattı • '+cnt+' yakın cami':'Altın çizgi Kâbe yönünü gösterir';
+  }).catch(()=>{document.getElementById('s').textContent='Altın çizgi Kâbe yönünü gösterir';});
+  <\/script></body></html>`;
+
+  els.qiblaMapIframe.srcdoc = html;
+}
+
+/* ==========================================================================
+   Zikirmatik & Kaza Takibi
+   ========================================================================== */
+function renderZikir() {
+  const z = state.zikir;
+  const preset = ZIKIR_PRESETS[z.presetIdx] || ZIKIR_PRESETS[0];
+
+  els.zikirPresets.innerHTML = ZIKIR_PRESETS.map(
+    (p, idx) => `<button type="button" class="zikir-chip ${idx === z.presetIdx ? 'active' : ''}" data-preset-idx="${idx}">${p.title}</button>`
+  ).join('');
+
+  els.zikirArabic.textContent = preset.arabic;
+  els.zikirTitle.textContent = preset.title;
+  els.zikirMeaning.textContent = preset.meaning;
+  els.zikirCountVal.textContent = String(z.count);
+  els.zikirTargetVal.textContent = z.target > 0 ? `/ ${z.target}` : 'Sınırsız';
+  els.zikirTotalLabel.textContent = `Toplam: ${z.total}`;
+  els.toggleTesbihat.checked = z.tesbihat;
+
+  const circ = 326.7;
+  const prog = z.target > 0 ? Math.min(1, z.count / z.target) : 0;
+  els.zikirRingProg.style.strokeDashoffset = String(circ * (1 - prog));
+
+  document.querySelectorAll('.zikir-target-btn').forEach(btn => {
+    btn.classList.toggle('primary', Number(btn.dataset.target) === z.target);
+  });
+}
+
+function renderKaza() {
+  const k = state.kaza;
+  const totalDebt = Object.values(k.counts).reduce((a, b) => a + b, 0);
+  els.kazaTotalDebt.textContent = `${totalDebt} vakit`;
+  els.kazaTodayVal.textContent = `${k.todayDone} / ${k.dailyGoal}`;
+
+  els.kazaGrid.innerHTML = KAZA_KEYS.map(item => {
+    const val = k.counts[item.key] || 0;
+    return `
+      <div class="kaza-tile">
+        <div style="font-weight:600;font-size:0.84rem">${item.label}</div>
+        <div class="kaza-num">${val}</div>
+        <div class="kaza-actions">
+          <button class="pill-btn primary" type="button" data-kaza-dec="${item.key}" ${val === 0 ? 'disabled style="opacity:.45"' : ''}>-1 Kıldım</button>
+          <button class="pill-btn" type="button" data-kaza-inc="${item.key}">+1</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+/* ==========================================================================
+   Dini Günler Takvimi
+   ========================================================================== */
+function renderReligiousDays() {
+  const events = getUpcomingReligiousDays(new Date());
+  const fmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'short' });
+  els.viewReligiousDays.innerHTML = events
+    .map(ev => `
+      <div class="rel-item">
+        <div>
+          <div style="font-weight:600;font-size:0.88rem">${ev.name}</div>
+          <div style="font-size:0.76rem;color:var(--text-muted)">${fmt.format(ev.date)} • <span style="color:var(--brass)">${ev.hijriLabel}</span></div>
+        </div>
+        <span class="rel-days-pill">${ev.daysUntil === 0 ? 'Bugün!' : `${ev.daysUntil} gün`}</span>
+      </div>
+    `)
+    .join('');
 }
 
 /* ==========================================================================
@@ -264,15 +499,14 @@ const gpsController = new LiveGPSController({
     saveState(state);
 
     els.locLabel.textContent = `${nextLoc.name}${nextLoc.country && !nextLoc.country.includes(nextLoc.name) ? ', ' + nextLoc.country.split(',')[0] : ''}`;
-
     const accTxt = fix.accuracy !== null ? `±${fix.accuracy} m` : 'Kilitli';
     const altTxt = fix.altitude !== null ? ` • ${fix.altitude} m rakım` : '';
     els.telemetryGps.textContent = `GPS: ${accTxt}${altTxt}`;
     els.gpsBtnLabel.textContent = `GPS ${accTxt}`;
 
     updateQiblaGeometry();
+    if (state.compassMode === 'map') renderQiblaMap();
 
-    // Namaz vakitlerini yalnızca ilk kilitlenmede veya 1 km'den fazla hareket edildiğinde yenile
     const movedEnough =
       !lastPrayerFixCoord ||
       Math.hypot(fix.lat - lastPrayerFixCoord.lat, fix.lng - lastPrayerFixCoord.lng) > 0.01;
@@ -281,11 +515,9 @@ const gpsController = new LiveGPSController({
       refreshPrayerTimes();
     }
   },
-
   onStatus({ state: gpsState, message, accuracy }) {
     els.gpsDot.className = 'status-dot';
     els.btnLiveGps.classList.remove('is-live');
-
     if (gpsState === 'searching') {
       els.gpsDot.classList.add('searching');
       els.gpsBtnLabel.textContent = 'GPS Aranıyor...';
@@ -294,17 +526,12 @@ const gpsController = new LiveGPSController({
       els.gpsDot.classList.add('live');
       els.btnLiveGps.classList.add('is-live');
       els.gpsBtnLabel.textContent = accuracy ? `GPS ±${accuracy} m` : 'GPS Aktif';
-    } else if (gpsState === 'denied' || gpsState === 'insecure' || gpsState === 'unsupported') {
-      els.gpsDot.classList.add('warn');
-      els.gpsBtnLabel.textContent = 'GPS Kapalı';
-      els.telemetryGps.textContent = 'GPS: Kapalı';
     } else {
       els.gpsDot.classList.add('warn');
-      els.gpsBtnLabel.textContent = 'Canlı GPS';
+      els.gpsBtnLabel.textContent = gpsState === 'denied' ? 'GPS Kapalı' : 'Canlı GPS';
       els.telemetryGps.textContent = `GPS: ${message}`;
     }
   },
-
   onError(_err, message) {
     showToast(message);
   }
@@ -315,24 +542,17 @@ const compassController = new HardwareCompassController({
     targetHeading = reading.heading;
     els.simSlider.value = String(Math.round(reading.heading));
 
-    // Merkez su terazisini gerçek pitch/roll verisiyle güncelle
-    const maxOffset = 12; // 19px daire içinde 5px baloncuk hareket alanı
+    const maxOffset = 12;
     const dx = Math.max(-maxOffset, Math.min(maxOffset, (reading.roll / 35) * maxOffset));
     const dy = Math.max(-maxOffset, Math.min(maxOffset, (reading.pitch / 35) * maxOffset));
     els.levelBubble.setAttribute('cx', (160 + dx).toFixed(1));
     els.levelBubble.setAttribute('cy', (160 + dy).toFixed(1));
     els.levelBubble.setAttribute('fill', reading.isLevel ? 'var(--aligned)' : 'var(--warn)');
     els.levelTargetRing.setAttribute('stroke', reading.isLevel ? 'var(--aligned)' : 'var(--brass)');
-
     els.telemetryLevel.textContent = reading.isLevel
       ? 'Eğim: Yatay ✓'
       : `Eğim: ${Math.round(reading.tiltDeg)}° (Yatay tutun)`;
-
-    if (typeof reading.accuracy === 'number' && reading.accuracy > 25) {
-      setSensorBanner('warn', `Manyetik parazit algılandı (±${reading.accuracy}°). Telefonla havada 8 çizin.`);
-    }
   },
-
   onStatus(info) {
     if (info.state === 'live') {
       setSensorBanner('live', `${info.message} — Gerçek Kuzey düzeltmeli`);
@@ -346,18 +566,10 @@ const compassController = new HardwareCompassController({
       setSensorBanner('idle', info.message);
       els.telemetryCompass.textContent = 'Pusula: İzin Gerekli';
       els.btnSensorLabel.textContent = 'Gerçek GPS & Pusulayı Başlat';
-    } else if (info.state === 'no-hardware' || info.state === 'unavailable') {
-      setSensorBanner('warn', 'Bu cihazda manyetometre algılanmadı. Aşağıdan manuel test veya Güneş doğrulaması kullanabilirsiniz.');
+    } else {
+      setSensorBanner('warn', info.message || 'Manyetometre algılanmadı — Harita sekmesinden Kıble hattını görebilirsiniz.');
       els.telemetryCompass.textContent = 'Pusula: Donanım Yok';
       els.btnSensorLabel.textContent = 'Sensörü Tekrar Dene';
-    } else if (info.state === 'denied' || info.state === 'insecure') {
-      setSensorBanner('warn', info.message);
-      els.telemetryCompass.textContent = 'Pusula: Kapalı';
-      els.btnSensorLabel.textContent = 'Gerçek GPS & Pusulayı Başlat';
-    } else {
-      setSensorBanner('idle', info.message || 'Gerçek sensör bekleniyor.');
-      els.telemetryCompass.textContent = 'Pusula: Kapalı';
-      els.btnSensorLabel.textContent = 'Gerçek GPS & Pusulayı Başlat';
     }
   }
 });
@@ -366,7 +578,6 @@ function setSensorBanner(kind, text) {
   els.sensorStatusText.textContent = text;
   els.sensorStatusBanner.classList.remove('is-live', 'is-warn');
   els.sensorStatusDot.className = 'status-dot';
-
   if (kind === 'live') {
     els.sensorStatusBanner.classList.add('is-live');
     els.sensorStatusDot.classList.add('live');
@@ -381,13 +592,10 @@ function setSensorBanner(kind, text) {
 async function activateRealSensors({ userInitiated = false } = {}) {
   compassController.setLocationForDeclination(state.location.lat, state.location.lng);
   compassController.setTrueNorthCorrection(state.trueNorthCorrection);
-
-  const compassStarted = await compassController.start({ userInitiated });
+  const ok = await compassController.start({ userInitiated });
   if (userInitiated) {
     gpsController.start();
-    if (compassStarted) {
-      showToast('Gerçek GPS ve pusula sensörleri başlatıldı.');
-    }
+    if (ok) showToast('Gerçek GPS ve pusula sensörleri başlatıldı.');
   }
 }
 
@@ -404,7 +612,7 @@ function stopAllRealSensors() {
 }
 
 /* ==========================================================================
-   Pusula Kadran Çizimi & Manuel Sürükleme
+   Pusula Kadranı & Mod Geçişi
    ========================================================================== */
 function buildCompassTicks() {
   const ns = 'http://www.w3.org/2000/svg';
@@ -443,15 +651,21 @@ function buildCompassTicks() {
 }
 
 function updateCompassModeUI() {
-  const isQibla = state.compassMode === 'qibla';
-  els.modeQibla.classList.toggle('active', isQibla);
-  els.modeQibla.setAttribute('aria-selected', String(isQibla));
-  els.modeClassic.classList.toggle('active', !isQibla);
-  els.modeClassic.setAttribute('aria-selected', String(!isQibla));
+  const m = state.compassMode;
+  els.modeQibla.classList.toggle('active', m === 'qibla');
+  els.modeMap.classList.toggle('active', m === 'map');
+  els.modeClassic.classList.toggle('active', m === 'classic');
 
-  els.qiblaNeedle.style.display = isQibla ? 'block' : 'none';
-  els.classicNeedle.style.display = isQibla ? 'none' : 'block';
-  renderCompassFrame();
+  els.qiblaMapStage.style.display = m === 'map' ? 'flex' : 'none';
+  els.compassDialStage.style.display = m === 'map' ? 'none' : 'flex';
+
+  if (m === 'map') {
+    renderQiblaMap();
+  } else {
+    els.qiblaNeedle.style.display = m === 'qibla' ? 'block' : 'none';
+    els.classicNeedle.style.display = m === 'classic' ? 'block' : 'none';
+    renderCompassFrame();
+  }
 }
 
 function updateQiblaGeometry() {
@@ -532,15 +746,13 @@ function animateCompassLoop() {
 function setupDialDrag() {
   let dragging = false;
   let lastPointerAngle = 0;
-
-  function getPointerAngle(e) {
-    const rect = els.compassContainer.getBoundingClientRect();
-    return (Math.atan2(e.clientY - (rect.top + rect.height / 2), e.clientX - (rect.left + rect.width / 2)) * 180) / Math.PI;
-  }
-
+  const getAngle = e => {
+    const r = els.compassContainer.getBoundingClientRect();
+    return (Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)) * 180) / Math.PI;
+  };
   els.compassContainer.addEventListener('pointerdown', e => {
     dragging = true;
-    lastPointerAngle = getPointerAngle(e);
+    lastPointerAngle = getAngle(e);
     els.compassContainer.setPointerCapture(e.pointerId);
     if (compassController.active) {
       compassController.stop();
@@ -548,10 +760,9 @@ function setupDialDrag() {
       els.btnSensorLabel.textContent = 'Gerçek GPS & Pusulayı Başlat';
     }
   });
-
   els.compassContainer.addEventListener('pointermove', e => {
     if (!dragging) return;
-    const ang = getPointerAngle(e);
+    const ang = getAngle(e);
     let delta = ang - lastPointerAngle;
     if (delta > 180) delta -= 360;
     if (delta < -180) delta += 360;
@@ -559,14 +770,13 @@ function setupDialDrag() {
     targetHeading = normalizeAngle(targetHeading - delta);
     els.simSlider.value = String(Math.round(targetHeading));
   });
-
-  const endDrag = () => { dragging = false; };
-  els.compassContainer.addEventListener('pointerup', endDrag);
-  els.compassContainer.addEventListener('pointercancel', endDrag);
+  const end = () => { dragging = false; };
+  els.compassContainer.addEventListener('pointerup', end);
+  els.compassContainer.addEventListener('pointercancel', end);
 }
 
 /* ==========================================================================
-   Namaz Vakitleri Yükleme & Canlı Güncelleme
+   Namaz Vakitleri (3x2 Kompakt Izgara + Canlı Geri Sayım + Ön Uyarı)
    ========================================================================== */
 function isSameDay(a, b) {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -581,6 +791,7 @@ async function refreshPrayerTimes() {
   els.dateGregorian.textContent = formatGregorianTr(selectedDate);
   els.dateHijri.textContent = formatHijriTr(selectedDate);
   els.btnToday.style.display = isSameDay(selectedDate, new Date()) ? 'none' : 'inline-flex';
+  renderDailyQuote();
 
   currentPrayerPayload = calculatePrayerTimes({
     date: selectedDate,
@@ -624,25 +835,22 @@ function renderPrayerList() {
     const isNext = status && status.next.key === item.key;
     const alarmOn = Boolean(state.alarms[item.key]);
 
-    const badge = isCurrent
+    const foot = isCurrent
       ? '<span class="prayer-badge current">Şu an</span>'
       : isNext
         ? '<span class="prayer-badge next">Sıradaki</span>'
-        : '';
+        : alarmOn && state.preAlertMinutes > 0
+          ? `<span style="font-size:0.64rem;color:var(--text-muted)">-${state.preAlertMinutes} dk</span>`
+          : '';
 
     return `
-      <div class="prayer-row ${isCurrent ? 'is-current' : ''} ${isNext ? 'is-next' : ''}" role="listitem" data-key="${item.key}">
-        <div class="prayer-icon" aria-hidden="true">${PRAYER_ICONS[item.key]}</div>
-        <div>
-          <div class="prayer-name">${item.name} ${badge}</div>
-          <div class="prayer-sub">${item.subtitle}</div>
+      <div class="prayer-row ${isCurrent ? 'is-current' : ''} ${isNext ? 'is-next' : ''}" role="listitem" data-alarm-key="${item.key}" title="Hatırlatıcıyı aç/kapat">
+        <div class="prayer-tile-top">
+          <span class="prayer-name">${item.name}</span>
+          <span class="alarm-toggle ${alarmOn ? 'enabled' : ''}" aria-hidden="true">${bellSvg(alarmOn)}</span>
         </div>
         <div class="prayer-time">${t.formatted}</div>
-        <button class="alarm-toggle ${alarmOn ? 'enabled' : ''}" type="button" data-alarm-key="${item.key}"
-          aria-label="${item.name} hatırlatıcısını ${alarmOn ? 'kapat' : 'aç'}"
-          title="${alarmOn ? 'Hatırlatıcı açık' : 'Hatırlatıcı kapalı'}">
-          ${bellSvg(alarmOn)}
-        </button>
+        <div class="prayer-tile-foot">${foot}</div>
       </div>
     `;
   }).join('');
@@ -653,11 +861,24 @@ function updateSolarArc(progress) {
   const mt = 1 - t;
   const x = mt * mt * 16 + 2 * mt * t * 180 + t * t * 344;
   const y = mt * mt * 48 + 2 * mt * t * -6 + t * t * 48;
-
   els.solarOrb.setAttribute('transform', `translate(${x.toFixed(1)}, ${y.toFixed(1)})`);
   const totalLen = els.solarArcProgress.getTotalLength ? els.solarArcProgress.getTotalLength() : 345;
   els.solarArcProgress.style.strokeDasharray = `${totalLen}`;
   els.solarArcProgress.style.strokeDashoffset = `${totalLen * (1 - t)}`;
+}
+
+function fireNotification(title, body, isMainPrayer = false) {
+  if (state.soundEnabled && state.soundMode !== 'silent') {
+    if (isMainPrayer && (state.soundMode === 'ezan_kisa' || state.soundMode === 'ezan_uzun')) {
+      playEzanFile(state.soundMode);
+    } else {
+      playChime('prayer');
+    }
+  }
+  showToast(title);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification(title, { body });
+  }
 }
 
 function tickLiveClock() {
@@ -679,8 +900,8 @@ function tickLiveClock() {
   const status = getPrayerStatus(todayTimes, nowObj.totalSeconds);
   els.heroNextName.textContent = `${status.next.meta.name} (${status.next.formatted})`;
   els.heroCountdown.textContent = formatCountdown(status.remainingSec);
-  els.heroCountdownSub.textContent = `${state.location.name} yerel saati ${String(nowObj.hours).padStart(2, '0')}:${String(nowObj.minutes).padStart(2, '0')}`;
-  els.heroCurrentInfo.textContent = `Mevcut vakit: ${status.current.meta.name} (${status.current.formatted})`;
+  els.heroCountdownSub.textContent = `${state.location.name} ${String(nowObj.hours).padStart(2, '0')}:${String(nowObj.minutes).padStart(2, '0')}`;
+  els.heroCurrentInfo.textContent = `Şu an: ${status.current.meta.name} (${status.current.formatted})`;
 
   const sunriseSec = todayTimes.gunes.totalMinutes * 60;
   const sunsetSec = todayTimes.aksam.totalMinutes * 60;
@@ -697,28 +918,42 @@ function tickLiveClock() {
     els.kerahatBanner.classList.add('hidden');
   }
 
-  const stamp = `${new Date().toDateString()}_${status.current.key}`;
-  if (status.remainingSec > 0 && nowObj.totalSeconds === status.current.sec && lastNotifiedKey !== stamp) {
-    lastNotifiedKey = stamp;
+  // Ana vakit girişi bildirimi
+  const dayKey = new Date().toDateString();
+  const mainStamp = `${dayKey}_main_${status.current.key}`;
+  if (nowObj.totalSeconds === status.current.sec && lastNotifiedKey !== mainStamp) {
+    lastNotifiedKey = mainStamp;
     if (state.alarms[status.current.key]) {
-      playChime('prayer');
-      showToast(`${status.current.meta.name} vakti girdi (${status.current.formatted})`);
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(`İkra — ${status.current.meta.name} Vakti`, {
-          body: `${state.location.name} için ${status.current.meta.name} vakti girdi (${status.current.formatted}).`
-        });
-      }
+      fireNotification(
+        `İkra — ${status.current.meta.name} Vakti`,
+        `${state.location.name} için ${status.current.meta.name} vakti girdi (${status.current.formatted}).`,
+        true
+      );
     }
     renderPrayerList();
+  }
+
+  // Vakit öncesi ön uyarı (10 / 15 / 30 dk kala)
+  if (state.preAlertMinutes > 0 && state.alarms[status.next.key]) {
+    const preStamp = `${dayKey}_pre_${status.next.key}`;
+    if (status.remainingSec === state.preAlertMinutes * 60 && lastNotifiedKey !== preStamp) {
+      lastNotifiedKey = preStamp;
+      fireNotification(
+        `İkra — ${status.next.meta.name} Vaktine ${state.preAlertMinutes} dk Kaldı`,
+        `${state.location.name} • ${status.next.meta.name} vakti ${status.next.formatted}.`
+      );
+    }
   }
 }
 
 /* ==========================================================================
-   Modallar: Konum, İmsakiye, Ayarlar, Kalibrasyon
+   Modallar: Konum, İmsakiye/Dini Günler, Zikir/Kaza, Ayarlar, Kalibrasyon
    ========================================================================== */
 function openModal(modalEl) { modalEl.classList.add('open'); }
 function closeAllModals() {
-  [els.modalLocation, els.modalImsakiye, els.modalSettings, els.modalCalibration].forEach(m => m.classList.remove('open'));
+  [els.modalLocation, els.modalImsakiye, els.modalZikir, els.modalSettings, els.modalCalibration].forEach(m =>
+    m.classList.remove('open')
+  );
 }
 
 function renderCityResults(query = '') {
@@ -744,7 +979,6 @@ function renderCityResults(query = '') {
 }
 
 function setManualLocation(loc) {
-  // Manuel şehir seçildiğinde canlı GPS izlemeyi durdur (kullanıcı seçimini ezmesin)
   if (gpsController.active) {
     gpsController.stop();
     els.gpsDot.className = 'status-dot';
@@ -757,6 +991,7 @@ function setManualLocation(loc) {
   saveState(state);
   els.locLabel.textContent = `${loc.name}${loc.country && !loc.country.includes(loc.name) ? ', ' + loc.country.split(',')[0] : ''}`;
   updateQiblaGeometry();
+  if (state.compassMode === 'map') renderQiblaMap(true);
   refreshPrayerTimes();
   closeAllModals();
   showToast(`Konum güncellendi: ${loc.name}`);
@@ -775,23 +1010,15 @@ function renderImsakiye() {
       i === 0 && currentPrayerPayload && isSameDay(selectedDate, today)
         ? currentPrayerPayload.times
         : calculatePrayerTimes({
-            date: d,
-            lat,
-            lng,
-            timeZone: tz,
-            methodId: state.methodId,
-            asrSchool: state.asrSchool
+            date: d, lat, lng, timeZone: tz, methodId: state.methodId, asrSchool: state.asrSchool
           }).times;
     const dateStr = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: 'short', weekday: 'short' }).format(d);
     rows.push(`
       <tr class="${i === 0 ? 'is-today' : ''}">
         <td style="font-family:var(--font-sans)">${dateStr}</td>
-        <td>${times.imsak.formatted}</td>
-        <td>${times.gunes.formatted}</td>
-        <td>${times.ogle.formatted}</td>
-        <td>${times.ikindi.formatted}</td>
-        <td>${times.aksam.formatted}</td>
-        <td>${times.yatsi.formatted}</td>
+        <td>${times.imsak.formatted}</td><td>${times.gunes.formatted}</td>
+        <td>${times.ogle.formatted}</td><td>${times.ikindi.formatted}</td>
+        <td>${times.aksam.formatted}</td><td>${times.yatsi.formatted}</td>
       </tr>
     `);
   }
@@ -808,7 +1035,6 @@ function bindEvents() {
     applyTheme();
   });
 
-  // Üst çubuk Canlı GPS düğmesi
   els.btnLiveGps.addEventListener('click', () => {
     if (gpsController.active) {
       gpsController.stop();
@@ -822,7 +1048,6 @@ function bindEvents() {
     }
   });
 
-  // Tarih gezinme
   els.btnPrevDay.addEventListener('click', () => {
     selectedDate = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() - 1);
     refreshPrayerTimes();
@@ -835,16 +1060,19 @@ function bindEvents() {
     selectedDate = new Date();
     refreshPrayerTimes();
   });
+  els.btnNextQuote.addEventListener('click', () => {
+    quoteOffset += 1;
+    renderDailyQuote();
+  });
 
-  // Vakit alarm butonları
+  // 3x2 Vakit kutucuğuna tıklayarak alarm aç/kapat
   els.prayerList.addEventListener('click', async e => {
-    const btn = e.target.closest('[data-alarm-key]');
-    if (!btn) return;
-    const key = btn.dataset.alarmKey;
+    const row = e.target.closest('[data-alarm-key]');
+    if (!row) return;
+    const key = row.dataset.alarmKey;
     state.alarms[key] = !state.alarms[key];
     saveState(state);
     renderPrayerList();
-
     if (state.alarms[key]) {
       if ('Notification' in window && Notification.permission === 'default') {
         try { await Notification.requestPermission(); } catch {}
@@ -854,35 +1082,27 @@ function bindEvents() {
     }
   });
 
-  // Pusula modu
-  els.modeQibla.addEventListener('click', () => {
-    state.compassMode = 'qibla';
-    saveState(state);
-    updateCompassModeUI();
-  });
-  els.modeClassic.addEventListener('click', () => {
-    state.compassMode = 'classic';
-    saveState(state);
-    updateCompassModeUI();
+  // Pusula / Harita / Klasik Modlar
+  els.modeQibla.addEventListener('click', () => { state.compassMode = 'qibla'; saveState(state); updateCompassModeUI(); });
+  els.modeMap.addEventListener('click', () => { state.compassMode = 'map'; saveState(state); updateCompassModeUI(); });
+  els.modeClassic.addEventListener('click', () => { state.compassMode = 'classic'; saveState(state); updateCompassModeUI(); });
+
+  els.btnToggleSat.addEventListener('click', () => {
+    mapSatellite = !mapSatellite;
+    renderQiblaMap(true);
   });
 
-  // Ana Gerçek GPS + Pusula başlatma düğmesi
+  // Sensör & Simülasyon
   els.btnEnableSensor.addEventListener('click', () => {
-    if (compassController.active) {
-      stopAllRealSensors();
-    } else {
-      activateRealSensors({ userInitiated: true });
-    }
+    if (compassController.active) stopAllRealSensors();
+    else activateRealSensors({ userInitiated: true });
   });
-
-  // Manuel test kontrolleri
   els.simSlider.addEventListener('input', e => {
     if (compassController.active) compassController.stop();
     els.telemetryCompass.textContent = 'Pusula: Manuel Test';
     els.btnSensorLabel.textContent = 'Gerçek GPS & Pusulayı Başlat';
     targetHeading = Number(e.target.value);
   });
-
   els.btnSnapQibla.addEventListener('click', () => {
     if (compassController.active) compassController.stop();
     els.telemetryCompass.textContent = 'Pusula: Manuel Test';
@@ -898,29 +1118,155 @@ function bindEvents() {
     openModal(els.modalLocation);
     setTimeout(() => els.citySearch.focus(), 100);
   });
-  els.btnOpenImsakiye.addEventListener('click', () => {
+
+  const openTakvim = () => {
     renderImsakiye();
+    renderReligiousDays();
     openModal(els.modalImsakiye);
+  };
+  els.btnOpenImsakiye.addEventListener('click', openTakvim);
+  els.tabImsakiye30.addEventListener('click', () => {
+    els.tabImsakiye30.classList.add('active');
+    els.tabReligiousDays.classList.remove('active');
+    els.viewImsakiye30.style.display = 'block';
+    els.viewReligiousDays.style.display = 'none';
   });
+  els.tabReligiousDays.addEventListener('click', () => {
+    els.tabReligiousDays.classList.add('active');
+    els.tabImsakiye30.classList.remove('active');
+    els.viewImsakiye30.style.display = 'none';
+    els.viewReligiousDays.style.display = 'flex';
+  });
+
+  const openZikirModal = () => {
+    renderZikir();
+    renderKaza();
+    openModal(els.modalZikir);
+  };
+  els.btnOpenZikir.addEventListener('click', openZikirModal);
+  els.tabZikir.addEventListener('click', () => {
+    els.tabZikir.classList.add('active');
+    els.tabKaza.classList.remove('active');
+    els.viewZikir.style.display = 'block';
+    els.viewKaza.style.display = 'none';
+  });
+  els.tabKaza.addEventListener('click', () => {
+    els.tabKaza.classList.add('active');
+    els.tabZikir.classList.remove('active');
+    els.viewZikir.style.display = 'none';
+    els.viewKaza.style.display = 'block';
+  });
+
+  // Zikirmatik etkileşimleri
+  els.zikirPresets.addEventListener('click', e => {
+    const btn = e.target.closest('[data-preset-idx]');
+    if (!btn) return;
+    const idx = Number(btn.dataset.presetIdx);
+    state.zikir.presetIdx = idx;
+    state.zikir.count = 0;
+    state.zikir.target = ZIKIR_PRESETS[idx].defaultTarget;
+    saveState(state);
+    renderZikir();
+  });
+  els.btnZikirTap.addEventListener('click', () => {
+    const z = state.zikir;
+    z.count += 1;
+    z.total += 1;
+    const reached = z.target > 0 && z.count >= z.target;
+    if (navigator.vibrate) navigator.vibrate(reached ? [40, 60, 50] : 15);
+    if (reached) {
+      if (z.tesbihat && z.presetIdx >= 0 && z.presetIdx <= 1) {
+        z.presetIdx += 1;
+        z.count = 0;
+        z.target = 33;
+        showToast(`Tesbihat: ${ZIKIR_PRESETS[z.presetIdx].title}`);
+      } else {
+        z.count = 0;
+        showToast('Hedef tamamlandı!');
+      }
+    }
+    saveState(state);
+    renderZikir();
+  });
+  document.querySelectorAll('.zikir-target-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.zikir.target = Number(btn.dataset.target);
+      saveState(state);
+      renderZikir();
+    });
+  });
+  els.toggleTesbihat.addEventListener('change', e => {
+    state.zikir.tesbihat = e.target.checked;
+    saveState(state);
+  });
+  els.btnZikirUndo.addEventListener('click', () => {
+    if (state.zikir.count > 0) {
+      state.zikir.count -= 1;
+      saveState(state);
+      renderZikir();
+    }
+  });
+  els.btnZikirReset.addEventListener('click', () => {
+    state.zikir.count = 0;
+    saveState(state);
+    renderZikir();
+  });
+
+  // Kaza Takibi etkileşimleri
+  els.kazaGrid.addEventListener('click', e => {
+    const dec = e.target.closest('[data-kaza-dec]');
+    if (dec) {
+      const k = dec.dataset.kazaDec;
+      if (state.kaza.counts[k] > 0) {
+        state.kaza.counts[k] -= 1;
+        state.kaza.todayDone += 1;
+        state.kaza.todayDate = new Date().toDateString();
+        if (navigator.vibrate) navigator.vibrate(15);
+        saveState(state);
+        renderKaza();
+      }
+      return;
+    }
+    const inc = e.target.closest('[data-kaza-inc]');
+    if (inc) {
+      const k = inc.dataset.kazaInc;
+      state.kaza.counts[k] = (state.kaza.counts[k] || 0) + 1;
+      saveState(state);
+      renderKaza();
+    }
+  });
+  els.btnKazaBulk.addEventListener('click', () => {
+    const y = Math.max(0, Number(els.kazaAddYears.value) || 0);
+    const m = Math.max(0, Number(els.kazaAddMonths.value) || 0);
+    const add = y * 365 + m * 30;
+    if (add <= 0) return;
+    for (const item of KAZA_KEYS) {
+      state.kaza.counts[item.key] = (state.kaza.counts[item.key] || 0) + add;
+    }
+    saveState(state);
+    renderKaza();
+    showToast(`Her vakte +${add} kaza eklendi.`);
+  });
+
   els.btnOpenSettings.addEventListener('click', () => {
+    els.selectSoundMode.value = state.soundMode || 'ezan_kisa';
+    els.selectPreAlert.value = String(state.preAlertMinutes);
+    els.toggleFridayReminder.checked = state.fridayReminder;
     els.selectMethod.value = state.methodId;
     els.selectAsr.value = state.asrSchool;
     els.toggleOnlineApi.checked = state.useOnlineApi;
     els.toggleTrueNorth.checked = state.trueNorthCorrection;
     els.toggleSound.checked = state.soundEnabled;
+    els.btnTestChime.textContent = activeEzanAudio ? 'Ezanı Durdur' : 'Seçili Sesi Dinle';
     openModal(els.modalSettings);
   });
   els.btnOpenCalibration.addEventListener('click', () => openModal(els.modalCalibration));
 
-  document.querySelectorAll('.modal-close').forEach(btn => btn.addEventListener('click', closeAllModals));
+  document.querySelectorAll('.modal-close').forEach(btn => btn.addEventListener('click', () => { stopEzanAudio(); closeAllModals(); }));
   document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
-    backdrop.addEventListener('click', e => {
-      if (e.target === backdrop) closeAllModals();
-    });
+    backdrop.addEventListener('click', e => { if (e.target === backdrop) { stopEzanAudio(); closeAllModals(); } });
   });
-  window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeAllModals();
-  });
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') { stopEzanAudio(); closeAllModals(); } });
 
   // Konum modalı
   els.citySearch.addEventListener('input', e => renderCityResults(e.target.value));
@@ -930,10 +1276,7 @@ function bindEvents() {
     const found = CITIES.find(c => c.name === item.dataset.cityName && c.country === item.dataset.cityCountry);
     if (found) setManualLocation(found);
   });
-  els.btnDetectGps.addEventListener('click', () => {
-    closeAllModals();
-    gpsController.start();
-  });
+  els.btnDetectGps.addEventListener('click', () => { closeAllModals(); gpsController.start(); });
   els.btnApplyCoords.addEventListener('click', () => {
     const lat = Number(els.manualLat.value);
     const lng = Number(els.manualLng.value);
@@ -951,32 +1294,42 @@ function bindEvents() {
   });
 
   // Ayarlar
-  els.selectMethod.addEventListener('change', e => {
-    state.methodId = e.target.value;
+  els.selectSoundMode.addEventListener('change', e => {
+    stopEzanAudio();
+    state.soundMode = e.target.value;
     saveState(state);
-    refreshPrayerTimes();
   });
-  els.selectAsr.addEventListener('change', e => {
-    state.asrSchool = e.target.value;
+  els.selectPreAlert.addEventListener('change', e => {
+    state.preAlertMinutes = Number(e.target.value);
     saveState(state);
-    refreshPrayerTimes();
+    renderPrayerList();
   });
-  els.toggleOnlineApi.addEventListener('change', e => {
-    state.useOnlineApi = e.target.checked;
+  els.toggleFridayReminder.addEventListener('change', e => {
+    state.fridayReminder = e.target.checked;
     saveState(state);
-    refreshPrayerTimes();
   });
+  els.selectMethod.addEventListener('change', e => { state.methodId = e.target.value; saveState(state); refreshPrayerTimes(); });
+  els.selectAsr.addEventListener('change', e => { state.asrSchool = e.target.value; saveState(state); refreshPrayerTimes(); });
+  els.toggleOnlineApi.addEventListener('change', e => { state.useOnlineApi = e.target.checked; saveState(state); refreshPrayerTimes(); });
   els.toggleTrueNorth.addEventListener('change', e => {
     state.trueNorthCorrection = e.target.checked;
     compassController.setTrueNorthCorrection(state.trueNorthCorrection);
     saveState(state);
-    showToast(state.trueNorthCorrection ? 'Gerçek Kuzey düzeltmesi açıldı.' : 'Manyetik Kuzey moduna geçildi.');
   });
-  els.toggleSound.addEventListener('change', e => {
-    state.soundEnabled = e.target.checked;
-    saveState(state);
+  els.toggleSound.addEventListener('change', e => { state.soundEnabled = e.target.checked; saveState(state); });
+  els.btnTestChime.addEventListener('click', () => {
+    if (activeEzanAudio) {
+      stopEzanAudio();
+      return;
+    }
+    if (state.soundMode === 'ezan_kisa' || state.soundMode === 'ezan_uzun') {
+      playEzanFile(state.soundMode);
+    } else if (state.soundMode === 'chime') {
+      playChime('prayer');
+    } else {
+      showToast('Sessiz mod seçili — dinlemek için Ezan veya Dingin Tını seçin.');
+    }
   });
-  els.btnTestChime.addEventListener('click', () => playChime('prayer'));
 
   // Mobil alt sekmeler
   const setMobileTab = tab => {
@@ -986,26 +1339,17 @@ function bindEvents() {
   };
   els.navVakitler.addEventListener('click', () => setMobileTab('vakitler'));
   els.navPusula.addEventListener('click', () => setMobileTab('pusula'));
-  els.navImsakiye.addEventListener('click', () => {
-    renderImsakiye();
-    openModal(els.modalImsakiye);
-  });
+  els.navZikir.addEventListener('click', openZikirModal);
+  els.navImsakiye.addEventListener('click', openTakvim);
 }
 
 async function autoStartHardwareIfPermitted() {
-  // 1) Pusulayı sessizce başlat (Android'de hemen çalışır, iOS'ta izin düğmesini işaret eder)
   await activateRealSensors({ userInitiated: false });
-
-  // 2) GPS izni zaten verilmişse otomatik olarak canlı GPS izlemeyi başlat
   if (navigator.permissions?.query) {
     try {
       const perm = await navigator.permissions.query({ name: 'geolocation' });
-      if (perm.state === 'granted') {
-        gpsController.start();
-      }
-    } catch {
-      // Safari permissions API sınırlı olabilir; kullanıcı düğmeyle başlatır
-    }
+      if (perm.state === 'granted') gpsController.start();
+    } catch {}
   }
 }
 

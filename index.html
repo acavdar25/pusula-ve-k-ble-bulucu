@@ -65,12 +65,16 @@
           </svg>
         </button>
 
-        <button id="btn-open-imsakiye" class="pill-btn" type="button" title="30 Günlük İmsakiye">
+        <button id="btn-open-zikir" class="pill-btn" type="button" title="Zikirmatik ve Kaza Takibi">
+          <span>Zikir &amp; Kaza</span>
+        </button>
+
+        <button id="btn-open-imsakiye" class="pill-btn" type="button" title="30 Günlük İmsakiye ve Dini Günler">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="18" height="18" rx="2" />
             <path d="M16 2v4M8 2v4M3 10h18" />
           </svg>
-          <span>İmsakiye</span>
+          <span>Takvim</span>
         </button>
 
         <button id="btn-open-settings" class="icon-btn" type="button" aria-label="Ayarlar" title="Ayarlar">
@@ -162,11 +166,21 @@
           <span id="kerahat-text"></span>
         </div>
 
-        <!-- 6 Vakit Listesi -->
+        <!-- 6 Vakit 3x2 Kompakt Izgara -->
         <div id="prayer-list" class="prayer-list" role="list"></div>
+
+        <!-- Günün Ayeti / Hadisi -->
+        <div id="daily-quote-card" class="daily-quote-card">
+          <div style="min-width:0">
+            <div id="daily-quote-tag" class="daily-quote-tag">GÜNÜN AYETİ</div>
+            <p id="daily-quote-text" class="daily-quote-text">“Yaratan Rabbinin adıyla oku!”</p>
+            <div id="daily-quote-source" class="daily-quote-source">— Alak Suresi, 1</div>
+          </div>
+          <button id="btn-next-quote" class="icon-btn" type="button" aria-label="Başka ayet veya hadis" title="Başka ayet / hadis">↻</button>
+        </div>
       </section>
 
-      <!-- Sağ Panel: Kıble Bulucu & Pusula -->
+      <!-- Sağ Panel: Kıble Bulucu, Harita & Pusula -->
       <section id="compass-panel" class="panel" aria-labelledby="compass-heading">
         <div class="panel-header">
           <div>
@@ -175,11 +189,21 @@
           </div>
           <div class="segmented" role="tablist" aria-label="Pusula modu">
             <button id="mode-qibla" class="active" type="button" role="tab" aria-selected="true">Kıble</button>
+            <button id="mode-map" type="button" role="tab" aria-selected="false">Harita</button>
             <button id="mode-classic" type="button" role="tab" aria-selected="false">Pusula</button>
           </div>
         </div>
 
-        <div class="compass-stage">
+        <!-- Harita Üzerinde Kıble Hattı & Yakındaki Camiler -->
+        <div id="qibla-map-stage" class="qibla-map-wrap" style="display:none">
+          <iframe id="qibla-map-iframe" class="qibla-map-frame" title="Harita üzerinde Kıble hattı" loading="lazy"></iframe>
+          <div class="sensor-row">
+            <button id="btn-toggle-sat" class="pill-btn" type="button" style="flex:1;justify-content:center">Sokak / Uydu Değiştir</button>
+            <a id="btn-nearby-mosques" class="pill-btn primary" href="https://www.google.com/maps/search/cami/@41.0082,28.9784,15z" target="_blank" rel="noopener" style="flex:1;justify-content:center;text-decoration:none">Yakındaki Camiler</a>
+          </div>
+        </div>
+
+        <div id="compass-dial-stage" class="compass-stage">
           <!-- Canlı Yönlendirme Şeridi -->
           <div id="guidance-strip" class="guidance-strip" role="status" aria-live="polite">
             <div>
@@ -357,28 +381,35 @@
     </main>
   </div>
 
-  <!-- Mobil Alt Gezinme -->
+  <!-- Mobil Alt Gezinme (4 Sekme) -->
   <nav class="mobile-nav" aria-label="Ana gezinme">
     <button id="nav-vakitler" class="active" type="button">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9" />
         <path d="M12 7v5l3 2" />
       </svg>
       <span>Vakitler</span>
     </button>
     <button id="nav-pusula" type="button">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9" />
         <polygon points="15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5" />
       </svg>
-      <span>Kıble &amp; Pusula</span>
+      <span>Kıble</span>
+    </button>
+    <button id="nav-zikir" type="button">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+      <span>Zikir</span>
     </button>
     <button id="nav-imsakiye" type="button">
-      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="4" width="18" height="18" rx="2" />
         <path d="M16 2v4M8 2v4M3 10h18" />
       </svg>
-      <span>İmsakiye</span>
+      <span>Takvim</span>
     </button>
   </nav>
 
@@ -420,18 +451,23 @@
     </div>
   </div>
 
-  <!-- Modal 2: 30 Günlük İmsakiye -->
+  <!-- Modal 2: 30 Günlük İmsakiye & Dini Günler Takvimi -->
   <div id="modal-imsakiye" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-ims-title">
     <div class="modal-card wide">
       <div class="modal-head">
         <div>
-          <h2 id="modal-ims-title">30 Günlük İmsakiye</h2>
+          <h2 id="modal-ims-title">Takvim &amp; İmsakiye</h2>
           <div id="imsakiye-subtitle" class="panel-subtitle">İstanbul • Diyanet İşleri</div>
         </div>
         <button class="icon-btn modal-close" type="button" aria-label="Kapat">✕</button>
       </div>
       <div class="modal-body">
-        <div class="imsakiye-table-wrap">
+        <div class="segmented" style="margin-bottom:14px;width:100%;display:grid;grid-template-columns:1fr 1fr">
+          <button id="tab-imsakiye-30" class="active" type="button">30 Günlük İmsakiye</button>
+          <button id="tab-religious-days" type="button">Dini Günler</button>
+        </div>
+
+        <div id="view-imsakiye-30" class="imsakiye-table-wrap">
           <table class="imsakiye-table">
             <thead>
               <tr>
@@ -447,11 +483,98 @@
             <tbody id="imsakiye-tbody" class="mono"></tbody>
           </table>
         </div>
+
+        <div id="view-religious-days" class="rel-list" style="display:none"></div>
       </div>
     </div>
   </div>
 
-  <!-- Modal 3: Ayarlar -->
+  <!-- Modal 3: Zikirmatik & Kaza Takibi -->
+  <div id="modal-zikir" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-zikir-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modal-zikir-title">Zikirmatik &amp; Kaza Takibi</h2>
+        <button class="icon-btn modal-close" type="button" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="segmented" style="margin-bottom:14px;width:100%;display:grid;grid-template-columns:1fr 1fr">
+          <button id="tab-zikir" class="active" type="button">Zikirmatik</button>
+          <button id="tab-kaza" type="button">Kaza Takibi</button>
+        </div>
+
+        <!-- Zikirmatik -->
+        <div id="view-zikir">
+          <div id="zikir-presets" class="zikir-preset-row"></div>
+          <div class="zikir-card-phrase">
+            <div id="zikir-arabic" class="zikir-arabic">سُبْحَانَ اللّٰهِ</div>
+            <div id="zikir-title" class="zikir-title">Sübhanallah</div>
+            <div id="zikir-meaning" class="zikir-meaning">Allah her türlü eksiklikten münezzehtir</div>
+          </div>
+
+          <button id="btn-zikir-tap" class="zikir-tap-circle" type="button" aria-label="Zikir sayacını artır">
+            <svg class="zikir-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="52" fill="none" stroke="var(--border)" stroke-width="6" />
+              <circle id="zikir-ring-prog" cx="60" cy="60" r="52" fill="none" stroke="var(--emerald)" stroke-width="6" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7" />
+            </svg>
+            <div style="text-align:center;position:relative;z-index:1">
+              <div id="zikir-count-val" class="zikir-count-big">0</div>
+              <div id="zikir-target-val" class="zikir-target-sub">/ 33</div>
+            </div>
+          </button>
+
+          <div class="sensor-row" style="justify-content:center;margin-bottom:10px">
+            <button class="pill-btn zikir-target-btn" data-target="33" type="button">33</button>
+            <button class="pill-btn zikir-target-btn" data-target="99" type="button">99</button>
+            <button class="pill-btn zikir-target-btn" data-target="100" type="button">100</button>
+            <button class="pill-btn zikir-target-btn" data-target="0" type="button">∞</button>
+          </div>
+
+          <div class="setting-switch-row" style="margin-bottom:10px">
+            <div>
+              <div class="setting-label" style="margin:0">Namaz Tesbihatı (33-33-33)</div>
+              <div class="setting-help" style="margin:0">33’te sonraki zikre otomatik geçer</div>
+            </div>
+            <input id="toggle-tesbihat" type="checkbox" checked />
+          </div>
+
+          <div class="sensor-row">
+            <button id="btn-zikir-undo" class="pill-btn" type="button">-1 Geri Al</button>
+            <span id="zikir-total-label" class="mono" style="font-size:0.8rem;color:var(--text-muted)">Toplam: 0</span>
+            <button id="btn-zikir-reset" class="pill-btn" type="button">Sıfırla</button>
+          </div>
+        </div>
+
+        <!-- Kaza Namazı Takibi -->
+        <div id="view-kaza" style="display:none">
+          <div class="kaza-summary">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <div style="font-size:0.7rem;opacity:0.8;text-transform:uppercase">Toplam Kaza Borcu</div>
+                <div id="kaza-total-debt" style="font-family:var(--font-serif);font-size:1.5rem;font-weight:700">0 vakit</div>
+              </div>
+              <div style="text-align:right">
+                <div style="font-size:0.7rem;opacity:0.8;text-transform:uppercase">Bugün Kılınan</div>
+                <div id="kaza-today-val" class="mono" style="font-size:1.2rem;font-weight:700;color:#f3d078">0 / 5</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="kaza-grid" class="kaza-grid"></div>
+
+          <div class="manual-coords">
+            <div class="setting-label">Hızlı Yıl / Ay Borç Ekle</div>
+            <div class="manual-coords-grid">
+              <input id="kaza-add-years" class="field-input mono" type="number" min="0" value="1" placeholder="Yıl" />
+              <input id="kaza-add-months" class="field-input mono" type="number" min="0" value="0" placeholder="Ay" />
+              <button id="btn-kaza-bulk" class="pill-btn primary" type="button">Ekle</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 4: Ayarlar -->
   <div id="modal-settings" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-set-title">
     <div class="modal-card">
       <div class="modal-head">
@@ -459,6 +582,36 @@
         <button class="icon-btn modal-close" type="button" aria-label="Kapat">✕</button>
       </div>
       <div class="modal-body">
+        <div class="setting-group">
+          <label class="setting-label" for="select-sound-mode">Ezan / Bildirim Sesi</label>
+          <select id="select-sound-mode" class="field-input">
+            <option value="ezan_kisa">Kısa Ezan (11 sn — 4 Tekbir)</option>
+            <option value="ezan_uzun">Uzun Ezan (86 sn — Tam Ezan)</option>
+            <option value="chime">Dingin Melodik Tını</option>
+            <option value="silent">Sessiz (Sadece Bildirim)</option>
+          </select>
+        </div>
+
+        <div class="setting-group">
+          <label class="setting-label" for="select-pre-alert">Vakit Öncesi Ön Uyarı</label>
+          <select id="select-pre-alert" class="field-input">
+            <option value="0">Kapalı</option>
+            <option value="10">Vakte 10 dakika kala uyar</option>
+            <option value="15">Vakte 15 dakika kala uyar</option>
+            <option value="30">Vakte 30 dakika kala uyar</option>
+          </select>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-switch-row">
+            <div>
+              <div class="setting-label" style="margin:0">Cuma Namazı Hatırlatıcısı</div>
+              <div class="setting-help" style="margin:0">Cuma günleri Öğle vaktinden 45 dk önce hatırlatır.</div>
+            </div>
+            <input id="toggle-friday-reminder" type="checkbox" checked />
+          </div>
+        </div>
+
         <div class="setting-group">
           <label class="setting-label" for="select-method">Hesaplama Yöntemi</label>
           <select id="select-method" class="field-input">

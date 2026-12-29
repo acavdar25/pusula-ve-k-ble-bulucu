@@ -34,22 +34,22 @@ jobs:
         run: gradle testDebugUnitTest assembleRelease --no-daemon
 
       - name: Prepare named APK
-        run: cp android/app/build/outputs/apk/release/app-release.apk ikra-v2.2.0.apk
+        run: cp android/app/build/outputs/apk/release/app-release.apk ikra-v2.2.1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v2.2.0-apk
-          path: ikra-v2.2.0.apk
+          name: ikra-v2.2.1-apk
+          path: ikra-v2.2.1.apk
 
-      - name: Publish APK to v2.2.0 Release
+      - name: Publish APK to v2.2.1 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v2.2.0 >/dev/null 2>&1; then
-            gh release upload v2.2.0 ikra-v2.2.0.apk --clobber
+          if gh release view v2.2.1 >/dev/null 2>&1; then
+            gh release upload v2.2.1 ikra-v2.2.1.apk --clobber
           else
-            gh release create v2.2.0 ikra-v2.2.0.apk \
-              --title "İkra Android v2.2.0" \
-              --notes "İkra v2.2.0: Kristal netliğinde duygusal stüdyo ezanları (Mişari el-Afasi, Mekke Kâbe, İslam Subhi, Medine Mescid-i Nebevî, İstanbul Saba & Segâh), yaratıcı bildirim sesleri (gerçek Türk Neyi, Osmanlı Kanun, Su & Huzur Kâsesi, Kısa Tekbirler), her vakit ve akıllı bildirimler için bağımsız yandaki 'Seç' menüsü, ve Diyanet Meali Günün Ayeti + Kütüb-i Sitte Günün Hadisi birlikte kartı."
+            gh release create v2.2.1 ikra-v2.2.1.apk \
+              --title "İkra Android v2.2.1" \
+              --notes "İkra v2.2.1: Kıble Haritası açılmama sorunu giderildi (Leaflet çevrimdışı gömüldü, saniyelik yeniden yükleme düzeltildi ve CartoDB/ArcGIS harita katmanları eklendi) + v2.2.0 stüdyo ezanları, yaratıcı bildirim sesleri, her vakit & akıllı bildirim seçicisi ve Diyanet Meali Günün Ayeti + Kütüb-i Sitte Hadisi."
           fi

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ikra-v7';
+const CACHE_NAME = 'ikra-v8';
 const ASSETS = [
   './',
   './index.html',

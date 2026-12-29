@@ -529,14 +529,14 @@ function renderQiblaMap(force = false) {
 
   const tileUrl = mapSatellite
     ? 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-    : 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    : 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png';
 
   const html = `<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.css"/>
   <style>html,body,#m{margin:0;padding:0;width:100%;height:100%;background:#153d34;font-family:sans-serif}
   .b{position:fixed;bottom:8px;left:8px;z-index:999;background:rgba(21,61,52,.88);color:#f6e2a5;padding:4px 10px;border-radius:99px;font-size:11px;font-weight:600}</style>
   </head><body><div id="m"></div><div id="s" class="b">Kıble hattı çizildi • Camiler aranıyor...</div>
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.min.js"><\/script>
   <script>
   const lat1=${lat.toFixed(6)},lng1=${lng.toFixed(6)},lat2=${KAABA.lat},lng2=${KAABA.lng};
   const map=L.map('m',{attributionControl:false}).setView([lat1,lng1],17);

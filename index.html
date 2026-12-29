@@ -169,14 +169,25 @@
         <!-- 6 Vakit 3x2 Kompakt Izgara -->
         <div id="prayer-list" class="prayer-list" role="list"></div>
 
-        <!-- Günün Ayeti / Hadisi -->
-        <div id="daily-quote-card" class="daily-quote-card">
-          <div style="min-width:0">
-            <div id="daily-quote-tag" class="daily-quote-tag">GÜNÜN AYETİ</div>
-            <p id="daily-quote-text" class="daily-quote-text">“Yaratan Rabbinin adıyla oku!”</p>
-            <div id="daily-quote-source" class="daily-quote-source">— Alak Suresi, 1</div>
+        <!-- Günün Ayeti (Diyanet Meali) & Günün Hadisi (Kütüb-i Sitte) -->
+        <div id="daily-quote-card" class="daily-quote-card" style="flex-direction:column;align-items:stretch;gap:10px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <div style="min-width:0">
+              <div class="daily-quote-tag">GÜNÜN AYETİ</div>
+              <p id="daily-verse-text" class="daily-quote-text">“Yaratan Rabbinin adıyla oku!”</p>
+              <div id="daily-verse-source" class="daily-quote-source">— Alak Suresi, 1 • Diyanet Meali</div>
+            </div>
+            <button id="btn-next-verse" class="icon-btn" type="button" aria-label="Başka ayet" title="Başka ayet">↻</button>
           </div>
-          <button id="btn-next-quote" class="icon-btn" type="button" aria-label="Başka ayet veya hadis" title="Başka ayet / hadis">↻</button>
+          <div style="height:1px;background:var(--border)"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+            <div style="min-width:0">
+              <div class="daily-quote-tag" style="color:var(--emerald)">GÜNÜN HADİS-İ ŞERİFİ</div>
+              <p id="daily-hadith-text" class="daily-quote-text">“Ameller ancak niyetlere göredir.”</p>
+              <div id="daily-hadith-source" class="daily-quote-source">— Sahîh-i Buhârî, Bed’ü’l-Vahy, 1</div>
+            </div>
+            <button id="btn-next-hadith" class="icon-btn" type="button" aria-label="Başka hadis" title="Başka hadis">↻</button>
+          </div>
         </div>
       </section>
 
@@ -583,22 +594,21 @@
       </div>
       <div class="modal-body">
         <div class="setting-group">
-          <label class="setting-label" for="select-sound-mode">Ezan ve Bildirim Sesi</label>
-          <select id="select-sound-mode" class="field-input">
-            <option value="ezan_kisa">Kısa Kâbe Ezanı (18–20 sn — 5 Farklı Müezzin)</option>
-            <option value="ezan_uzun">Uzun Kâbe Ezanı (Tam Ezan — 5 Farklı Müezzin)</option>
-            <option value="hicaz">Hicaz Makamı Melodisi</option>
-            <option value="crystal_bell">Kristal Huzur Çanı</option>
-            <option value="chime">Dingin Armonik Tını</option>
-            <option value="vibrate">Sadece Titreşim</option>
-            <option value="silent">Sessiz (Sadece Bildirim)</option>
-          </select>
+          <div class="setting-label">Her Vakit İçin Ezan / Bildirim Sesi</div>
+          <div class="setting-help" style="margin-bottom:8px">Her vakit için yanındaki seçiciden stüdyo ezanı, gerçek Türk Neyi, Osmanlı Kanun, Su &amp; Huzur Kâsesi veya Kısa Tekbir seçip ▶ ile dinleyebilirsiniz.</div>
+          <div style="display:flex;gap:6px;margin-bottom:8px">
+            <button id="btn-all-short-ezan" class="pill-btn" type="button" style="flex:1;justify-content:center">Tümü Kısa Ezan</button>
+            <button id="btn-all-long-ezan" class="pill-btn" type="button" style="flex:1;justify-content:center">Tümü Uzun Ezan</button>
+          </div>
+          <div id="muezzin-list" class="muezzin-list"></div>
         </div>
 
         <div class="setting-group">
-          <div class="setting-label">5 Vakit Kâbe (Mescid-i Haram) Müezzinleri</div>
-          <div class="setting-help" style="margin-bottom:8px">Her vakit için farklı Kâbe müezzini seçebilir ve ▶ ile dinleyebilirsiniz.</div>
-          <div id="muezzin-list" class="muezzin-list"></div>
+          <div class="setting-label">Akıllı Bildirim Sesi (Ön Uyarı • Vakit Çıkış • Cuma)</div>
+          <div class="muezzin-row" style="margin-top:6px">
+            <select id="select-smart-alert-sound" class="muezzin-select" aria-label="Akıllı bildirim sesi"></select>
+            <button id="btn-play-smart-alert" class="muezzin-play-btn" type="button">▶ Dinle</button>
+          </div>
         </div>
 
         <div class="setting-group">

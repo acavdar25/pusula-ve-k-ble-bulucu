@@ -67,11 +67,16 @@ class MikatCoreTest {
     }
 
     @Test
-    fun religiousDaysAndDailyInspirationWork() {
+    fun religiousDaysAndDailyVerseHadithWork() {
         val today = LocalDate.of(2026, 12, 29)
-        val quote = IslamicContent.inspirationForDate(today)
-        assertTrue(quote.text.isNotBlank())
-        assertTrue(quote.source.isNotBlank())
+        val verse = IslamicContent.verseForDate(today)
+        val hadith = IslamicContent.hadithForDate(today)
+        assertEquals("Ayet", verse.type)
+        assertTrue(verse.source.contains("Diyanet"))
+        assertEquals("Hadis", hadith.type)
+        assertTrue(hadith.text.isNotBlank())
+        assertTrue(IslamicContent.dailyVerses.size >= 20)
+        assertTrue(IslamicContent.dailyHadiths.size >= 20)
 
         val events = IslamicContent.upcomingReligiousDays(today)
         assertTrue("Expected upcoming religious days", events.size >= 8)
@@ -81,16 +86,15 @@ class MikatCoreTest {
 
     @Test
     fun appUpdateCheckerSemverComparisonWorks() {
-        assertTrue(AppUpdateChecker.isNewerVersion("2.2.0", "2.1.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("2.3.0", "2.2.0"))
         assertTrue(AppUpdateChecker.isNewerVersion("v3.0.0", "2.9.9"))
-        assertTrue(AppUpdateChecker.isNewerVersion("2.1.1", "2.1.0"))
-        assertFalse(AppUpdateChecker.isNewerVersion("2.1.0", "2.1.0"))
-        assertFalse(AppUpdateChecker.isNewerVersion("2.0.9", "2.1.0"))
-        assertFalse(AppUpdateChecker.isNewerVersion("v2.0.0", "2.1.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("2.2.1", "2.2.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("2.2.0", "2.2.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("2.1.9", "2.2.0"))
     }
 
     @Test
-    fun fiveDailyPrayersMapToFiveDistinctKaabaMuezzins() {
+    fun fiveDailyPrayersMapToFiveDistinctStudioAdhans() {
         val fivePrayers = listOf(
             PrayerKey.IMSAK,
             PrayerKey.OGLE,
@@ -98,12 +102,9 @@ class MikatCoreTest {
             PrayerKey.AKSAM,
             PrayerKey.YATSI
         )
-        val voices = fivePrayers.map { MuezzinVoice.defaultFor(it) }
-        assertEquals(5, voices.toSet().size)
-        assertEquals(MuezzinVoice.ALI_MOLLA, MuezzinVoice.defaultFor(PrayerKey.IMSAK))
-        assertEquals(MuezzinVoice.ABDULLAH_BASNAWI, MuezzinVoice.defaultFor(PrayerKey.OGLE))
-        assertEquals(MuezzinVoice.FARUK_HADRAWI, MuezzinVoice.defaultFor(PrayerKey.IKINDI))
-        assertEquals(MuezzinVoice.YUNUS_HOCA, MuezzinVoice.defaultFor(PrayerKey.AKSAM))
-        assertEquals(MuezzinVoice.ALI_SAKIR, MuezzinVoice.defaultFor(PrayerKey.YATSI))
+        val sounds = fivePrayers.map { SoundOption.defaultFor(it) }
+        assertEquals(5, sounds.toSet().size)
+        assertTrue(sounds.all { it.usesMediaFile })
+        assertTrue(SoundOption.smartAlertChoices.size >= 8)
     }
 }

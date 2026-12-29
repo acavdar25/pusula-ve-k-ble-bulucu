@@ -6,11 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import com.acavdar.mikat.core.AlarmSoundMode
 import com.acavdar.mikat.core.AppPreferences
-import com.acavdar.mikat.core.MuezzinVoice
 import com.acavdar.mikat.core.PrayerCalculator
 import com.acavdar.mikat.core.PrayerKey
+import com.acavdar.mikat.core.SoundOption
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.ZoneId
@@ -25,9 +24,7 @@ object PrayerAlarmScheduler {
     const val EXTRA_TITLE = "extra_title"
     const val EXTRA_BODY = "extra_body"
     const val EXTRA_NOTIF_ID = "extra_notif_id"
-    const val EXTRA_SOUND_MODE = "extra_sound_mode"
-    const val EXTRA_IS_MAIN_PRAYER = "extra_is_main_prayer"
-    const val EXTRA_VOICE = "extra_voice"
+    const val EXTRA_SOUND_OPTION = "extra_sound_option"
     const val EXTRA_ACTION_TYPE = "extra_action_type"
     const val EXTRA_SILENT_HINT = "extra_silent_hint"
 
@@ -37,14 +34,10 @@ object PrayerAlarmScheduler {
 
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
-    fun channelFor(mode: AlarmSoundMode): String = when (mode) {
-        AlarmSoundMode.DEFAULT -> CHANNEL_DEFAULT
-        AlarmSoundMode.EZAN_KISA,
-        AlarmSoundMode.EZAN_UZUN,
-        AlarmSoundMode.HICAZ_TONE,
-        AlarmSoundMode.CRYSTAL_BELL,
-        AlarmSoundMode.CHIME -> CHANNEL_CHIME
-        AlarmSoundMode.VIBRATE_ONLY -> CHANNEL_VIBRATE
+    fun channelFor(option: SoundOption): String = when (option) {
+        SoundOption.SYSTEM_DEFAULT -> CHANNEL_DEFAULT
+        SoundOption.VIBRATE_ONLY, SoundOption.SILENT -> CHANNEL_VIBRATE
+        else -> CHANNEL_CHIME
     }
 
     fun ensureNotificationChannels(context: Context) {
@@ -60,8 +53,8 @@ object PrayerAlarmScheduler {
         }
         if (nm.getNotificationChannel(CHANNEL_CHIME) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_CHIME, "Namaz Vakitleri (Ezan & Melodi)", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Kâbe ezanı, Hicaz makamı ve kristal huzur çanı bildirimleri."
+                NotificationChannel(CHANNEL_CHIME, "Namaz Vakitleri (Stüdyo Ezan & Ton)", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Seçilen stüdyo ezanı, gerçek Türk Neyi, Kanun ve Huzur Kâsesi bildirimleri."
                     setSound(null, null)
                     enableVibration(true)
                 }
@@ -103,7 +96,7 @@ object PrayerAlarmScheduler {
             zoneId = zoneId, method = prefs.method, asrSchool = prefs.asrSchool
         )
 
-        // 1) Ana vakit alarmları + Ön uyarılar + Namaz süresince otomatik sessiz mod
+        // 1) Ana vakit alarmları (her vakit kendi seçili sesiyle) + Ön uyarı + Namaz sessiz modu
         for (key in PrayerKey.entries) {
             val mainCode = 1000 + key.ordinal
             val preCode = 2000 + key.ordinal
@@ -128,7 +121,7 @@ object PrayerAlarmScheduler {
                 displayTime = tomEntry.formatted
             }
 
-            val prayerVoice = prefs.prayerVoices[key] ?: MuezzinVoice.defaultFor(key)
+            val prayerSound = prefs.prayerSounds[key] ?: SoundOption.defaultFor(key)
 
             scheduleSingle(
                 context = context,
@@ -137,12 +130,10 @@ object PrayerAlarmScheduler {
                 triggerMillis = targetZdt.toInstant().toEpochMilli(),
                 title = "İkra — ${key.titleTr} Vakti Girdi",
                 body = richPrayerMessage(key, prefs.location.name, displayTime),
-                soundMode = prefs.alarmSoundMode,
-                isMainPrayer = true,
-                voice = prayerVoice
+                soundOption = prayerSound
             )
 
-            // Vakit öncesi ön uyarı (10 / 15 / 30 dk kala)
+            // Vakit öncesi ön uyarı (10 / 15 / 30 dk kala) — kullanıcının seçtiği Akıllı Bildirim Sesi ile
             if (prefs.preAlertMinutes > 0) {
                 var preZdt = targetZdt.minusMinutes(prefs.preAlertMinutes.toLong())
                 if (!preZdt.isAfter(now)) {
@@ -160,9 +151,7 @@ object PrayerAlarmScheduler {
                         triggerMillis = preZdt.toInstant().toEpochMilli(),
                         title = "İkra — ${key.titleTr} Vaktine ${prefs.preAlertMinutes} dk Kaldı",
                         body = "${prefs.location.name} • Abdest ve hazırlık için hatırlatma (${key.titleTr}: $displayTime).",
-                        soundMode = prefs.alarmSoundMode,
-                        isMainPrayer = false,
-                        voice = prayerVoice
+                        soundOption = prefs.smartAlertSound
                     )
                 }
             } else {
@@ -171,7 +160,7 @@ object PrayerAlarmScheduler {
 
             // Her vakitte namaz süresince otomatik sessize alma (Güneş hariç 5 vakitte)
             if (prefs.autoSilentPrayerMinutes > 0 && key != PrayerKey.GUNES) {
-                val delayMin = if (prefs.alarmSoundMode == AlarmSoundMode.EZAN_UZUN) 3L else 1L
+                val delayMin = if (prayerSound.isLongAdhan) 4L else 1L
                 val silentStart = targetZdt.plusMinutes(delayMin)
                 val silentEnd = silentStart.plusMinutes(prefs.autoSilentPrayerMinutes.toLong())
                 val endStr = silentEnd.format(timeFmt)
@@ -200,7 +189,7 @@ object PrayerAlarmScheduler {
             }
         }
 
-        // 2) Vakit Çıkış / Kerahat Uyarısı (Güneş doğmadan, Öğleden, İkindiden ve Akşamdan 20 dk önce)
+        // 2) Vakit Çıkış / Kerahat Uyarısı (20 dk kala) — Akıllı Bildirim Sesi ile
         val exitTargets = listOf(
             PrayerKey.GUNES to "Sabah namazı vaktinin çıkmasına",
             PrayerKey.IKINDI to "Öğle namazı vaktinin çıkmasına",
@@ -226,9 +215,7 @@ object PrayerAlarmScheduler {
                 triggerMillis = exitZdt.toInstant().toEpochMilli(),
                 title = "İkra — Vakit Çıkış Hatırlatıcısı",
                 body = "$label 20 dakika kaldı (${prefs.location.name}).",
-                soundMode = if (prefs.alarmSoundMode == AlarmSoundMode.VIBRATE_ONLY) AlarmSoundMode.VIBRATE_ONLY else AlarmSoundMode.CHIME,
-                isMainPrayer = false,
-                voice = MuezzinVoice.ALI_MOLLA
+                soundOption = prefs.smartAlertSound
             )
         }
 
@@ -268,9 +255,7 @@ object PrayerAlarmScheduler {
                 triggerMillis = friZdt.toInstant().toEpochMilli(),
                 title = "Hayırlı Cumalar — İkra",
                 body = "${prefs.location.name} için Cuma namazı vaktine 45 dakika kaldı ($ogleStr).",
-                soundMode = prefs.alarmSoundMode,
-                isMainPrayer = false,
-                voice = MuezzinVoice.ABDULLAH_BASNAWI
+                soundOption = prefs.smartAlertSound
             )
         } else {
             cancelAlarm(context, alarmManager, fridayCode)
@@ -324,18 +309,14 @@ object PrayerAlarmScheduler {
         triggerMillis: Long,
         title: String,
         body: String,
-        soundMode: AlarmSoundMode,
-        isMainPrayer: Boolean,
-        voice: MuezzinVoice
+        soundOption: SoundOption
     ) {
         val intent = Intent(context, PrayerAlarmReceiver::class.java).apply {
             putExtra(EXTRA_ACTION_TYPE, ACTION_PRAYER_ALERT)
             putExtra(EXTRA_TITLE, title)
             putExtra(EXTRA_BODY, body)
             putExtra(EXTRA_NOTIF_ID, reqCode)
-            putExtra(EXTRA_SOUND_MODE, soundMode.name)
-            putExtra(EXTRA_IS_MAIN_PRAYER, isMainPrayer)
-            putExtra(EXTRA_VOICE, voice.name)
+            putExtra(EXTRA_SOUND_OPTION, soundOption.name)
         }
         val pi = PendingIntent.getBroadcast(
             context,

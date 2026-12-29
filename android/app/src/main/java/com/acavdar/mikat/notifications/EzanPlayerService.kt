@@ -8,17 +8,17 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import com.acavdar.mikat.MainActivity
 import com.acavdar.mikat.R
-import com.acavdar.mikat.core.AlarmSoundMode
-import com.acavdar.mikat.core.MuezzinVoice
+import com.acavdar.mikat.core.SoundOption
 
 /**
- * Her vakte özel seçilen Kâbe müezzininin Kısa veya Uzun ezanını telefon kilitliyken bile
- * kesintisiz çalan ve bildirimde "Ezanı Durdur" düğmesi sunan Android ön-plan servisi.
+ * Her vakit ve akıllı bildirim için seçilen yüksek kaliteli stüdyo ezanını veya
+ * duygusal bildirim tonunu telefon kilitliyken bile kesintisiz çalan ön-plan servisi.
  */
 class EzanPlayerService : Service() {
 
@@ -33,14 +33,19 @@ class EzanPlayerService : Service() {
         }
 
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "İkra — Namaz Vakti"
-        val body = intent?.getStringExtra(EXTRA_BODY) ?: "Ezan okunuyor..."
-        val isLong = intent?.getBooleanExtra(EXTRA_IS_LONG, false) ?: false
-        val voice = runCatching {
-            MuezzinVoice.valueOf(intent?.getStringExtra(EXTRA_VOICE) ?: MuezzinVoice.ALI_MOLLA.name)
-        }.getOrDefault(MuezzinVoice.ALI_MOLLA)
+        val body = intent?.getStringExtra(EXTRA_BODY) ?: "Namaz vakti girdi."
+        val option = runCatching {
+            SoundOption.valueOf(intent?.getStringExtra(EXTRA_SOUND_OPTION) ?: SoundOption.EZAN_MISHARY_KISA.name)
+        }.getOrDefault(SoundOption.EZAN_MISHARY_KISA)
+
+        val rawId = resolveRawResource(option)
+        if (rawId == null) {
+            stopEzanAndSelf()
+            return START_NOT_STICKY
+        }
 
         PrayerAlarmScheduler.ensureNotificationChannels(this)
-        val notification = buildPlayingNotification(title, "$body • ${voice.fullName}")
+        val notification = buildPlayingNotification(title, "$body • ${option.titleTr}")
 
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -50,7 +55,7 @@ class EzanPlayerService : Service() {
             }
         }
 
-        startPlayback(resolveRawResource(voice, isLong))
+        startPlayback(rawId)
         return START_NOT_STICKY
     }
 
@@ -102,7 +107,7 @@ class EzanPlayerService : Service() {
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openPi)
-            .addAction(android.R.drawable.ic_media_pause, "Ezanı Durdur", stopPi)
+            .addAction(android.R.drawable.ic_media_pause, "Sesi Durdur", stopPi)
             .build()
     }
 
@@ -131,52 +136,76 @@ class EzanPlayerService : Service() {
         const val ACTION_STOP = "com.acavdar.mikat.notifications.ACTION_STOP_EZAN"
         const val EXTRA_TITLE = "ezan_title"
         const val EXTRA_BODY = "ezan_body"
-        const val EXTRA_IS_LONG = "ezan_is_long"
-        const val EXTRA_VOICE = "ezan_voice"
+        const val EXTRA_SOUND_OPTION = "ezan_sound_option"
         private const val NOTIF_ID = 5050
 
         private var previewPlayer: MediaPlayer? = null
 
-        fun resolveRawResource(voice: MuezzinVoice, isLong: Boolean): Int = when (voice) {
-            MuezzinVoice.ALI_MOLLA -> if (isLong) R.raw.ezan_sabah_uzun else R.raw.ezan_sabah_kisa
-            MuezzinVoice.ABDULLAH_BASNAWI -> if (isLong) R.raw.ezan_ogle_uzun else R.raw.ezan_ogle_kisa
-            MuezzinVoice.FARUK_HADRAWI -> if (isLong) R.raw.ezan_ikindi_uzun else R.raw.ezan_ikindi_kisa
-            MuezzinVoice.YUNUS_HOCA -> if (isLong) R.raw.ezan_aksam_uzun else R.raw.ezan_aksam_kisa
-            MuezzinVoice.ALI_SAKIR -> if (isLong) R.raw.ezan_yatsi_uzun else R.raw.ezan_yatsi_kisa
+        fun resolveRawResource(option: SoundOption): Int? = when (option) {
+            SoundOption.EZAN_MISHARY_KISA -> R.raw.ezan_mishary_kisa
+            SoundOption.EZAN_MISHARY_UZUN -> R.raw.ezan_mishary_uzun
+            SoundOption.EZAN_MEKKE_KISA -> R.raw.ezan_mekke_kisa
+            SoundOption.EZAN_MEKKE_UZUN -> R.raw.ezan_mekke_uzun
+            SoundOption.EZAN_SOBHI_KISA -> R.raw.ezan_sobhi_kisa
+            SoundOption.EZAN_SOBHI_UZUN -> R.raw.ezan_sobhi_uzun
+            SoundOption.EZAN_MEDINE_KISA -> R.raw.ezan_medine_kisa
+            SoundOption.EZAN_MEDINE_UZUN -> R.raw.ezan_medine_uzun
+            SoundOption.EZAN_SABA_KISA -> R.raw.ezan_saba_kisa
+            SoundOption.EZAN_SABA_UZUN -> R.raw.ezan_saba_uzun
+            SoundOption.EZAN_SEGAH_KISA -> R.raw.ezan_segah_kisa
+            SoundOption.EZAN_SEGAH_UZUN -> R.raw.ezan_segah_uzun
+            SoundOption.TON_TEKBIR_MISHARY -> R.raw.ton_tekbir_mishary
+            SoundOption.TON_TEKBIR_MEKKE -> R.raw.ton_tekbir_mekke
+            SoundOption.TON_NEY_SABA -> R.raw.ton_ney_saba
+            SoundOption.TON_NEY_SEHER -> R.raw.ton_ney_seher
+            SoundOption.TON_KANUN_SEHER -> R.raw.ton_kanun_seher
+            SoundOption.TON_SU_KASE -> R.raw.ton_su_kase
+            SoundOption.SYSTEM_DEFAULT, SoundOption.VIBRATE_ONLY, SoundOption.SILENT -> null
         }
 
-        fun playPreview(context: Context, voice: MuezzinVoice, mode: AlarmSoundMode, onEnded: () -> Unit = {}) {
+        fun playPreview(context: Context, option: SoundOption, onEnded: () -> Unit = {}) {
             stopPreview()
-            when (mode) {
-                AlarmSoundMode.EZAN_KISA, AlarmSoundMode.EZAN_UZUN -> {
-                    val resId = resolveRawResource(voice, isLong = mode == AlarmSoundMode.EZAN_UZUN)
+            val rawId = resolveRawResource(option)
+            if (rawId != null) {
+                runCatching {
+                    val mp = MediaPlayer.create(context.applicationContext, rawId) ?: run {
+                        onEnded()
+                        return
+                    }
+                    mp.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build()
+                    )
+                    mp.setOnCompletionListener {
+                        stopPreview()
+                        onEnded()
+                    }
+                    mp.setOnErrorListener { _, _, _ ->
+                        stopPreview()
+                        onEnded()
+                        true
+                    }
+                    mp.start()
+                    previewPlayer = mp
+                }.onFailure { onEnded() }
+                return
+            }
+
+            when (option) {
+                SoundOption.SYSTEM_DEFAULT -> {
                     runCatching {
-                        val mp = MediaPlayer.create(context.applicationContext, resId) ?: run {
-                            onEnded()
-                            return
-                        }
-                        mp.setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build()
-                        )
-                        mp.setOnCompletionListener {
-                            stopPreview()
-                            onEnded()
-                        }
-                        mp.start()
-                        previewPlayer = mp
-                    }.onFailure { onEnded() }
-                }
-                AlarmSoundMode.HICAZ_TONE,
-                AlarmSoundMode.CRYSTAL_BELL,
-                AlarmSoundMode.CHIME,
-                AlarmSoundMode.DEFAULT,
-                AlarmSoundMode.VIBRATE_ONLY -> {
-                    PrayerAlarmReceiver.playToneAsync(context, mode)
+                        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        RingtoneManager.getRingtone(context.applicationContext, uri)?.play()
+                    }
                     onEnded()
                 }
+                SoundOption.VIBRATE_ONLY -> {
+                    PrayerAlarmReceiver.pulseAlertVibration(context)
+                    onEnded()
+                }
+                else -> onEnded()
             }
         }
 

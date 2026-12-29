@@ -34,40 +34,72 @@ import {
 import {
   ZIKIR_PRESETS,
   KAZA_KEYS,
-  getInspirationForDate,
+  getVerseForDate,
+  getHadithForDate,
   getUpcomingReligiousDays
 } from './islamic-content.js';
 
 const STORAGE_KEY = 'ikra_state_v2';
 
-const MUEZZIN_VOICES = [
-  { id: 'sabah', fullName: 'Şeyh Ali Ahmed Molla', shortName: 'Ali Molla', desc: 'Kâbe Sabah Ezanı' },
-  { id: 'ogle', fullName: 'Şeyh Abdullah Basnawi', shortName: 'A. Basnawi', desc: 'Kâbe Öğle Ezanı' },
-  { id: 'ikindi', fullName: 'Şeyh Faruk Hadrawi', shortName: 'F. Hadrawi', desc: 'Kâbe İkindi Ezanı' },
-  { id: 'aksam', fullName: 'Şeyh Yunus Hoca', shortName: 'Yunus Hoca', desc: 'Kâbe Akşam Ezanı' },
-  { id: 'yatsi', fullName: 'Şeyh Ali Şakir', shortName: 'Ali Şakir', desc: 'Kâbe Yatsı Ezanı' }
+const SOUND_CATEGORIES = [
+  { id: 'ezan_kisa', label: 'Kısa Stüdyo Ezanlar (11–24 sn)' },
+  { id: 'ezan_uzun', label: 'Uzun Stüdyo Ezanlar (Tam Ezan)' },
+  { id: 'creative', label: 'Yaratıcı & Duygusal Bildirim Sesleri' },
+  { id: 'system', label: 'Sistem Modları' }
 ];
 
-const FIVE_PRAYERS_FOR_MUEZZIN = [
+const SOUND_OPTIONS = [
+  // Kısa Stüdyo Ezanlar
+  { id: 'ezan_mishary_kisa', label: 'Mişari el-Afasi (Kısa)', shortLabel: 'Mişari (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_mishary_kisa.mp3' },
+  { id: 'ezan_mekke_kisa', label: 'Mekke Kâbe-i Muazzama (Kısa)', shortLabel: 'Mekke (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_mekke_kisa.mp3' },
+  { id: 'ezan_sobhi_kisa', label: 'Şeyh İslam Subhi (Kısa)', shortLabel: 'İ. Subhi (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_sobhi_kisa.mp3' },
+  { id: 'ezan_medine_kisa', label: 'Medine Mescid-i Nebevî (Kısa)', shortLabel: 'Medine (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_medine_kisa.mp3' },
+  { id: 'ezan_saba_kisa', label: 'İstanbul Saba Makamı (Kısa)', shortLabel: 'İst. Saba (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_saba_kisa.mp3' },
+  { id: 'ezan_segah_kisa', label: 'İstanbul Segâh Makamı (Kısa)', shortLabel: 'İst. Segâh (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_segah_kisa.mp3' },
+  // Uzun Stüdyo Ezanlar
+  { id: 'ezan_mishary_uzun', label: 'Mişari el-Afasi (Tam Ezan)', shortLabel: 'Mişari (Tam)', cat: 'ezan_uzun', file: './audio/ezan_mishary_uzun.mp3' },
+  { id: 'ezan_mekke_uzun', label: 'Mekke Kâbe-i Muazzama (Tam)', shortLabel: 'Mekke (Tam)', cat: 'ezan_uzun', file: './audio/ezan_mekke_uzun.mp3' },
+  { id: 'ezan_sobhi_uzun', label: 'Şeyh İslam Subhi (Tam Ezan)', shortLabel: 'İ. Subhi (Tam)', cat: 'ezan_uzun', file: './audio/ezan_sobhi_uzun.mp3' },
+  { id: 'ezan_medine_uzun', label: 'Medine Mescid-i Nebevî (Tam)', shortLabel: 'Medine (Tam)', cat: 'ezan_uzun', file: './audio/ezan_medine_uzun.mp3' },
+  { id: 'ezan_saba_uzun', label: 'İstanbul Saba Makamı (Tam)', shortLabel: 'İst. Saba (Tam)', cat: 'ezan_uzun', file: './audio/ezan_saba_uzun.mp3' },
+  { id: 'ezan_segah_uzun', label: 'İstanbul Segâh Makamı (Tam)', shortLabel: 'İst. Segâh (Tam)', cat: 'ezan_uzun', file: './audio/ezan_segah_uzun.mp3' },
+  // Yaratıcı & Duygusal Bildirim Sesleri
+  { id: 'ton_tekbir_mishary', label: 'Mişari Kısa Tekbir (“Allahu Ekber”)', shortLabel: 'Mişari Tekbir', cat: 'creative', file: './audio/ton_tekbir_mishary.mp3' },
+  { id: 'ton_tekbir_mekke', label: 'Kâbe Kısa Tekbir (“Allahu Ekber”)', shortLabel: 'Kâbe Tekbir', cat: 'creative', file: './audio/ton_tekbir_mekke.mp3' },
+  { id: 'ton_ney_saba', label: 'Gerçek Türk Neyi (Saba Taksimi)', shortLabel: 'Türk Neyi', cat: 'creative', file: './audio/ton_ney_saba.mp3' },
+  { id: 'ton_ney_seher', label: 'Gerçek Türk Neyi (Seher Huzuru)', shortLabel: 'Seher Neyi', cat: 'creative', file: './audio/ton_ney_seher.mp3' },
+  { id: 'ton_kanun_seher', label: 'Osmanlı Kanun / Ud Hicaz Arpeji', shortLabel: 'Kanun Arpej', cat: 'creative', file: './audio/ton_kanun_seher.mp3' },
+  { id: 'ton_su_kase', label: 'Su Damlası & Huzur Kâsesi', shortLabel: 'Su & Kâse', cat: 'creative', file: './audio/ton_su_kase.mp3' },
+  // Sistem Modları
+  { id: 'vibrate', label: 'Sadece Titreşim', shortLabel: 'Titreşim', cat: 'system', file: null },
+  { id: 'silent', label: 'Sessiz (Sadece Bildirim)', shortLabel: 'Sessiz', cat: 'system', file: null }
+];
+
+const PRAYER_SOUND_ROWS = [
   { key: 'imsak', label: 'Sabah' },
+  { key: 'gunes', label: 'Güneş' },
   { key: 'ogle', label: 'Öğle' },
   { key: 'ikindi', label: 'İkindi' },
   { key: 'aksam', label: 'Akşam' },
   { key: 'yatsi', label: 'Yatsı' }
 ];
 
-const DEFAULT_PRAYER_VOICES = {
-  imsak: 'sabah',
-  gunes: 'sabah',
-  ogle: 'ogle',
-  ikindi: 'ikindi',
-  aksam: 'aksam',
-  yatsi: 'yatsi'
+const DEFAULT_PRAYER_SOUNDS = {
+  imsak: 'ezan_mishary_kisa',
+  gunes: 'ton_ney_seher',
+  ogle: 'ezan_mekke_kisa',
+  ikindi: 'ezan_sobhi_kisa',
+  aksam: 'ezan_segah_kisa',
+  yatsi: 'ezan_medine_kisa'
 };
 
-function getMuezzinForPrayer(prayerKey) {
-  const voiceId = (state.prayerVoices && state.prayerVoices[prayerKey]) || DEFAULT_PRAYER_VOICES[prayerKey] || 'sabah';
-  return MUEZZIN_VOICES.find(v => v.id === voiceId) || MUEZZIN_VOICES[0];
+function findSoundOption(id, fallbackId = 'ezan_mishary_kisa') {
+  return SOUND_OPTIONS.find(o => o.id === id) || SOUND_OPTIONS.find(o => o.id === fallbackId) || SOUND_OPTIONS[0];
+}
+
+function getSoundForPrayer(prayerKey) {
+  const id = (state.prayerSounds && state.prayerSounds[prayerKey]) || DEFAULT_PRAYER_SOUNDS[prayerKey] || 'ezan_mishary_kisa';
+  return findSoundOption(id, DEFAULT_PRAYER_SOUNDS[prayerKey]);
 }
 
 const DEFAULT_STATE = {
@@ -77,8 +109,8 @@ const DEFAULT_STATE = {
   useOnlineApi: true,
   trueNorthCorrection: true,
   soundEnabled: true,
-  soundMode: 'ezan_kisa',
-  prayerVoices: { ...DEFAULT_PRAYER_VOICES },
+  prayerSounds: { ...DEFAULT_PRAYER_SOUNDS },
+  smartAlertSound: 'ton_ney_saba',
   preAlertMinutes: 0,
   kerahatExitAlert: true,
   fridayReminder: true,
@@ -126,12 +158,24 @@ function loadState() {
       kaza.todayDate = todayStr;
       kaza.todayDone = 0;
     }
+    const mergedSounds = { ...DEFAULT_PRAYER_SOUNDS };
+    if (parsed.prayerSounds) {
+      for (const k of Object.keys(DEFAULT_PRAYER_SOUNDS)) {
+        if (SOUND_OPTIONS.some(o => o.id === parsed.prayerSounds[k])) {
+          mergedSounds[k] = parsed.prayerSounds[k];
+        }
+      }
+    }
+    const smartSound = SOUND_OPTIONS.some(o => o.id === parsed.smartAlertSound)
+      ? parsed.smartAlertSound
+      : DEFAULT_STATE.smartAlertSound;
     return {
       ...DEFAULT_STATE,
       ...parsed,
       location: { ...DEFAULT_STATE.location, ...(parsed.location || {}) },
       alarms: { ...DEFAULT_STATE.alarms, ...(parsed.alarms || {}) },
-      prayerVoices: { ...DEFAULT_PRAYER_VOICES, ...(parsed.prayerVoices || {}) },
+      prayerSounds: mergedSounds,
+      smartAlertSound: smartSound,
       zikir: { ...DEFAULT_STATE.zikir, ...(parsed.zikir || {}) },
       kaza
     };
@@ -154,7 +198,8 @@ let currentPrayerPayload = null;
 let qiblaBearing = 151.6;
 let kaabaDistance = 2405;
 let lastPrayerFixCoord = null;
-let quoteOffset = 0;
+let verseOffset = 0;
+let hadithOffset = 0;
 let mapSatellite = true;
 let lastMapKey = '';
 
@@ -179,7 +224,7 @@ const els = {
   themeIconMoon: $('theme-icon-moon'),
   themeIconSun: $('theme-icon-sun'),
 
-  // Namaz Vakitleri & Günün Ayeti
+  // Namaz Vakitleri & Günün Ayeti / Hadisi
   prayerMethodSub: $('prayer-method-subtitle'),
   btnToday: $('btn-today'),
   btnPrevDay: $('btn-prev-day'),
@@ -196,10 +241,12 @@ const els = {
   kerahatBanner: $('kerahat-banner'),
   kerahatText: $('kerahat-text'),
   prayerList: $('prayer-list'),
-  quoteTag: $('daily-quote-tag'),
-  quoteText: $('daily-quote-text'),
-  quoteSource: $('daily-quote-source'),
-  btnNextQuote: $('btn-next-quote'),
+  verseText: $('daily-verse-text'),
+  verseSource: $('daily-verse-source'),
+  btnNextVerse: $('btn-next-verse'),
+  hadithText: $('daily-hadith-text'),
+  hadithSource: $('daily-hadith-source'),
+  btnNextHadith: $('btn-next-hadith'),
 
   // Pusula, Kıble & Harita
   compassCoordSub: $('compass-coord-subtitle'),
@@ -292,8 +339,11 @@ const els = {
   btnKazaBulk: $('btn-kaza-bulk'),
 
   // Ayarlar
-  selectSoundMode: $('select-sound-mode'),
+  btnAllShortEzan: $('btn-all-short-ezan'),
+  btnAllLongEzan: $('btn-all-long-ezan'),
   muezzinList: $('muezzin-list'),
+  selectSmartAlertSound: $('select-smart-alert-sound'),
+  btnPlaySmartAlert: $('btn-play-smart-alert'),
   selectPreAlert: $('select-pre-alert'),
   toggleKerahatExit: $('toggle-kerahat-exit'),
   toggleFridayReminder: $('toggle-friday-reminder'),
@@ -312,7 +362,7 @@ const els = {
 };
 
 /* ==========================================================================
-   Toast, 5 Vakit Kâbe Ezanları, Farklı Bildirim Sesleri, İkonlar
+   Toast, Stüdyo Ezanları, Yaratıcı Bildirim Sesleri, İkonlar
    ========================================================================== */
 let toastTimer = null;
 function showToast(msg) {
@@ -323,7 +373,7 @@ function showToast(msg) {
 }
 
 let activeEzanAudio = null;
-let playingPreviewKey = null;
+let playingPreviewTag = null;
 
 function stopEzanAudio() {
   if (activeEzanAudio) {
@@ -333,22 +383,32 @@ function stopEzanAudio() {
     } catch {}
     activeEzanAudio = null;
   }
-  playingPreviewKey = null;
-  if (els.btnTestChime) els.btnTestChime.textContent = 'Seçili Sesi Dinle';
+  playingPreviewTag = null;
+  if (els.btnTestChime) els.btnTestChime.textContent = 'Sabah Ezanını Dinle';
   renderMuezzinSelector();
+  renderSmartAlertSoundSelector();
 }
 
-function playEzanFile(mode, prayerKey = 'imsak') {
+function playSoundOption(optionId, tag = 'preview') {
+  const opt = findSoundOption(optionId);
   stopEzanAudio();
-  const muezzin = getMuezzinForPrayer(prayerKey);
-  const suffix = mode === 'ezan_uzun' ? 'uzun' : 'kisa';
-  const src = `./audio/ezan_${muezzin.id}_${suffix}.mp3`;
+  if (opt.id === 'silent') {
+    showToast('Sessiz mod seçili.');
+    return;
+  }
+  if (opt.id === 'vibrate') {
+    if (navigator.vibrate) navigator.vibrate([220, 120, 220, 120, 320]);
+    showToast('Titreşim uyarısı test edildi.');
+    return;
+  }
+  if (!opt.file) return;
   try {
-    const audio = new Audio(src);
+    const audio = new Audio(opt.file);
     activeEzanAudio = audio;
-    playingPreviewKey = prayerKey;
-    if (els.btnTestChime) els.btnTestChime.textContent = 'Ezanı Durdur';
+    playingPreviewTag = tag;
+    if (els.btnTestChime) els.btnTestChime.textContent = 'Sesi Durdur';
     renderMuezzinSelector();
+    renderSmartAlertSoundSelector();
     audio.addEventListener('ended', stopEzanAudio);
     audio.addEventListener('error', () => {
       stopEzanAudio();
@@ -363,104 +423,73 @@ function playEzanFile(mode, prayerKey = 'imsak') {
   }
 }
 
-function playSynthSequence(notes, { step = 0.2, duration = 0.7, gainPeak = 0.11, wave = 'sine', harmonic = 0.2 } = {}) {
+function playChime(type = 'prayer') {
+  if (!state.soundEnabled) return;
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) return;
   try {
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
+    const notes = type === 'align' ? [528, 660] : [392, 440, 523.25, 659.25];
     notes.forEach((freq, i) => {
-      const start = now + i * step;
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
+      const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc1.type = wave;
-      osc2.type = 'sine';
-      osc1.frequency.setValueAtTime(freq, start);
-      osc2.frequency.setValueAtTime(freq * 2, start);
-
-      const g2 = ctx.createGain();
-      g2.gain.setValueAtTime(harmonic, start);
-
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(gainPeak, start + 0.035);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-
-      osc1.connect(gain);
-      osc2.connect(g2);
-      g2.connect(gain);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.14);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(type === 'align' ? 0.08 : 0.11, now + i * 0.14 + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.14 + (type === 'align' ? 0.45 : 0.9));
+      osc.connect(gain);
       gain.connect(ctx.destination);
-
-      osc1.start(start);
-      osc2.start(start);
-      osc1.stop(start + duration + 0.05);
-      osc2.stop(start + duration + 0.05);
+      osc.start(now + i * 0.14);
+      osc.stop(now + i * 0.14 + 1.0);
     });
-  } catch {
-    // ignore autoplay restriction
-  }
+  } catch {}
 }
 
-function playAlertTone(mode) {
-  if (mode === 'vibrate') {
-    if (navigator.vibrate) navigator.vibrate([220, 120, 220, 120, 320]);
-    return;
-  }
-  if (mode === 'hicaz') {
-    // Klasik Hicaz makamı yürüyüşü: Re - Mib - Fa# - Sol - La - Sol - Fa# - Re
-    playSynthSequence([293.66, 311.13, 369.99, 392.0, 440.0, 392.0, 369.99, 293.66], {
-      step: 0.23,
-      duration: 0.65,
-      gainPeak: 0.11,
-      wave: 'triangle',
-      harmonic: 0.22
-    });
-    return;
-  }
-  if (mode === 'crystal_bell') {
-    // 528 Hz Solfeggio temelli 3'lü kristal huzur çanı
-    playSynthSequence([528.0, 792.0, 1056.0], {
-      step: 0.38,
-      duration: 1.15,
-      gainPeak: 0.095,
-      wave: 'sine',
-      harmonic: 0.3
-    });
-    return;
-  }
-  playChime('prayer');
-}
-
-function playChime(type = 'prayer') {
-  if (!state.soundEnabled) return;
-  const notes = type === 'align' ? [528, 660] : [392, 440, 523.25, 659.25];
-  playSynthSequence(notes, {
-    step: 0.14,
-    duration: type === 'align' ? 0.45 : 1.0,
-    gainPeak: type === 'align' ? 0.08 : 0.11,
-    wave: 'sine',
-    harmonic: 0.15
-  });
+function buildSoundOptionsHtml(selectedId, allowedCats = null) {
+  return SOUND_CATEGORIES
+    .filter(c => !allowedCats || allowedCats.includes(c.id))
+    .map(c => {
+      const items = SOUND_OPTIONS.filter(o => o.cat === c.id);
+      if (!items.length) return '';
+      const opts = items
+        .map(o => `<option value="${o.id}" ${o.id === selectedId ? 'selected' : ''}>${o.label}</option>`)
+        .join('');
+      return `<optgroup label="${c.label}">${opts}</optgroup>`;
+    })
+    .join('');
 }
 
 function renderMuezzinSelector() {
   if (!els.muezzinList) return;
-  els.muezzinList.innerHTML = FIVE_PRAYERS_FOR_MUEZZIN.map(p => {
-    const selectedId = (state.prayerVoices && state.prayerVoices[p.key]) || DEFAULT_PRAYER_VOICES[p.key];
-    const isPlaying = playingPreviewKey === p.key && Boolean(activeEzanAudio);
-    const options = MUEZZIN_VOICES.map(
-      v => `<option value="${v.id}" ${v.id === selectedId ? 'selected' : ''}>${v.fullName}</option>`
-    ).join('');
+  els.muezzinList.innerHTML = PRAYER_SOUND_ROWS.map(p => {
+    const selectedId = (state.prayerSounds && state.prayerSounds[p.key]) || DEFAULT_PRAYER_SOUNDS[p.key];
+    const tag = `prayer_${p.key}`;
+    const isPlaying = playingPreviewTag === tag && Boolean(activeEzanAudio);
     return `
       <div class="muezzin-row ${isPlaying ? 'is-playing' : ''}">
         <span class="muezzin-prayer-tag">${p.label}</span>
-        <select class="muezzin-select" data-muezzin-prayer="${p.key}" aria-label="${p.label} müezzini">${options}</select>
+        <select class="muezzin-select" data-muezzin-prayer="${p.key}" aria-label="${p.label} sesi">
+          ${buildSoundOptionsHtml(selectedId)}
+        </select>
         <button class="muezzin-play-btn ${isPlaying ? 'playing' : ''}" type="button" data-muezzin-play="${p.key}">
           ${isPlaying ? '■ Dur' : '▶ Dinle'}
         </button>
       </div>
     `;
   }).join('');
+}
+
+function renderSmartAlertSoundSelector() {
+  if (!els.selectSmartAlertSound) return;
+  const selectedId = state.smartAlertSound || 'ton_ney_saba';
+  els.selectSmartAlertSound.innerHTML = buildSoundOptionsHtml(selectedId, ['creative', 'system']);
+  const isPlaying = playingPreviewTag === 'smart_alert' && Boolean(activeEzanAudio);
+  if (els.btnPlaySmartAlert) {
+    els.btnPlaySmartAlert.textContent = isPlaying ? '■ Dur' : '▶ Dinle';
+    els.btnPlaySmartAlert.classList.toggle('playing', isPlaying);
+  }
 }
 
 function bellSvg(enabled) {
@@ -477,13 +506,15 @@ function applyTheme() {
 }
 
 /* ==========================================================================
-   Günün Ayeti / Hadisi
+   Günün Ayeti (Diyanet Meali) & Günün Hadis-i Şerifi (Kütüb-i Sitte)
    ========================================================================== */
 function renderDailyQuote() {
-  const q = getInspirationForDate(selectedDate, quoteOffset);
-  els.quoteTag.textContent = `GÜNÜN ${q.type.toUpperCase()}İ`;
-  els.quoteText.textContent = `“${q.text}”`;
-  els.quoteSource.textContent = `— ${q.source}`;
+  const v = getVerseForDate(selectedDate, verseOffset);
+  const h = getHadithForDate(selectedDate, hadithOffset);
+  if (els.verseText) els.verseText.textContent = `“${v.text}”`;
+  if (els.verseSource) els.verseSource.textContent = `— ${v.source}`;
+  if (els.hadithText) els.hadithText.textContent = `“${h.text}”`;
+  if (els.hadithSource) els.hadithSource.textContent = `— ${h.source}`;
 }
 
 /* ==========================================================================
@@ -956,15 +987,13 @@ function renderPrayerList() {
     const isCurrent = status && status.current.key === item.key;
     const isNext = status && status.next.key === item.key;
     const alarmOn = Boolean(state.alarms[item.key]);
-    const muezzin = item.key !== 'gunes' ? getMuezzinForPrayer(item.key) : null;
+    const snd = getSoundForPrayer(item.key);
 
     const foot = isCurrent
       ? '<span class="prayer-badge current">Şu an</span>'
       : isNext
         ? '<span class="prayer-badge next">Sıradaki</span>'
-        : muezzin
-          ? `<span style="font-size:0.62rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${muezzin.shortName}</span>`
-          : '';
+        : `<span style="font-size:0.62rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%">${snd.shortLabel}</span>`;
 
     return `
       <div class="prayer-row ${isCurrent ? 'is-current' : ''} ${isNext ? 'is-next' : ''}" role="listitem" data-alarm-key="${item.key}" title="Hatırlatıcıyı aç/kapat">
@@ -991,26 +1020,25 @@ function updateSolarArc(progress) {
 }
 
 function richPrayerBody(prayerKey, city, formatted) {
-  const m = getMuezzinForPrayer(prayerKey);
+  const snd = getSoundForPrayer(prayerKey);
   switch (prayerKey) {
-    case 'imsak': return `Hayye ale's-salâh! ${city} için Sabah (İmsak) vakti girdi (${formatted}) • ${m.fullName}`;
+    case 'imsak': return `Hayye ale's-salâh! ${city} için Sabah (İmsak) vakti girdi (${formatted}) • ${snd.label}`;
     case 'gunes': return `${city} için Güneş doğdu (${formatted}). İşrak vaktine yaklaşık 45 dk var.`;
-    case 'ogle': return `${city} için Öğle namazı vakti girdi (${formatted}) • ${m.fullName}`;
-    case 'ikindi': return `${city} için İkindi (Orta Namaz) vakti girdi (${formatted}) • ${m.fullName}`;
-    case 'aksam': return `${city} için Akşam vakti girdi (${formatted}) • ${m.fullName}`;
-    case 'yatsi': return `${city} için Yatsı vakti girdi (${formatted}) • ${m.fullName}`;
+    case 'ogle': return `${city} için Öğle namazı vakti girdi (${formatted}) • ${snd.label}`;
+    case 'ikindi': return `${city} için İkindi (Orta Namaz) vakti girdi (${formatted}) • ${snd.label}`;
+    case 'aksam': return `${city} için Akşam vakti girdi (${formatted}) • ${snd.label}`;
+    case 'yatsi': return `${city} için Yatsı vakti girdi (${formatted}) • ${snd.label}`;
     default: return `${city} için vakit girdi (${formatted}).`;
   }
 }
 
 function fireNotification(title, body, isMainPrayer = false, prayerKey = 'imsak') {
-  if (state.soundEnabled && state.soundMode !== 'silent') {
-    if (isMainPrayer && (state.soundMode === 'ezan_kisa' || state.soundMode === 'ezan_uzun')) {
-      playEzanFile(state.soundMode, prayerKey);
-    } else if (state.soundMode === 'hicaz' || state.soundMode === 'crystal_bell' || state.soundMode === 'vibrate') {
-      playAlertTone(state.soundMode);
-    } else {
-      playChime('prayer');
+  if (state.soundEnabled) {
+    const soundId = isMainPrayer
+      ? getSoundForPrayer(prayerKey).id
+      : (state.smartAlertSound || 'ton_ney_saba');
+    if (soundId !== 'silent') {
+      playSoundOption(soundId, isMainPrayer ? `prayer_${prayerKey}` : 'smart_alert');
     }
   }
   showToast(title);
@@ -1240,10 +1268,18 @@ function bindEvents() {
     selectedDate = new Date();
     refreshPrayerTimes();
   });
-  els.btnNextQuote.addEventListener('click', () => {
-    quoteOffset += 1;
-    renderDailyQuote();
-  });
+  if (els.btnNextVerse) {
+    els.btnNextVerse.addEventListener('click', () => {
+      verseOffset += 1;
+      renderDailyQuote();
+    });
+  }
+  if (els.btnNextHadith) {
+    els.btnNextHadith.addEventListener('click', () => {
+      hadithOffset += 1;
+      renderDailyQuote();
+    });
+  }
 
   // 3x2 Vakit kutucuğuna tıklayarak alarm aç/kapat
   els.prayerList.addEventListener('click', async e => {
@@ -1429,7 +1465,6 @@ function bindEvents() {
   });
 
   els.btnOpenSettings.addEventListener('click', () => {
-    els.selectSoundMode.value = state.soundMode || 'ezan_kisa';
     els.selectPreAlert.value = String(state.preAlertMinutes);
     if (els.toggleKerahatExit) els.toggleKerahatExit.checked = state.kerahatExitAlert;
     els.toggleFridayReminder.checked = state.fridayReminder;
@@ -1439,8 +1474,9 @@ function bindEvents() {
     els.toggleOnlineApi.checked = state.useOnlineApi;
     els.toggleTrueNorth.checked = state.trueNorthCorrection;
     els.toggleSound.checked = state.soundEnabled;
-    els.btnTestChime.textContent = activeEzanAudio ? 'Ezanı Durdur' : 'Seçili Sesi Dinle';
+    els.btnTestChime.textContent = activeEzanAudio ? 'Sesi Durdur' : 'Sabah Ezanını Dinle';
     renderMuezzinSelector();
+    renderSmartAlertSoundSelector();
     openModal(els.modalSettings);
   });
   els.btnOpenCalibration.addEventListener('click', () => openModal(els.modalCalibration));
@@ -1476,31 +1512,70 @@ function bindEvents() {
     });
   });
 
-  // Ayarlar
-  els.selectSoundMode.addEventListener('change', e => {
-    stopEzanAudio();
-    state.soundMode = e.target.value;
-    saveState(state);
-  });
+  // Ayarlar: Her vakit için bağımsız ses seçici + hızlı Kısa/Uzun Ezan + Akıllı Bildirim Sesi
+  if (els.btnAllShortEzan) {
+    els.btnAllShortEzan.addEventListener('click', () => {
+      stopEzanAudio();
+      const next = { ...DEFAULT_PRAYER_SOUNDS, ...(state.prayerSounds || {}) };
+      for (const k of ['imsak', 'ogle', 'ikindi', 'aksam', 'yatsi']) {
+        next[k] = next[k].replace(/_uzun$/, '_kisa');
+      }
+      state.prayerSounds = next;
+      saveState(state);
+      renderMuezzinSelector();
+      renderPrayerList();
+      showToast('Tüm 5 vakit Kısa Stüdyo Ezan olarak ayarlandı.');
+    });
+  }
+  if (els.btnAllLongEzan) {
+    els.btnAllLongEzan.addEventListener('click', () => {
+      stopEzanAudio();
+      const next = { ...DEFAULT_PRAYER_SOUNDS, ...(state.prayerSounds || {}) };
+      for (const k of ['imsak', 'ogle', 'ikindi', 'aksam', 'yatsi']) {
+        next[k] = next[k].replace(/_kisa$/, '_uzun');
+      }
+      state.prayerSounds = next;
+      saveState(state);
+      renderMuezzinSelector();
+      renderPrayerList();
+      showToast('Tüm 5 vakit Uzun Stüdyo Ezan olarak ayarlandı.');
+    });
+  }
   if (els.muezzinList) {
     els.muezzinList.addEventListener('change', e => {
       const sel = e.target.closest('[data-muezzin-prayer]');
       if (!sel) return;
       const pKey = sel.dataset.muezzinPrayer;
-      state.prayerVoices = { ...DEFAULT_PRAYER_VOICES, ...(state.prayerVoices || {}), [pKey]: sel.value };
+      state.prayerSounds = { ...DEFAULT_PRAYER_SOUNDS, ...(state.prayerSounds || {}), [pKey]: sel.value };
       saveState(state);
       renderPrayerList();
-      if (playingPreviewKey === pKey) stopEzanAudio();
+      if (playingPreviewTag === `prayer_${pKey}`) stopEzanAudio();
     });
     els.muezzinList.addEventListener('click', e => {
       const btn = e.target.closest('[data-muezzin-play]');
       if (!btn) return;
       const pKey = btn.dataset.muezzinPlay;
-      if (playingPreviewKey === pKey && activeEzanAudio) {
+      const tag = `prayer_${pKey}`;
+      if (playingPreviewTag === tag && activeEzanAudio) {
         stopEzanAudio();
       } else {
-        const modeToPlay = state.soundMode === 'ezan_uzun' ? 'ezan_uzun' : 'ezan_kisa';
-        playEzanFile(modeToPlay, pKey);
+        playSoundOption(getSoundForPrayer(pKey).id, tag);
+      }
+    });
+  }
+  if (els.selectSmartAlertSound) {
+    els.selectSmartAlertSound.addEventListener('change', e => {
+      state.smartAlertSound = e.target.value;
+      saveState(state);
+      if (playingPreviewTag === 'smart_alert') stopEzanAudio();
+    });
+  }
+  if (els.btnPlaySmartAlert) {
+    els.btnPlaySmartAlert.addEventListener('click', () => {
+      if (playingPreviewTag === 'smart_alert' && activeEzanAudio) {
+        stopEzanAudio();
+      } else {
+        playSoundOption(state.smartAlertSound || 'ton_ney_saba', 'smart_alert');
       }
     });
   }
@@ -1539,13 +1614,7 @@ function bindEvents() {
       stopEzanAudio();
       return;
     }
-    if (state.soundMode === 'ezan_kisa' || state.soundMode === 'ezan_uzun') {
-      playEzanFile(state.soundMode, 'imsak');
-    } else if (state.soundMode === 'hicaz' || state.soundMode === 'crystal_bell' || state.soundMode === 'chime' || state.soundMode === 'vibrate') {
-      playAlertTone(state.soundMode);
-    } else {
-      showToast('Sessiz mod seçili — dinlemek için bir ezan veya melodi seçin.');
-    }
+    playSoundOption(getSoundForPrayer('imsak').id, 'prayer_imsak');
   });
 
   if (els.btnApplyWebUpdate) {
@@ -1575,7 +1644,7 @@ function bindEvents() {
           showUpdateBanner(swRegistration.waiting);
         } else {
           setTimeout(() => {
-            if (!waitingSwWorker) showToast('İkra zaten en güncel sürümde (v2.1.0).');
+            if (!waitingSwWorker) showToast('İkra zaten en güncel sürümde (v2.2.0).');
           }, 900);
         }
       } catch {

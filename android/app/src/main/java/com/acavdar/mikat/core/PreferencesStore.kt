@@ -3,39 +3,93 @@ package com.acavdar.mikat.core
 import android.content.Context
 import java.time.LocalDate
 
-enum class AlarmSoundMode(val titleTr: String, val descTr: String) {
-    EZAN_KISA("Kısa Kâbe Ezanı (18–20 sn)", "Her vakitte seçili Kâbe müezzininin açılış tekbirleri"),
-    EZAN_UZUN("Uzun Kâbe Ezanı (Tam)", "Her vakitte seçili Kâbe müezzininin tam ezanı"),
-    HICAZ_TONE("Hicaz Makamı Melodisi", "Klasik Hicaz makamında zarif vakit uyarısı"),
-    CRYSTAL_BELL("Kristal Huzur Çanı", "Berrak 3 vuruşlu sakin cam çan sesi"),
-    CHIME("Dingin Armonik Tını", "Yumuşak melodik vakit uyarısı"),
-    DEFAULT("Telefon Bildirim Sesi", "Cihazın varsayılan bildirim sesi"),
-    VIBRATE_ONLY("Sadece Titreşim", "Ses çalmadan güçlü titreşimle bildir")
+enum class SoundCategory(val titleTr: String) {
+    EZAN_KISA("Kısa Stüdyo Ezanlar (11–24 sn)"),
+    EZAN_UZUN("Uzun Stüdyo Ezanlar (Tam)"),
+    CREATIVE_TONE("Yaratıcı & Duygusal Bildirim Sesleri"),
+    SYSTEM("Sistem Modları")
 }
 
-enum class MuezzinVoice(
-    val fullName: String,
-    val shortName: String,
-    val subtitleTr: String,
-    val fileKey: String
+/**
+ * Her bir namaz vakti ve akıllı bildirimler için bağımsız olarak seçilebilen
+ * kristal netliğinde stüdyo ezanları, gerçek Türk Neyi / Kanun / Huzur Kâsesi tonları ve sistem modları.
+ */
+enum class SoundOption(
+    val titleTr: String,
+    val shortLabel: String,
+    val descTr: String,
+    val category: SoundCategory,
+    val rawName: String? // res/raw dosya adı (uzantısız)
 ) {
-    ALI_MOLLA("Şeyh Ali Ahmed Molla", "Ali Molla", "Mescid-i Haram • Mekke Sabah Ezanı", "sabah"),
-    ABDULLAH_BASNAWI("Şeyh Abdullah Basnawi", "A. Basnawi", "Mescid-i Haram • Kâbe Öğle Ezanı", "ogle"),
-    FARUK_HADRAWI("Şeyh Faruk Hadrawi", "F. Hadrawi", "Mescid-i Haram • Kâbe İkindi Ezanı", "ikindi"),
-    YUNUS_HOCA("Şeyh Yunus Hoca", "Yunus Hoca", "Mescid-i Haram • Kâbe Akşam Ezanı", "aksam"),
-    ALI_SAKIR("Şeyh Ali Şakir", "Ali Şakir", "Mescid-i Haram • Kâbe Yatsı Ezanı", "yatsi");
+    // 1) Kısa Stüdyo Ezanlar
+    EZAN_MISHARY_KISA("Mişari el-Afasi (Kısa)", "Mişari (Kısa)", "Duygusal stüdyo Sabah ezanı • 20 sn", SoundCategory.EZAN_KISA, "ezan_mishary_kisa"),
+    EZAN_MEKKE_KISA("Mekke Kâbe-i Muazzama (Kısa)", "Mekke (Kısa)", "Mescid-i Haram berrak stüdyo • 21 sn", SoundCategory.EZAN_KISA, "ezan_mekke_kisa"),
+    EZAN_SOBHI_KISA("Şeyh İslam Subhi (Kısa)", "İ. Subhi (Kısa)", "Çok içli, kristal netliğinde • 16 sn", SoundCategory.EZAN_KISA, "ezan_sobhi_kisa"),
+    EZAN_MEDINE_KISA("Medine Mescid-i Nebevî (Kısa)", "Medine (Kısa)", "Derin kubbe akustiği • 20 sn", SoundCategory.EZAN_KISA, "ezan_medine_kisa"),
+    EZAN_SABA_KISA("İstanbul Saba Makamı (Kısa)", "İst. Saba (Kısa)", "Türk stüdyo Sabah makamı • 24 sn", SoundCategory.EZAN_KISA, "ezan_saba_kisa"),
+    EZAN_SEGAH_KISA("İstanbul Segâh Makamı (Kısa)", "İst. Segâh (Kısa)", "Türk stüdyo Akşam makamı • 11 sn", SoundCategory.EZAN_KISA, "ezan_segah_kisa"),
+
+    // 2) Uzun Stüdyo Ezanlar (Tam)
+    EZAN_MISHARY_UZUN("Mişari el-Afasi (Tam Ezan)", "Mişari (Tam)", "Duygusal tam stüdyo Sabah ezanı", SoundCategory.EZAN_UZUN, "ezan_mishary_uzun"),
+    EZAN_MEKKE_UZUN("Mekke Kâbe-i Muazzama (Tam)", "Mekke (Tam)", "Mescid-i Haram tam stüdyo ezanı", SoundCategory.EZAN_UZUN, "ezan_mekke_uzun"),
+    EZAN_SOBHI_UZUN("Şeyh İslam Subhi (Tam Ezan)", "İ. Subhi (Tam)", "Çok duygusal tam stüdyo ezanı", SoundCategory.EZAN_UZUN, "ezan_sobhi_uzun"),
+    EZAN_MEDINE_UZUN("Medine Mescid-i Nebevî (Tam)", "Medine (Tam)", "Mescid-i Nebevî tam stüdyo ezanı", SoundCategory.EZAN_UZUN, "ezan_medine_uzun"),
+    EZAN_SABA_UZUN("İstanbul Saba Makamı (Tam)", "İst. Saba (Tam)", "Türk stüdyo tam Sabah ezanı", SoundCategory.EZAN_UZUN, "ezan_saba_uzun"),
+    EZAN_SEGAH_UZUN("İstanbul Segâh Makamı (Tam)", "İst. Segâh (Tam)", "Türk stüdyo tam Akşam ezanı", SoundCategory.EZAN_UZUN, "ezan_segah_uzun"),
+
+    // 3) Yaratıcı & Duygusal Bildirim Sesleri
+    TON_TEKBIR_MISHARY("Mişari Kısa Tekbir", "Mişari Tekbir", "Stüdyo “Allahu Ekber” çağrısı • 5 sn", SoundCategory.CREATIVE_TONE, "ton_tekbir_mishary"),
+    TON_TEKBIR_MEKKE("Kâbe Kısa Tekbir", "Kâbe Tekbir", "Mekke “Allahu Ekber” çağrısı • 7 sn", SoundCategory.CREATIVE_TONE, "ton_tekbir_mekke"),
+    TON_NEY_SABA("Gerçek Türk Neyi (Saba)", "Türk Neyi", "Duygusal stüdyo Saba Ney taksimi • 7 sn", SoundCategory.CREATIVE_TONE, "ton_ney_saba"),
+    TON_NEY_SEHER("Gerçek Türk Neyi (Seher)", "Seher Neyi", "Huzurlu seher vakti Ney tınısı • 6 sn", SoundCategory.CREATIVE_TONE, "ton_ney_seher"),
+    TON_KANUN_SEHER("Osmanlı Kanun / Ud Arpeji", "Kanun Arpej", "Hicaz makamı zarif mızrap tınısı • 5 sn", SoundCategory.CREATIVE_TONE, "ton_kanun_seher"),
+    TON_SU_KASE("Su Damlası & Huzur Kâsesi", "Su & Kâse", "Sakin su damlası ve bakır kâse • 5 sn", SoundCategory.CREATIVE_TONE, "ton_su_kase"),
+
+    // 4) Sistem Modları
+    SYSTEM_DEFAULT("Telefon Bildirim Sesi", "Telefon Sesi", "Cihazın varsayılan bildirim tonu", SoundCategory.SYSTEM, null),
+    VIBRATE_ONLY("Sadece Titreşim", "Titreşim", "Ses çalmadan güçlü titreşimle uyar", SoundCategory.SYSTEM, null),
+    SILENT("Sessiz (Görsel Bildirim)", "Sessiz", "Ses ve titreşim olmadan sessiz bildirim", SoundCategory.SYSTEM, null);
+
+    val isLongAdhan: Boolean get() = category == SoundCategory.EZAN_UZUN
+    val usesMediaFile: Boolean get() = rawName != null
+
+    fun toShortVariant(): SoundOption = when (this) {
+        EZAN_MISHARY_UZUN -> EZAN_MISHARY_KISA
+        EZAN_MEKKE_UZUN -> EZAN_MEKKE_KISA
+        EZAN_SOBHI_UZUN -> EZAN_SOBHI_KISA
+        EZAN_MEDINE_UZUN -> EZAN_MEDINE_KISA
+        EZAN_SABA_UZUN -> EZAN_SABA_KISA
+        EZAN_SEGAH_UZUN -> EZAN_SEGAH_KISA
+        else -> this
+    }
+
+    fun toLongVariant(): SoundOption = when (this) {
+        EZAN_MISHARY_KISA -> EZAN_MISHARY_UZUN
+        EZAN_MEKKE_KISA -> EZAN_MEKKE_UZUN
+        EZAN_SOBHI_KISA -> EZAN_SOBHI_UZUN
+        EZAN_MEDINE_KISA -> EZAN_MEDINE_UZUN
+        EZAN_SABA_KISA -> EZAN_SABA_UZUN
+        EZAN_SEGAH_KISA -> EZAN_SEGAH_UZUN
+        else -> this
+    }
 
     companion object {
-        fun defaultFor(key: PrayerKey): MuezzinVoice = when (key) {
-            PrayerKey.IMSAK -> ALI_MOLLA
-            PrayerKey.GUNES -> ALI_MOLLA
-            PrayerKey.OGLE -> ABDULLAH_BASNAWI
-            PrayerKey.IKINDI -> FARUK_HADRAWI
-            PrayerKey.AKSAM -> YUNUS_HOCA
-            PrayerKey.YATSI -> ALI_SAKIR
+        fun defaultFor(key: PrayerKey): SoundOption = when (key) {
+            PrayerKey.IMSAK -> EZAN_MISHARY_KISA
+            PrayerKey.GUNES -> TON_NEY_SEHER
+            PrayerKey.OGLE -> EZAN_MEKKE_KISA
+            PrayerKey.IKINDI -> EZAN_SOBHI_KISA
+            PrayerKey.AKSAM -> EZAN_SEGAH_KISA
+            PrayerKey.YATSI -> EZAN_MEDINE_KISA
         }
 
-        val defaultMap: Map<PrayerKey, MuezzinVoice> = PrayerKey.entries.associateWith { defaultFor(it) }
+        val defaultPrayerSounds: Map<PrayerKey, SoundOption> =
+            PrayerKey.entries.associateWith { defaultFor(it) }
+
+        /** Akıllı bildirimler (ön uyarı, vakit çıkış, Cuma hatırlatıcısı) için uygun seçenekler */
+        val smartAlertChoices: List<SoundOption> = entries.filter {
+            it.category == SoundCategory.CREATIVE_TONE || it.category == SoundCategory.SYSTEM
+        }
     }
 }
 
@@ -54,14 +108,15 @@ data class AppPreferences(
         PrayerKey.AKSAM,
         PrayerKey.YATSI
     ),
-    // Gelişmiş alarm, 5 vakte özel Kâbe müezzini ve otomatik sessiz mod ayarları
+    // Her vakit için bağımsız ses/ezan seçimi + Akıllı bildirimler için ayrı ses seçimi
+    val prayerSounds: Map<PrayerKey, SoundOption> = SoundOption.defaultPrayerSounds,
+    val smartAlertSound: SoundOption = SoundOption.TON_NEY_SABA,
+    // Akıllı bildirim & otomatik sessiz mod ayarları
     val preAlertMinutes: Int = 0, // 0 (Kapalı), 10, 15, 30
     val kerahatExitAlertEnabled: Boolean = true, // Vakit çıkmasına 20 dk kala uyar
     val fridayReminderEnabled: Boolean = true,
     val autoSilentFridayEnabled: Boolean = false, // Cuma Öğleden 15 dk önce sessize al, 60 dk sonra aç
     val autoSilentPrayerMinutes: Int = 0, // 0 (Kapalı), 15, 20, 30 dk
-    val alarmSoundMode: AlarmSoundMode = AlarmSoundMode.EZAN_KISA,
-    val prayerVoices: Map<PrayerKey, MuezzinVoice> = MuezzinVoice.defaultMap,
     // Zikirmatik durumu
     val zikirPresetIndex: Int = 0,
     val zikirCount: Int = 0,
@@ -105,14 +160,14 @@ class PreferencesStore(context: Context) {
             AsrSchool.valueOf(prefs.getString("asr", AsrSchool.SHAFI.name)!!)
         }.getOrDefault(AsrSchool.SHAFI)
 
-        val soundMode = runCatching {
-            AlarmSoundMode.valueOf(prefs.getString("alarm_sound_mode", AlarmSoundMode.EZAN_KISA.name)!!)
-        }.getOrDefault(AlarmSoundMode.EZAN_KISA)
-
-        val voiceMap = PrayerKey.entries.associateWith { key ->
-            val saved = prefs.getString("voice_${key.name}", null)
-            runCatching { MuezzinVoice.valueOf(saved!!) }.getOrDefault(MuezzinVoice.defaultFor(key))
+        val prayerSounds = PrayerKey.entries.associateWith { key ->
+            val saved = prefs.getString("sound_v2_${key.name}", null)
+            runCatching { SoundOption.valueOf(saved!!) }.getOrDefault(SoundOption.defaultFor(key))
         }
+
+        val smartAlertSound = runCatching {
+            SoundOption.valueOf(prefs.getString("smart_alert_sound_v2", SoundOption.TON_NEY_SABA.name)!!)
+        }.getOrDefault(SoundOption.TON_NEY_SABA)
 
         val alarmStrings = prefs.getStringSet("alarms", null)
         val alarms = if (alarmStrings != null) {
@@ -138,13 +193,13 @@ class PreferencesStore(context: Context) {
             hapticFeedback = prefs.getBoolean("haptic", true),
             darkTheme = prefs.getBoolean("dark_theme", false),
             enabledAlarms = alarms,
+            prayerSounds = prayerSounds,
+            smartAlertSound = smartAlertSound,
             preAlertMinutes = prefs.getInt("pre_alert_min", 0),
             kerahatExitAlertEnabled = prefs.getBoolean("kerahat_exit_alert", true),
             fridayReminderEnabled = prefs.getBoolean("friday_reminder", true),
             autoSilentFridayEnabled = prefs.getBoolean("auto_silent_friday", false),
             autoSilentPrayerMinutes = prefs.getInt("auto_silent_prayer_min", 0),
-            alarmSoundMode = soundMode,
-            prayerVoices = voiceMap,
             zikirPresetIndex = prefs.getInt("zikir_preset_idx", 0)
                 .coerceIn(0, IslamicContent.zikirPresets.lastIndex),
             zikirCount = prefs.getInt("zikir_count", 0).coerceAtLeast(0),
@@ -173,12 +228,12 @@ class PreferencesStore(context: Context) {
             .putBoolean("haptic", p.hapticFeedback)
             .putBoolean("dark_theme", p.darkTheme)
             .putStringSet("alarms", p.enabledAlarms.map { it.name }.toSet())
+            .putString("smart_alert_sound_v2", p.smartAlertSound.name)
             .putInt("pre_alert_min", p.preAlertMinutes)
             .putBoolean("kerahat_exit_alert", p.kerahatExitAlertEnabled)
             .putBoolean("friday_reminder", p.fridayReminderEnabled)
             .putBoolean("auto_silent_friday", p.autoSilentFridayEnabled)
             .putInt("auto_silent_prayer_min", p.autoSilentPrayerMinutes)
-            .putString("alarm_sound_mode", p.alarmSoundMode.name)
             .putInt("zikir_preset_idx", p.zikirPresetIndex)
             .putInt("zikir_count", p.zikirCount)
             .putInt("zikir_target", p.zikirTarget)
@@ -188,8 +243,8 @@ class PreferencesStore(context: Context) {
             .putInt("kaza_today_done", p.kazaTodayDone)
             .putString("kaza_today_date", p.kazaTodayDate)
 
-        for ((k, v) in p.prayerVoices) {
-            editor.putString("voice_${k.name}", v.name)
+        for ((k, v) in p.prayerSounds) {
+            editor.putString("sound_v2_${k.name}", v.name)
         }
         for ((k, v) in p.kazaCounts) {
             editor.putInt("kaza_${k.name}", v.coerceAtLeast(0))

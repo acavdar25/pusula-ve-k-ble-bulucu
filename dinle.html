@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>İkra — 5 Vakit İstanbul Makamı Ezan Ön Dinleme</title>
+<title>İkra — Yeni Kısa Ezan Adayları &amp; Yaratıcı Bildirim Sesleri</title>
 <style>
   :root {
     --bg: #f6f3ec;
@@ -47,7 +47,7 @@
     border-radius: 99px;
     margin-bottom: 8px;
   }
-  .hero h1 { margin: 0 0 6px; font-family: Georgia, serif; font-size: 1.42rem; }
+  .hero h1 { margin: 0 0 6px; font-family: Georgia, serif; font-size: 1.4rem; }
   .hero p { margin: 0; font-size: 0.88rem; color: rgba(255, 255, 255, 0.88); line-height: 1.5; }
   .sec-title {
     font-size: 0.8rem;
@@ -57,12 +57,12 @@
     color: var(--emerald);
     margin: 22px 0 10px;
   }
-  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .stack { display: flex; flex-direction: column; gap: 11px; }
   .card {
     background: var(--card);
     border: 1px solid var(--border);
     border-radius: 16px;
-    padding: 14px 15px;
+    padding: 13px 15px;
     box-shadow: 0 3px 10px rgba(0,0,0,0.03);
   }
   .card-head {
@@ -73,42 +73,23 @@
     flex-wrap: wrap;
     margin-bottom: 6px;
   }
-  .vakit-name { font-family: Georgia, serif; font-size: 1.1rem; font-weight: 700; }
-  .makam-pill {
-    font-size: 0.74rem;
+  .vakit-name { font-family: Georgia, serif; font-size: 1.05rem; font-weight: 700; }
+  .pill {
+    font-size: 0.72rem;
     font-weight: 700;
     color: var(--brass);
     background: var(--brass-soft);
     padding: 3px 10px;
     border-radius: 99px;
   }
-  .desc { margin: 0 0 12px; font-size: 0.8rem; color: var(--muted); }
-  .player-box {
-    background: var(--subtle);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 10px 12px;
-    margin-bottom: 8px;
+  .pill.new {
+    color: #fff;
+    background: var(--emerald);
   }
-  .player-box:last-child { margin-bottom: 0; }
-  .player-label {
-    font-size: 0.8rem;
-    font-weight: 700;
-    color: var(--emerald);
-    margin-bottom: 6px;
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .player-label span { font-weight: 400; color: var(--muted); font-size: 0.74rem; }
-  audio {
-    width: 100%;
-    height: 38px;
-    display: block;
-  }
-  .extras-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  @media (max-width: 580px) { .extras-grid { grid-template-columns: 1fr; } }
+  .desc { margin: 0 0 9px; font-size: 0.8rem; color: var(--muted); }
+  audio { width: 100%; height: 38px; display: block; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 580px) { .grid2 { grid-template-columns: 1fr; } }
   .note {
     margin-top: 18px;
     padding: 12px 14px;
@@ -123,129 +104,119 @@
 <body>
 <div class="wrap">
   <div class="hero">
-    <div class="hero-badge">İkra • Canlı Ses Ön Dinleme</div>
-    <h1>5 Vakit İstanbul Makamı Ezanları</h1>
-    <p>Her vakit kendi klasik İstanbul makamında (<strong>Saba, Uşşak, Rast, Segâh, Hicaz</strong>) 48 kHz stüdyo kayıtlarından hazırlandı. Kısa ezanlar tam olarak <strong>“Allâhü Ekber, Allâhü Ekber … Lâ ilâhe illallâh”</strong> şeklinde biter.</p>
+    <div class="hero-badge">İkra • 2. Tur Ses Onayı</div>
+    <h1>Tek Kısa Ezan Adayları &amp; Yeni Yaratıcı Tonlar</h1>
+    <p>5 vakit İstanbul Makamı <strong>Uzun Ezanlar</strong> onaylandı ✓. Aşağıdan uygulama genelinde kullanılacak <strong>tek Kısa Ezanı</strong> (16–22 sn) ve <strong>yeni yaratıcı bildirim seslerini</strong> dinleyip beğendiklerinizi seçebilirsiniz.</p>
   </div>
 
-  <div class="sec-title">1. Beş Vakit İstanbul Makamı (Kısa &amp; Uzun Ezanlar)</div>
+  <div class="sec-title">1. Tek Kısa Ezan Adayları (“Allâhü Ekber Allâhü Ekber … Lâ ilâhe illallâh”)</div>
   <div class="stack">
     <div class="card">
       <div class="card-head">
-        <span class="vakit-name">1. Sabah Ezanı</span>
-        <span class="makam-pill">Saba Makamı (İstanbul)</span>
+        <span class="vakit-name">Aday 1 — İstanbul Segâh Kısa Ezan</span>
+        <span class="pill new">19 sn • İstanbul Makamı</span>
       </div>
-      <p class="desc">Seher vaktinin hüzünlü, derin ve ruhu dinlendiren klasik İstanbul Saba makamı.</p>
-      <div class="player-box">
-        <div class="player-label">Kısa Ezan (Tamamı — 36 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
-        <audio controls preload="none" src="./dinle/ist_sabah_kisa.mp3"></audio>
-      </div>
-      <div class="player-box">
-        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 5:30</span></div>
-        <audio controls preload="none" src="./dinle/ist_sabah_uzun_prev.mp3"></audio>
-      </div>
+      <p class="desc">Klasik İstanbul Segâh makamında akıcı “Allâhü Ekber Allâhü Ekber — Lâ ilâhe illallâh”.</p>
+      <audio controls preload="none" src="./dinle/kisa_segah_19s.mp3"></audio>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <span class="vakit-name">2. Öğle Ezanı</span>
-        <span class="makam-pill">Uşşak Makamı (İstanbul)</span>
+        <span class="vakit-name">Aday 2 — Mişari el-Afasi Ultra Kısa Ezan</span>
+        <span class="pill new">16 sn • En Kısa &amp; Duygusal</span>
       </div>
-      <p class="desc">Gün ortasının duru, vakur ve gönül açan klasik İstanbul Uşşak makamı.</p>
-      <div class="player-box">
-        <div class="player-label">Kısa Ezan (Tamamı — 36 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
-        <audio controls preload="none" src="./dinle/ist_ogle_kisa.mp3"></audio>
-      </div>
-      <div class="player-box">
-        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 4:09</span></div>
-        <audio controls preload="none" src="./dinle/ist_ogle_uzun_prev.mp3"></audio>
-      </div>
+      <p class="desc">Çok berrak ve duygusal 16 saniyelik “Allâhü Ekber Allâhü Ekber — Lâ ilâhe illallâh”.</p>
+      <audio controls preload="none" src="./dinle/kisa_mishary_16s.mp3"></audio>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <span class="vakit-name">3. İkindi Ezanı</span>
-        <span class="makam-pill">Rast Makamı (İstanbul)</span>
+        <span class="vakit-name">Aday 3 — Mişari el-Afasi Orijinal Bitiş</span>
+        <span class="pill">22 sn • Kesintisiz Orijinal</span>
       </div>
-      <p class="desc">İkindi serinliğine huzur ve vakar katan klasik İstanbul Rast makamı.</p>
-      <div class="player-box">
-        <div class="player-label">Kısa Ezan (Tamamı — 38 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
-        <audio controls preload="none" src="./dinle/ist_ikindi_kisa.mp3"></audio>
-      </div>
-      <div class="player-box">
-        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 4:16</span></div>
-        <audio controls preload="none" src="./dinle/ist_ikindi_uzun_prev.mp3"></audio>
-      </div>
+      <p class="desc">Mişari el-Afasi’nin kendi doğal uzun nefesli finali.</p>
+      <audio controls preload="none" src="./dinle/kisa_mishary_22s.mp3"></audio>
     </div>
 
     <div class="card">
       <div class="card-head">
-        <span class="vakit-name">4. Akşam Ezanı</span>
-        <span class="makam-pill">Segâh Makamı (İstanbul)</span>
+        <span class="vakit-name">Aday 4 — Şeyh İslam Subhi Kısa Ezan</span>
+        <span class="pill">23 sn • Çok İçli</span>
       </div>
-      <p class="desc">Akşam vaktinin kısa, akıcı ve içe işleyen klasik İstanbul Segâh makamı.</p>
-      <div class="player-box">
-        <div class="player-label">Kısa Ezan (Tamamı — 25 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
-        <audio controls preload="none" src="./dinle/ist_aksam_kisa.mp3"></audio>
-      </div>
-      <div class="player-box">
-        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 2:24</span></div>
-        <audio controls preload="none" src="./dinle/ist_aksam_uzun_prev.mp3"></audio>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-head">
-        <span class="vakit-name">5. Yatsı Ezanı</span>
-        <span class="makam-pill">Hicaz Makamı (İstanbul)</span>
-      </div>
-      <p class="desc">Gece vaktinin en dokunaklı, derin ve duygusal klasik İstanbul Hicaz makamı.</p>
-      <div class="player-box">
-        <div class="player-label">Kısa Ezan (Tamamı — 44 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
-        <audio controls preload="none" src="./dinle/ist_yatsi_kisa.mp3"></audio>
-      </div>
-      <div class="player-box">
-        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 4:54</span></div>
-        <audio controls preload="none" src="./dinle/ist_yatsi_uzun_prev.mp3"></audio>
-      </div>
+      <p class="desc">Şeyh İslam Subhi’nin içli ve sakin final bölümü.</p>
+      <audio controls preload="none" src="./dinle/kisa_sobhi_23s.mp3"></audio>
     </div>
   </div>
 
-  <div class="sec-title">2. Kısa Tekbirler &amp; Yaratıcı Bildirim Sesleri (Korunacak)</div>
-  <div class="extras-grid">
+  <div class="sec-title">2. Yeni Eklenen Yaratıcı Bildirim Sesleri (Hepsi Sesli &amp; Test Edildi)</div>
+  <div class="grid2">
     <div class="card">
-      <div class="player-label">Mişari Kısa Tekbir <span>5 sn</span></div>
+      <div class="card-head">
+        <span class="vakit-name">Gerçek Türk Udu Taksimi</span>
+        <span class="pill new">YENİ • 7 sn</span>
+      </div>
+      <p class="desc">320 kbps gerçek stüdyo Türk Udu kaydı.</p>
+      <audio controls preload="none" src="./dinle/ton_ud_taksim.mp3"></audio>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="vakit-name">Tasavvuf Bendir &amp; Kanun</span>
+        <span class="pill new">YENİ • 5 sn</span>
+      </div>
+      <p class="desc">Sıcak bendir ritmi ve Rast makamı Kanun akoru.</p>
+      <audio controls preload="none" src="./dinle/ton_bendir_kanun.mp3"></audio>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="vakit-name">Osmanlı Santur (Seher)</span>
+        <span class="pill new">YENİ • 5 sn</span>
+      </div>
+      <p class="desc">Çift telli santur parıltısıyla ferah seher tınısı.</p>
+      <audio controls preload="none" src="./dinle/ton_santur_seher.mp3"></audio>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="vakit-name">Avlu Şadırvanı &amp; Kubbe Çanı</span>
+        <span class="pill new">YENİ • 5 sn</span>
+      </div>
+      <p class="desc">Cami avlusu su şırıltısı, damlalar ve sıcak kubbe akoru.</p>
+      <audio controls preload="none" src="./dinle/ton_sadirvan_huzur.mp3"></audio>
+    </div>
+  </div>
+
+  <div class="sec-title">3. Korunan Mevcut Sesler (Türk Neyi Seher Kaldırıldı ✓)</div>
+  <div class="grid2">
+    <div class="card">
+      <div class="card-head"><span class="vakit-name">Mişari Kısa Tekbir</span><span class="pill">5 sn</span></div>
       <audio controls preload="none" src="./audio/ton_tekbir_mishary.mp3"></audio>
     </div>
     <div class="card">
-      <div class="player-label">Kâbe Kısa Tekbir <span>7 sn</span></div>
+      <div class="card-head"><span class="vakit-name">Kâbe Kısa Tekbir</span><span class="pill">7 sn</span></div>
       <audio controls preload="none" src="./audio/ton_tekbir_mekke.mp3"></audio>
     </div>
     <div class="card">
-      <div class="player-label">Gerçek Türk Neyi (Saba) <span>7 sn</span></div>
+      <div class="card-head"><span class="vakit-name">Gerçek Türk Neyi (Saba)</span><span class="pill">7 sn</span></div>
       <audio controls preload="none" src="./audio/ton_ney_saba.mp3"></audio>
     </div>
     <div class="card">
-      <div class="player-label">Gerçek Türk Neyi (Seher) <span>6 sn</span></div>
-      <audio controls preload="none" src="./audio/ton_ney_seher.mp3"></audio>
-    </div>
-    <div class="card">
-      <div class="player-label">Osmanlı Kanun Arpeji <span>5 sn</span></div>
+      <div class="card-head"><span class="vakit-name">Osmanlı Kanun Arpeji</span><span class="pill">5 sn</span></div>
       <audio controls preload="none" src="./audio/ton_kanun_seher.mp3"></audio>
     </div>
     <div class="card">
-      <div class="player-label">Su Damlası &amp; Huzur Kâsesi <span>5 sn</span></div>
+      <div class="card-head"><span class="vakit-name">Su Damlası &amp; Huzur Kâsesi</span><span class="pill">5 sn</span></div>
       <audio controls preload="none" src="./audio/ton_su_kase.mp3"></audio>
     </div>
   </div>
 
   <div class="note">
-    <strong>Onay Sonrası:</strong> Beğendiklerinizi onayladığınızda tüm 5 vakit İstanbul Makamı (Kısa + %100 Tam Uzun Ezanlar) hem <strong>İkra Android v2.3.0</strong> uygulamasına (uygulama içinden otomatik güncellemeyle) hem de canlı Web/PWA’ya eklenecek ve bu geçici ön dinleme sayfası temizlenecektir.
+    <strong>Onay Sonrası:</strong> Hangi Kısa Ezan adayını (ör. Aday 1 veya Aday 2) ve hangi yeni yaratıcı tonları istediğinizi söyleyin; hemen 5 vakit onaylı İstanbul Makamı Uzun Ezanıyla birlikte <strong>İkra v2.3.0</strong> olarak (uygulama içi tek tıkla güncellenebilir şekilde) yayınlayayım.
   </div>
 </div>
 
 <script>
-  // Aynı anda tek ses çalsın: biri başlatılınca diğerlerini durdur
   const audios = Array.from(document.querySelectorAll('audio'));
   audios.forEach(a => {
     a.addEventListener('play', () => {

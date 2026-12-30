@@ -303,12 +303,15 @@ fun MikatAppRoot(
             }
         }
 
-        // İlk Açılış Karşılama Ekranı ("Yaratan Rabbinin adıyla...")
+        // İlk Açılış Karşılama Ekranı ("Yaratan Rabbinin adıyla oku")
         AnimatedVisibility(
             visible = showSplash,
             exit = fadeOut(animationSpec = tween(durationMillis = 600))
         ) {
-            IkraSplashOverlay(onDismiss = { showSplash = false })
+            IkraSplashOverlay(
+                lang = prefs.appLanguage,
+                onDismiss = { showSplash = false }
+            )
         }
     }
 
@@ -2215,7 +2218,10 @@ private fun CalibrationDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun IkraSplashOverlay(onDismiss: () -> Unit) {
+private fun IkraSplashOverlay(
+    lang: AppLanguage = AppLanguage.TR,
+    onDismiss: () -> Unit
+) {
     val gold = Color(0xFFF2CE72)
     Box(
         modifier = Modifier
@@ -2276,7 +2282,11 @@ private fun IkraSplashOverlay(onDismiss: () -> Unit) {
             Spacer(Modifier.height(18.dp))
 
             Text(
-                text = "Yaratan Rabbinin adıyla...",
+                text = IkraI18n.pick(
+                    lang,
+                    "Yaratan Rabbinin adıyla oku",
+                    "Read in the name of your Lord who created"
+                ),
                 fontFamily = FontFamily.Serif,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.Medium,
@@ -2288,7 +2298,7 @@ private fun IkraSplashOverlay(onDismiss: () -> Unit) {
             Spacer(Modifier.height(10.dp))
 
             Text(
-                text = "ALAK SURESİ, 1",
+                text = IkraI18n.pick(lang, "ALAK SURESİ, 1", "SURAH AL-ALAQ, 1"),
                 fontSize = 11.5.sp,
                 letterSpacing = 1.6.sp,
                 color = Color(0xFFFAF6EC).copy(alpha = 0.62f)

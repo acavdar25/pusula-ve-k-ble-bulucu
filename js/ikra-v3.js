@@ -521,7 +521,9 @@ const WEB_I18N = {
     modeQibla: 'Kıble',
     modeMap: 'Harita',
     modeClassic: 'Pusula',
-    gpsBtn: 'Canlı GPS'
+    gpsBtn: 'Canlı GPS',
+    splashVerse: 'Yaratan Rabbinin adıyla oku',
+    splashRef: 'Alak Suresi, 1'
   },
   en: {
     brandSub: 'Qibla Compass & Worldwide Prayer Times',
@@ -534,13 +536,17 @@ const WEB_I18N = {
     modeQibla: 'Qibla',
     modeMap: 'Map',
     modeClassic: 'Compass',
-    gpsBtn: 'Live GPS'
+    gpsBtn: 'Live GPS',
+    splashVerse: 'Read in the name of your Lord who created',
+    splashRef: 'Surah Al-Alaq, 1'
   }
 };
 
 function applyWebLanguage(lang) {
   const dict = WEB_I18N[lang] || WEB_I18N.tr;
   const setTxt = (sel, txt) => { const el = document.querySelector(sel); if (el) el.textContent = txt; };
+  setTxt('.ikra-splash-verse', dict.splashVerse);
+  setTxt('.ikra-splash-ref', dict.splashRef);
   setTxt('.brand-sub', dict.brandSub);
   setTxt('#btn-open-quran span', dict.btnQuran);
   setTxt('#btn-open-ibadet span', dict.btnIbadet);

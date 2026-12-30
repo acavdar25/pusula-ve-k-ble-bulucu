@@ -186,4 +186,49 @@ object CitiesRepository {
             )
         }
     }
+
+    /**
+     * Open-Meteo Geocoding API ile dünyadaki herhangi bir şehir, ilçe veya kasabayı
+     * kesin enlem/boylam ve yerel IANA saat dilimiyle birlikte çevrimiçi arar.
+     */
+    fun searchWorldwideOnline(query: String, langCode: String = "tr"): List<CityLocation> {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return emptyList()
+        return runCatching {
+            val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+            val url = java.net.URL("https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=12&language=$langCode&format=json")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 5000
+                readTimeout = 5000
+                setRequestProperty("User-Agent", "IkraAndroid/3.0.0")
+            }
+            if (conn.responseCode != 200) return emptyList()
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val results = org.json.JSONObject(body).optJSONArray("results") ?: return emptyList()
+            val out = ArrayList<CityLocation>(results.length())
+            for (i in 0 until results.length()) {
+                val o = results.getJSONObject(i)
+                val name = o.optString("name", "").trim()
+                if (name.isEmpty()) continue
+                val admin1 = o.optString("admin1", "").trim()
+                val country = o.optString("country", "").trim()
+                val countryLabel = listOf(admin1, country).filter { it.isNotEmpty() && !it.equals(name, ignoreCase = true) }.joinToString(", ")
+                val lat = o.optDouble("latitude", Double.NaN)
+                val lng = o.optDouble("longitude", Double.NaN)
+                if (lat.isNaN() || lng.isNaN()) continue
+                val tz = o.optString("timezone", "UTC").ifBlank { "UTC" }
+                out.add(
+                    CityLocation(
+                        name = name,
+                        country = countryLabel.ifBlank { country.ifBlank { "World" } },
+                        lat = lat,
+                        lng = lng,
+                        timeZoneId = tz,
+                        isGps = false
+                    )
+                )
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
 }

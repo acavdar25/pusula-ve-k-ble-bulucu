@@ -1643,7 +1643,7 @@ function bindEvents() {
           showUpdateBanner(swRegistration.waiting);
         } else {
           setTimeout(() => {
-            if (!waitingSwWorker) showToast('İkra zaten en güncel sürümde (v2.3.0).');
+            if (!waitingSwWorker) showToast('İkra zaten en güncel sürümde (v3.0.0).');
           }, 900);
         }
       } catch {
@@ -1651,6 +1651,14 @@ function bindEvents() {
       }
     });
   }
+
+  // Dünya geneli şehir seçimi (Open-Meteo Geocoding -> js/ikra-v3.js)
+  window.addEventListener('ikra:select-world-city', e => {
+    const city = e.detail;
+    if (!city || typeof city.lat !== 'number' || typeof city.lng !== 'number') return;
+    selectLocation(city);
+    closeModals();
+  });
 
   // Mobil alt sekmeler
   const setMobileTab = tab => {

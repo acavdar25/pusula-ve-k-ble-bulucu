@@ -1,16 +1,22 @@
-const CACHE_NAME = 'ikra-v9';
+const CACHE_NAME = 'ikra-v10';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.json',
   './icon.svg',
+  './fonts/AmiriQuran-Regular.ttf',
   './js/app.js',
+  './js/ikra-v3.js',
   './js/cities.js',
   './js/qibla.js',
   './js/prayer-calc.js',
   './js/sensors.js',
   './js/islamic-content.js',
+  './data/quran/meta.json',
+  './data/daily_verses.json',
+  './data/cevsen_full.json',
+  './data/hadiths_full.json',
   './audio/ezan_kisa_segah.mp3',
   './audio/ezan_kisa_mishary.mp3',
   './audio/ezan_kisa_sobhi.mp3',

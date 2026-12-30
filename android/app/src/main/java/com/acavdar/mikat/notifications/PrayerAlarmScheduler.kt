@@ -82,6 +82,7 @@ object PrayerAlarmScheduler {
 
     fun scheduleAlarms(context: Context, prefs: AppPreferences) {
         ensureNotificationChannels(context)
+        OngoingCountdownNotification.update(context, prefs)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val zoneId = runCatching { ZoneId.of(prefs.location.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
         val now = ZonedDateTime.now(zoneId)

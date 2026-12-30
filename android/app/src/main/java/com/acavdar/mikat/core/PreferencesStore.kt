@@ -74,6 +74,11 @@ enum class SoundOption(
     }
 }
 
+enum class AppLanguage(val code: String, val label: String) {
+    TR("tr", "Türkçe"),
+    EN("en", "English")
+}
+
 data class AppPreferences(
     val location: CityLocation = CitiesRepository.defaultCity,
     val method: CalculationMethod = CalculationMethod.DIYANET,
@@ -82,6 +87,7 @@ data class AppPreferences(
     val trueNorthCorrection: Boolean = true,
     val hapticFeedback: Boolean = true,
     val darkTheme: Boolean = false,
+    val appLanguage: AppLanguage = AppLanguage.TR,
     val enabledAlarms: Set<PrayerKey> = setOf(
         PrayerKey.IMSAK,
         PrayerKey.OGLE,
@@ -104,7 +110,22 @@ data class AppPreferences(
     val kazaCounts: Map<KazaKey, Int> = KazaKey.entries.associateWith { 0 },
     val kazaDailyGoal: Int = 5,
     val kazaTodayDone: Int = 0,
-    val kazaTodayDate: String = LocalDate.now().toString()
+    val kazaTodayDate: String = LocalDate.now().toString(),
+    // v3.0.0 Kur'an, Hatim, Cevşen, Esmâ ve Sünnet Oruç tercihleri
+    val quranBookmarkSurah: Int = 1,
+    val quranBookmarkAyah: Int = 1,
+    val quranMealSource: MealSource = MealSource.DIYANET,
+    val quranThemeMode: QuranThemeMode = QuranThemeMode.SEPIA,
+    val quranFontSizeSp: Int = 25,
+    val quranShowTranslit: Boolean = false,
+    val quranReciter: QuranReciter = QuranReciter.ALAFASY,
+    val hatimCompletedJuz: Set<Int> = emptySet(),
+    val cevsenBookmarkBab: Int = 1,
+    val sunnahFastReminder: Boolean = false,
+    val ongoingCountdownNotification: Boolean = true,
+    val customZikirArabic: String? = null,
+    val customZikirTitle: String? = null,
+    val customZikirMeaning: String? = null
 )
 
 class PreferencesStore(context: Context) {
@@ -161,6 +182,27 @@ class PreferencesStore(context: Context) {
             prefs.getInt("kaza_${key.name}", 0).coerceAtLeast(0)
         }
 
+        val mealSource = runCatching {
+            MealSource.valueOf(prefs.getString("quran_meal", MealSource.DIYANET.name)!!)
+        }.getOrDefault(MealSource.DIYANET)
+
+        val quranTheme = runCatching {
+            QuranThemeMode.valueOf(prefs.getString("quran_theme", QuranThemeMode.SEPIA.name)!!)
+        }.getOrDefault(QuranThemeMode.SEPIA)
+
+        val reciter = runCatching {
+            QuranReciter.valueOf(prefs.getString("quran_reciter", QuranReciter.ALAFASY.name)!!)
+        }.getOrDefault(QuranReciter.ALAFASY)
+
+        val hatimSet = (prefs.getStringSet("hatim_juz", emptySet()) ?: emptySet())
+            .mapNotNull { it.toIntOrNull() }
+            .filter { it in 1..30 }
+            .toSet()
+
+        val appLang = runCatching {
+            AppLanguage.valueOf(prefs.getString("app_lang", AppLanguage.TR.name)!!)
+        }.getOrDefault(AppLanguage.TR)
+
         return AppPreferences(
             location = location,
             method = method,
@@ -169,6 +211,7 @@ class PreferencesStore(context: Context) {
             trueNorthCorrection = prefs.getBoolean("true_north", true),
             hapticFeedback = prefs.getBoolean("haptic", true),
             darkTheme = prefs.getBoolean("dark_theme", false),
+            appLanguage = appLang,
             enabledAlarms = alarms,
             prayerSounds = prayerSounds,
             smartAlertSound = smartAlertSound,
@@ -186,7 +229,21 @@ class PreferencesStore(context: Context) {
             kazaCounts = kazaMap,
             kazaDailyGoal = prefs.getInt("kaza_daily_goal", 5).coerceAtLeast(1),
             kazaTodayDone = kazaTodayDone,
-            kazaTodayDate = todayStr
+            kazaTodayDate = todayStr,
+            quranBookmarkSurah = prefs.getInt("quran_bm_surah", 1).coerceIn(1, 114),
+            quranBookmarkAyah = prefs.getInt("quran_bm_ayah", 1).coerceAtLeast(1),
+            quranMealSource = mealSource,
+            quranThemeMode = quranTheme,
+            quranFontSizeSp = prefs.getInt("quran_font_sp", 25).coerceIn(18, 36),
+            quranShowTranslit = prefs.getBoolean("quran_translit", false),
+            quranReciter = reciter,
+            hatimCompletedJuz = hatimSet,
+            cevsenBookmarkBab = prefs.getInt("cevsen_bm_bab", 1).coerceIn(1, 101),
+            sunnahFastReminder = prefs.getBoolean("sunnah_fast_rem", false),
+            ongoingCountdownNotification = prefs.getBoolean("ongoing_countdown", true),
+            customZikirArabic = prefs.getString("custom_zikir_ar", null),
+            customZikirTitle = prefs.getString("custom_zikir_tr", null),
+            customZikirMeaning = prefs.getString("custom_zikir_me", null)
         )
     }
 
@@ -204,6 +261,7 @@ class PreferencesStore(context: Context) {
             .putBoolean("true_north", p.trueNorthCorrection)
             .putBoolean("haptic", p.hapticFeedback)
             .putBoolean("dark_theme", p.darkTheme)
+            .putString("app_lang", p.appLanguage.name)
             .putStringSet("alarms", p.enabledAlarms.map { it.name }.toSet())
             .putString("smart_alert_sound_v3", p.smartAlertSound.name)
             .putInt("pre_alert_min", p.preAlertMinutes)
@@ -219,6 +277,20 @@ class PreferencesStore(context: Context) {
             .putInt("kaza_daily_goal", p.kazaDailyGoal)
             .putInt("kaza_today_done", p.kazaTodayDone)
             .putString("kaza_today_date", p.kazaTodayDate)
+            .putInt("quran_bm_surah", p.quranBookmarkSurah)
+            .putInt("quran_bm_ayah", p.quranBookmarkAyah)
+            .putString("quran_meal", p.quranMealSource.name)
+            .putString("quran_theme", p.quranThemeMode.name)
+            .putInt("quran_font_sp", p.quranFontSizeSp)
+            .putBoolean("quran_translit", p.quranShowTranslit)
+            .putString("quran_reciter", p.quranReciter.name)
+            .putStringSet("hatim_juz", p.hatimCompletedJuz.map { it.toString() }.toSet())
+            .putInt("cevsen_bm_bab", p.cevsenBookmarkBab)
+            .putBoolean("sunnah_fast_rem", p.sunnahFastReminder)
+            .putBoolean("ongoing_countdown", p.ongoingCountdownNotification)
+            .putString("custom_zikir_ar", p.customZikirArabic)
+            .putString("custom_zikir_tr", p.customZikirTitle)
+            .putString("custom_zikir_me", p.customZikirMeaning)
 
         for ((k, v) in p.prayerSounds) {
             editor.putString("sound_v3_${k.name}", v.name)

@@ -1,0 +1,291 @@
+package com.acavdar.mikat.core
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.LocalDate
+import java.util.zip.GZIPInputStream
+
+data class QuranAyah(
+    val globalNumber: Int,
+    val numberInSurah: Int,
+    val surahNumber: Int,
+    val surahNameTr: String,
+    val juz: Int,
+    val page: Int,
+    val arabic: String,
+    val diyanet: String,
+    val yazir: String,
+    val vakfi: String,
+    val transliteration: String
+)
+
+data class QuranSurah(
+    val number: Int,
+    val nameTr: String,
+    val nameAr: String,
+    val revelationType: String,
+    val ayahCount: Int,
+    val startJuz: Int,
+    val ayahs: List<QuranAyah>
+)
+
+data class JuzInfo(
+    val juzNumber: Int,
+    val startSurah: Int,
+    val startAyah: Int,
+    val startSurahNameTr: String,
+    val startPage: Int
+)
+
+enum class MealSource(val titleTr: String, val shortTr: String) {
+    DIYANET("Diyanet İşleri Başkanlığı", "Diyanet"),
+    YAZIR("Elmalılı Hamdi Yazır", "Elmalılı"),
+    VAKFI("Türkiye Diyanet Vakfı", "Diyanet Vakfı"),
+    ALL("Üç Meal Birlikte", "3 Meal")
+}
+
+enum class QuranThemeMode(val titleTr: String) {
+    PAPER("Beyaz"),
+    SEPIA("Mushaf"),
+    NIGHT("Gece")
+}
+
+enum class QuranReciter(val id: String, val titleTr: String, val shortTr: String) {
+    ALAFASY("ar.alafasy", "Mişari Râşid el-Afâsî", "Mişari"),
+    SUDAIS("ar.abdurrahmaansudais", "Abdurrahman es-Südeys (Kâbe)", "Südeys"),
+    MUAIQLY("ar.mahermuaiqly", "Mahir el-Muaykli (Kâbe)", "Muaykli"),
+    HUSARY("ar.husary", "Mahmud Halil el-Husarî", "Husarî")
+}
+
+data class CevsenBab(
+    val babNumber: Int,
+    val arabicLines: List<String>,
+    val translitLines: List<String>,
+    val turkishLines: List<String>,
+    val duaArabic: String,
+    val duaTranslit: String,
+    val duaTurkish: String
+)
+
+data class RichHadith(
+    val text: String,
+    val source: String
+)
+
+/**
+ * Çevrimdışı sıkıştırılmış (.json.gz) Kur'an-ı Kerim (6.236 ayet, 114 sure, 30 cüz),
+ * Cevşen-i Kebir (100 Bâb + Hatim Duası) ve 500 Riyâzü's-Sâlihîn sahih hadis deposu.
+ */
+object QuranRepository {
+
+    const val SUBHANEKE_REFRAIN_AR = "سُبْحَانَكَ يَا اَللّٰهُ تَعَالَيْتَ يَا رَحْمٰنُ اَجِرْنَا مِنَ النَّارِ بِعَفْوِكَ يَا رَحْمٰنُ"
+    const val SUBHANEKE_REFRAIN_TR = "Sübhâneke yâ Allâh, teâleyte yâ Rahmân, ecirnâ mine'n-nâr bi-afvike yâ Rahmân."
+    const val SUBHANEKE_REFRAIN_MEAL = "Bütün kusurlardan münezzehsin ey Allah! Yücesin ey Rahmân! Affınla bizi Cehennem ateşinden koru ey Rahmân!"
+
+    /** Günlük pratik okuma için Küçük Cevşen seçme bâbları (12 faziletli bâb + Hatim Duası) */
+    val smallCevsenBabNumbers: List<Int> = listOf(1, 2, 10, 15, 25, 36, 47, 55, 70, 88, 99, 100, 101)
+
+    @Volatile private var surahsCache: List<QuranSurah>? = null
+    @Volatile private var juzCache: List<JuzInfo>? = null
+    @Volatile private var dailyPoolCache: List<QuranAyah>? = null
+    @Volatile private var cevsenCache: List<CevsenBab>? = null
+    @Volatile private var hadithsCache: List<RichHadith>? = null
+
+    private fun readGzipAsset(context: Context, assetPath: String): String {
+        context.assets.open(assetPath).use { raw ->
+            GZIPInputStream(raw).use { gz ->
+                BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).use { br ->
+                    return br.readText()
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    fun loadQuran(context: Context): Pair<List<QuranSurah>, List<JuzInfo>> {
+        val existingS = surahsCache
+        val existingJ = juzCache
+        if (existingS != null && existingJ != null) return existingS to existingJ
+
+        val root = JSONObject(readGzipAsset(context, "data/quran_full.json.gz"))
+        val sArr = root.getJSONArray("surahs")
+        val jArr = root.getJSONArray("juz")
+
+        val surahs = ArrayList<QuranSurah>(sArr.length())
+        val pool = ArrayList<QuranAyah>(3500)
+
+        for (i in 0 until sArr.length()) {
+            val so = sArr.getJSONObject(i)
+            val sNum = so.getInt("n")
+            val sTr = so.getString("tr")
+            val sAr = so.getString("ar")
+            val rev = so.getString("rev")
+            val sJuz = so.getInt("juz")
+            val aArr = so.getJSONArray("a")
+            val ayahs = ArrayList<QuranAyah>(aArr.length())
+            for (j in 0 until aArr.length()) {
+                val item = aArr.getJSONArray(j)
+                val ayah = QuranAyah(
+                    globalNumber = item.getInt(0),
+                    numberInSurah = item.getInt(1),
+                    surahNumber = sNum,
+                    surahNameTr = sTr,
+                    juz = item.getInt(2),
+                    page = item.getInt(3),
+                    arabic = item.getString(4),
+                    diyanet = item.getString(5),
+                    yazir = item.getString(6),
+                    vakfi = item.getString(7),
+                    transliteration = item.getString(8)
+                )
+                ayahs.add(ayah)
+                if (ayah.diyanet.length in 35..240) {
+                    pool.add(ayah)
+                }
+            }
+            surahs.add(
+                QuranSurah(
+                    number = sNum,
+                    nameTr = sTr,
+                    nameAr = sAr,
+                    revelationType = rev,
+                    ayahCount = ayahs.size,
+                    startJuz = sJuz,
+                    ayahs = ayahs
+                )
+            )
+        }
+
+        val juzList = ArrayList<JuzInfo>(jArr.length())
+        for (i in 0 until jArr.length()) {
+            val jo = jArr.getJSONObject(i)
+            juzList.add(
+                JuzInfo(
+                    juzNumber = jo.getInt("j"),
+                    startSurah = jo.getInt("s"),
+                    startAyah = jo.getInt("a"),
+                    startSurahNameTr = jo.getString("tr"),
+                    startPage = jo.getInt("p")
+                )
+            )
+        }
+
+        surahsCache = surahs
+        juzCache = juzList
+        dailyPoolCache = pool
+        return surahs to juzList
+    }
+
+    fun ayahsForJuz(context: Context, juzNumber: Int): List<QuranAyah> {
+        val (surahs, _) = loadQuran(context)
+        val out = ArrayList<QuranAyah>(250)
+        for (s in surahs) {
+            for (a in s.ayahs) {
+                if (a.juz == juzNumber) out.add(a)
+            }
+        }
+        return out
+    }
+
+    fun dailyVerseFor(context: Context, date: LocalDate, offset: Int = 0): QuranAyah? {
+        runCatching { loadQuran(context) }
+        val pool = dailyPoolCache ?: return null
+        if (pool.isEmpty()) return null
+        val seed = (date.year * 372 + date.dayOfYear * 17 + offset * 79)
+        val idx = ((seed % pool.size) + pool.size) % pool.size
+        return pool[idx]
+    }
+
+    fun audioUrlForAyah(reciter: QuranReciter, globalAyahNumber: Int): String =
+        "https://cdn.islamic.network/quran/audio/128/${reciter.id}/$globalAyahNumber.mp3"
+
+    /** İshak Danış sesinden bâb bâb Cevşen-i Kebir (001.mp3..101.mp3) çevrimiçi akış URL'si */
+    fun cevsenAudioUrl(babNumber: Int): String {
+        val padded = babNumber.coerceIn(1, 101).toString().padStart(3, '0')
+        return "https://cdn.jsdelivr.net/gh/saidsamiryilmaz/cevsen-ses@main/ses/$padded.mp3"
+    }
+
+    /** Çevrimiçiyken Süleyman Ateş, Suat Yıldırım, Ali Bulaç ve İngilizce Sahih International meallerini çeker */
+    fun fetchExtraMealsOnline(surah: Int, ayah: Int): List<Pair<String, String>> {
+        return runCatching {
+            val url = URL("https://api.alquran.cloud/v1/ayah/$surah:$ayah/editions/tr.ates,tr.yildirim,tr.bulac,en.sahih")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 6000
+                readTimeout = 6000
+                setRequestProperty("User-Agent", "IkraAndroid/3.0.0")
+            }
+            if (conn.responseCode != 200) return emptyList()
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val arr = JSONObject(body).getJSONArray("data")
+            val result = ArrayList<Pair<String, String>>(arr.length())
+            for (i in 0 until arr.length()) {
+                val item = arr.getJSONObject(i)
+                val ed = item.getJSONObject("edition")
+                val name = when (ed.optString("identifier")) {
+                    "tr.ates" -> "Prof. Dr. Süleyman Ateş"
+                    "tr.yildirim" -> "Prof. Dr. Suat Yıldırım"
+                    "tr.bulac" -> "Ali Bulaç"
+                    "en.sahih" -> "Sahih International (English)"
+                    else -> ed.optString("name", "Meal")
+                }
+                result.add(name to item.optString("text", "").trim())
+            }
+            result
+        }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun loadCevsen(context: Context): List<CevsenBab> {
+        cevsenCache?.let { return it }
+        val arr = JSONArray(readGzipAsset(context, "data/cevsen_full.json.gz"))
+        val out = ArrayList<CevsenBab>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            out.add(
+                CevsenBab(
+                    babNumber = o.getInt("b"),
+                    arabicLines = jsonStrList(o.getJSONArray("ar")),
+                    translitLines = jsonStrList(o.getJSONArray("tr")),
+                    turkishLines = jsonStrList(o.getJSONArray("me")),
+                    duaArabic = o.optString("da", ""),
+                    duaTranslit = o.optString("dt", ""),
+                    duaTurkish = o.optString("dm", "")
+                )
+            )
+        }
+        cevsenCache = out
+        return out
+    }
+
+    @Synchronized
+    fun loadHadiths(context: Context): List<RichHadith> {
+        hadithsCache?.let { return it }
+        val arr = JSONArray(readGzipAsset(context, "data/hadiths_full.json.gz"))
+        val out = ArrayList<RichHadith>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            out.add(RichHadith(text = o.getString("t"), source = o.getString("s")))
+        }
+        hadithsCache = out
+        return out
+    }
+
+    fun dailyHadithFor(context: Context, date: LocalDate, offset: Int = 0): RichHadith? {
+        val list = runCatching { loadHadiths(context) }.getOrNull() ?: return null
+        if (list.isEmpty()) return null
+        val seed = (date.year * 367 + date.dayOfYear + offset * 13)
+        val idx = ((seed % list.size) + list.size) % list.size
+        return list[idx]
+    }
+
+    private fun jsonStrList(arr: JSONArray): List<String> {
+        val list = ArrayList<String>(arr.length())
+        for (i in 0 until arr.length()) list.add(arr.getString(i))
+        return list
+    }
+}

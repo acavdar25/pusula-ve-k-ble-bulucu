@@ -86,11 +86,11 @@ class MikatCoreTest {
 
     @Test
     fun appUpdateCheckerSemverComparisonWorks() {
-        assertTrue(AppUpdateChecker.isNewerVersion("2.3.0", "2.2.2"))
-        assertTrue(AppUpdateChecker.isNewerVersion("v3.0.0", "2.9.9"))
-        assertTrue(AppUpdateChecker.isNewerVersion("2.3.1", "2.3.0"))
-        assertFalse(AppUpdateChecker.isNewerVersion("2.3.0", "2.3.0"))
-        assertFalse(AppUpdateChecker.isNewerVersion("2.2.2", "2.3.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("3.0.0", "2.3.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("v3.1.0", "3.0.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("3.0.1", "3.0.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("3.0.0", "3.0.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("2.3.0", "3.0.0"))
     }
 
     @Test
@@ -108,5 +108,27 @@ class MikatCoreTest {
         assertEquals(3, SoundOption.entries.count { it.category == SoundCategory.EZAN_KISA })
         assertEquals(9, SoundOption.entries.count { it.category == SoundCategory.CREATIVE_TONE })
         assertTrue(SoundOption.smartAlertChoices.size >= 12)
+    }
+
+    @Test
+    fun spiritualLibraryTesbihatEsmaIlmihalAndImsakiyeWork() {
+        assertEquals(99, SpiritualLibrary.esmaulHusna.size)
+        assertTrue(SpiritualLibrary.shortTesbihat.size >= 7)
+        for (pk in listOf(PrayerKey.IMSAK, PrayerKey.OGLE, PrayerKey.IKINDI, PrayerKey.AKSAM, PrayerKey.YATSI)) {
+            assertTrue(SpiritualLibrary.longTesbihatFor(pk).size >= 10)
+        }
+        assertTrue(SpiritualLibrary.practicalIlmihal.size >= 10)
+        assertTrue(SpiritualLibrary.hisnulMuslimDuas.size >= 8)
+
+        val imsakiye = SpiritualLibrary.monthlyImsakiye(
+            year = 2026,
+            month = 12,
+            lat = 41.0082,
+            lng = 28.9784,
+            zoneId = ZoneId.of("Europe/Istanbul"),
+            method = CalculationMethod.DIYANET,
+            asrSchool = AsrSchool.SHAFI
+        )
+        assertEquals(31, imsakiye.size)
     }
 }

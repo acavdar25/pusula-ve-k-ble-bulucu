@@ -274,7 +274,9 @@ class MainActivity : ComponentActivity() {
                             updated.autoSilentFridayEnabled != prefs.autoSilentFridayEnabled ||
                             updated.autoSilentPrayerMinutes != prefs.autoSilentPrayerMinutes ||
                             updated.prayerSounds != prefs.prayerSounds ||
-                            updated.smartAlertSound != prefs.smartAlertSound
+                            updated.smartAlertSound != prefs.smartAlertSound ||
+                            updated.ongoingCountdownNotification != prefs.ongoingCountdownNotification ||
+                            updated.appLanguage != prefs.appLanguage
 
                         prefsFlow.value = updated
                         prefsStore.save(updated)

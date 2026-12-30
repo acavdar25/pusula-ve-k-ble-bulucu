@@ -25,34 +25,82 @@ export function signedAngleDiff(target, current) {
 }
 
 /**
- * Küresel trigonometri ile büyük daire (great-circle) Kıble yönünü (0°-360° Kuzeyden saat yönünde) hesaplar.
+ * WGS-84 elipsoidi üzerinde Vincenty ters jeodezik formülüyle yüksek hassasiyetli
+ * Kıble açısı (0.001°) ve Kâbe mesafesi (km) hesaplar.
  */
-export function calculateQiblaBearing(lat, lng) {
+function vincentyToKaaba(lat, lng) {
+  const a = 6378137.0;
+  const f = 1 / 298.257223563;
+  const b = (1 - f) * a;
+
   const phi1 = lat * DEG;
   const phi2 = KAABA.lat * DEG;
-  const dLambda = (KAABA.lng - lng) * DEG;
+  const L = (KAABA.lng - lng) * DEG;
 
-  const y = Math.sin(dLambda) * Math.cos(phi2);
-  const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
-  const bearing = Math.atan2(y, x) * RAD;
-  return normalizeAngle(bearing);
+  const U1 = Math.atan((1 - f) * Math.tan(phi1));
+  const U2 = Math.atan((1 - f) * Math.tan(phi2));
+  const sinU1 = Math.sin(U1), cosU1 = Math.cos(U1);
+  const sinU2 = Math.sin(U2), cosU2 = Math.cos(U2);
+
+  let lambda = L;
+  let sinSigma = 0, cosSigma = 0, sigma = 0, cosSqAlpha = 0, cos2SigmaM = 0;
+  let converged = false;
+
+  for (let i = 0; i < 60; i++) {
+    const sinL = Math.sin(lambda), cosL = Math.cos(lambda);
+    const t1 = cosU2 * sinL;
+    const t2 = cosU1 * sinU2 - sinU1 * cosU2 * cosL;
+    sinSigma = Math.hypot(t1, t2);
+    if (sinSigma === 0) return { bearing: 0, distanceKm: 0 };
+    cosSigma = sinU1 * sinU2 + cosU1 * cosU2 * cosL;
+    sigma = Math.atan2(sinSigma, cosSigma);
+    const sinAlpha = (cosU1 * cosU2 * sinL) / sinSigma;
+    cosSqAlpha = 1 - sinAlpha * sinAlpha;
+    cos2SigmaM = cosSqAlpha !== 0 ? cosSigma - (2 * sinU1 * sinU2) / cosSqAlpha : 0;
+    const C = (f / 16) * cosSqAlpha * (4 + f * (4 - 3 * cosSqAlpha));
+    const prev = lambda;
+    lambda = L + (1 - C) * f * sinAlpha * (
+      sigma + C * sinSigma * (cos2SigmaM + C * cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM))
+    );
+    if (Math.abs(lambda - prev) < 1e-12) {
+      converged = true;
+      break;
+    }
+  }
+
+  if (!converged) {
+    const y = Math.sin(L) * Math.cos(phi2);
+    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(L);
+    const dPhi = phi2 - phi1;
+    const h = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(L / 2) ** 2;
+    return {
+      bearing: normalizeAngle(Math.atan2(y, x) * RAD),
+      distanceKm: 6371.0088 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))
+    };
+  }
+
+  const uSq = cosSqAlpha * (a * a - b * b) / (b * b);
+  const A = 1 + (uSq / 16384) * (4096 + uSq * (-768 + uSq * (320 - 175 * uSq)));
+  const B = (uSq / 1024) * (256 + uSq * (-128 + uSq * (74 - 47 * uSq)));
+  const dSigma = B * sinSigma * (
+    cos2SigmaM + (B / 4) * (
+      cosSigma * (-1 + 2 * cos2SigmaM * cos2SigmaM) -
+      (B / 6) * cos2SigmaM * (-3 + 4 * sinSigma * sinSigma) * (-3 + 4 * cos2SigmaM * cos2SigmaM)
+    )
+  );
+  const alpha1 = Math.atan2(cosU2 * Math.sin(lambda), cosU1 * sinU2 - sinU1 * cosU2 * Math.cos(lambda));
+  return {
+    bearing: normalizeAngle(alpha1 * RAD),
+    distanceKm: (b * A * (sigma - dSigma)) / 1000
+  };
 }
 
-/**
- * Haversine formülü ile Kâbe'ye olan kuş uçuşu mesafeyi kilometre cinsinden hesaplar.
- */
-export function calculateDistanceToKaaba(lat, lng) {
-  const R = 6371.0088; // Dünya ortalama yarıçapı (km)
-  const phi1 = lat * DEG;
-  const phi2 = KAABA.lat * DEG;
-  const dPhi = (KAABA.lat - lat) * DEG;
-  const dLambda = (KAABA.lng - lng) * DEG;
+export function calculateQiblaBearing(lat, lng) {
+  return vincentyToKaaba(lat, lng).bearing;
+}
 
-  const a =
-    Math.sin(dPhi / 2) ** 2 +
-    Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLambda / 2) ** 2;
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
+export function calculateDistanceToKaaba(lat, lng) {
+  return vincentyToKaaba(lat, lng).distanceKm;
 }
 
 const DIRECTIONS_TR = [
@@ -72,9 +120,9 @@ export function getCardinalDirection(deg) {
 }
 
 /**
- * Kullanıcının mevcut bakış yönüne göre Kıbleye hizalanma rehberi üretir.
+ * Kullanıcının mevcut bakış yönüne göre hassas Kıble hizalanma rehberi üretir.
  */
-export function getQiblaGuidance(heading, qiblaBearing, tolerance = 4) {
+export function getQiblaGuidance(heading, qiblaBearing, tolerance = 2.5) {
   const diff = signedAngleDiff(qiblaBearing, heading);
   const absDiff = Math.abs(diff);
 
@@ -83,8 +131,8 @@ export function getQiblaGuidance(heading, qiblaBearing, tolerance = 4) {
       aligned: true,
       diff,
       absDiff,
-      label: 'Kıble Doğru Yönde',
-      sublabel: `Hizalandı (±${absDiff.toFixed(0)}°)`,
+      label: 'Kıble Doğru Yönde ✓',
+      sublabel: `Hassas Hiza (±${absDiff.toFixed(1)}°)`,
       direction: 'aligned'
     };
   }
@@ -93,7 +141,7 @@ export function getQiblaGuidance(heading, qiblaBearing, tolerance = 4) {
       aligned: false,
       diff,
       absDiff,
-      label: `Sağa ${Math.round(absDiff)}° dönün`,
+      label: `Sağa ${absDiff.toFixed(1)}° dönün`,
       sublabel: 'Kıble işaretini üst çizgiye getirin',
       direction: 'right'
     };
@@ -102,7 +150,7 @@ export function getQiblaGuidance(heading, qiblaBearing, tolerance = 4) {
     aligned: false,
     diff,
     absDiff,
-    label: `Sola ${Math.round(absDiff)}° dönün`,
+    label: `Sola ${absDiff.toFixed(1)}° dönün`,
     sublabel: 'Kıble işaretini üst çizgiye getirin',
     direction: 'left'
   };

@@ -35,12 +35,16 @@ import com.acavdar.mikat.notifications.PrayerAlarmReceiver
 import com.acavdar.mikat.sensors.CompassTelemetry
 import com.acavdar.mikat.sensors.GpsState
 import com.acavdar.mikat.sensors.GpsTelemetry
+import com.acavdar.mikat.ui.components.ArQiblaView
 import com.acavdar.mikat.ui.components.HorologicalCompass
 import com.acavdar.mikat.ui.components.QiblaMapSection
 import com.acavdar.mikat.ui.components.SolarArcCanvas
 import com.acavdar.mikat.ui.theme.LocalMikatColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.abs
@@ -48,8 +52,9 @@ import kotlin.math.roundToInt
 
 enum class MainTab(val label: String) {
     VAKITLER("Vakitler"),
+    KURAN("Kur'an"),
     KIBLE("Kıble"),
-    ZIKIR_KAZA("Zikir & Kaza"),
+    IBADET("İbadet"),
     TAKVIM("Takvim")
 }
 
@@ -84,6 +89,9 @@ fun MikatAppRoot(
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
     var currentTab by remember { mutableStateOf(MainTab.VAKITLER) }
+    var ibadetSection by remember { mutableStateOf(IbadetSection.CEVSEN) }
+    var quranJumpSurah by remember { mutableStateOf<Int?>(null) }
+    var quranJumpAyah by remember { mutableStateOf<Int?>(null) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
@@ -202,29 +210,36 @@ fun MikatAppRoot(
                     containerColor = cs.surface,
                     tonalElevation = 2.dp
                 ) {
+                    val lang = prefs.appLanguage
                     NavigationBarItem(
                         selected = currentTab == MainTab.VAKITLER,
                         onClick = { currentTab = MainTab.VAKITLER },
                         icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
-                        label = { Text(MainTab.VAKITLER.label, fontSize = 11.sp, maxLines = 1) }
+                        label = { Text(IkraI18n.pick(lang, "Vakitler", "Prayers"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
+                    )
+                    NavigationBarItem(
+                        selected = currentTab == MainTab.KURAN,
+                        onClick = { currentTab = MainTab.KURAN },
+                        icon = { Icon(Icons.Rounded.MenuBook, contentDescription = null) },
+                        label = { Text(IkraI18n.pick(lang, "Kur'an", "Qur'an"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
                     )
                     NavigationBarItem(
                         selected = currentTab == MainTab.KIBLE,
                         onClick = { currentTab = MainTab.KIBLE },
                         icon = { Icon(Icons.Rounded.Explore, contentDescription = null) },
-                        label = { Text(MainTab.KIBLE.label, fontSize = 11.sp, maxLines = 1) }
+                        label = { Text(IkraI18n.pick(lang, "Kıble", "Qibla"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
                     )
                     NavigationBarItem(
-                        selected = currentTab == MainTab.ZIKIR_KAZA,
-                        onClick = { currentTab = MainTab.ZIKIR_KAZA },
-                        icon = { Icon(Icons.Rounded.TouchApp, contentDescription = null) },
-                        label = { Text(MainTab.ZIKIR_KAZA.label, fontSize = 11.sp, maxLines = 1) }
+                        selected = currentTab == MainTab.IBADET,
+                        onClick = { currentTab = MainTab.IBADET },
+                        icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                        label = { Text(IkraI18n.pick(lang, "İbadet", "Worship"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
                     )
                     NavigationBarItem(
                         selected = currentTab == MainTab.TAKVIM,
                         onClick = { currentTab = MainTab.TAKVIM },
                         icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
-                        label = { Text(MainTab.TAKVIM.label, fontSize = 11.sp, maxLines = 1) }
+                        label = { Text(IkraI18n.pick(lang, "Takvim", "Calendar"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
                     )
                 }
             }
@@ -244,7 +259,27 @@ fun MikatAppRoot(
                         onPrevDay = onPrevDay,
                         onNextDay = onNextDay,
                         onToday = onToday,
-                        onToggleAlarm = onToggleAlarm
+                        onToggleAlarm = onToggleAlarm,
+                        onOpenQuranVerse = { surah, ayah ->
+                            quranJumpSurah = surah
+                            quranJumpAyah = ayah
+                            currentTab = MainTab.KURAN
+                        },
+                        onOpenIbadetSection = { sec ->
+                            ibadetSection = sec
+                            currentTab = MainTab.IBADET
+                        }
+                    )
+                    MainTab.KURAN -> QuranTabScreen(
+                        prefs = prefs,
+                        initialJumpSurah = quranJumpSurah,
+                        initialJumpAyah = quranJumpAyah,
+                        onConsumeInitialJump = {
+                            quranJumpSurah = null
+                            quranJumpAyah = null
+                        },
+                        onUpdatePrefs = onUpdatePrefs,
+                        onHapticTick = onHapticTick
                     )
                     MainTab.KIBLE -> CompassTab(
                         prefs = prefs,
@@ -256,8 +291,10 @@ fun MikatAppRoot(
                         onToggleGps = onToggleGps,
                         onOpenCalibration = { showCalibrationDialog = true }
                     )
-                    MainTab.ZIKIR_KAZA -> ZikirKazaTab(
+                    MainTab.IBADET -> IbadetHubScreen(
                         prefs = prefs,
+                        currentPrayer = liveStatus.current.key,
+                        initialSection = ibadetSection,
                         onUpdatePrefs = onUpdatePrefs,
                         onHapticTick = onHapticTick
                     )
@@ -278,6 +315,7 @@ fun MikatAppRoot(
     if (showLocationDialog) {
         LocationPickerDialog(
             current = prefs.location,
+            lang = prefs.appLanguage,
             onDismiss = { showLocationDialog = false },
             onUseGps = {
                 showLocationDialog = false
@@ -331,21 +369,69 @@ private fun PrayerTimesTab(
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
     onToday: () -> Unit,
-    onToggleAlarm: (PrayerKey) -> Unit
+    onToggleAlarm: (PrayerKey) -> Unit,
+    onOpenQuranVerse: (Int, Int) -> Unit,
+    onOpenIbadetSection: (IbadetSection) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
-    val isToday = selectedDate == LocalDate.now(
+    val zoneId = remember(prefs.location.timeZoneId) {
         runCatching { ZoneId.of(prefs.location.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
-    )
+    }
+    val isToday = selectedDate == LocalDate.now(zoneId)
+    val nowTime = remember(localClockStr, zoneId) { LocalTime.now(zoneId) }
+
     var verseOffset by remember { mutableIntStateOf(0) }
     var hadithOffset by remember { mutableIntStateOf(0) }
-    val dailyVerse = remember(selectedDate, verseOffset) {
+
+    // 6.236 Ayetlik tam Kur'an havuzundan Günün Ayeti + 500 Riyâzü's-Sâlihîn hadisinden Günün Hadisi
+    var richVerse by remember { mutableStateOf<QuranAyah?>(null) }
+    var richHadith by remember { mutableStateOf<RichHadith?>(null) }
+
+    LaunchedEffect(selectedDate, verseOffset) {
+        richVerse = withContext(Dispatchers.IO) {
+            QuranRepository.dailyVerseFor(context, selectedDate, verseOffset)
+        }
+    }
+    LaunchedEffect(selectedDate, hadithOffset) {
+        richHadith = withContext(Dispatchers.IO) {
+            QuranRepository.dailyHadithFor(context, selectedDate, hadithOffset)
+        }
+    }
+
+    val fallbackVerse = remember(selectedDate, verseOffset) {
         IslamicContent.verseForDate(selectedDate, verseOffset)
     }
-    val dailyHadith = remember(selectedDate, hadithOffset) {
+    val fallbackHadith = remember(selectedDate, hadithOffset) {
         IslamicContent.hadithForDate(selectedDate, hadithOffset)
     }
+
+    // Çift Güneşli Gökyüzü Yayı hesaplaması (Şu anki güneş + Sıradaki namaz vaktindeki güneş)
+    val sunriseEntry = schedule.times[PrayerKey.GUNES]
+    val sunsetEntry = schedule.times[PrayerKey.AKSAM]
+    val sunriseMin = (sunriseEntry?.hour ?: 7) * 60 + (sunriseEntry?.minute ?: 0)
+    val sunsetMin = (sunsetEntry?.hour ?: 18) * 60 + (sunsetEntry?.minute ?: 0)
+    val nowMin = nowTime.hour * 60 + nowTime.minute
+    val nextMin = liveStatus.next.hour * 60 + liveStatus.next.minute
+
+    fun skyFraction(m: Int): Pair<Float, Boolean> {
+        return if (m in sunriseMin..sunsetMin && sunsetMin > sunriseMin) {
+            ((m - sunriseMin).toFloat() / (sunsetMin - sunriseMin).toFloat()).coerceIn(0f, 1f) to true
+        } else {
+            val nightDur = ((1440 - sunsetMin) + sunriseMin).coerceAtLeast(1)
+            val elapsed = if (m > sunsetMin) (m - sunsetMin) else (1440 - sunsetMin + m)
+            (elapsed.toFloat() / nightDur.toFloat()).coerceIn(0f, 1f) to false
+        }
+    }
+
+    val (nowSkyFrac, isDayNow) = skyFraction(nowMin)
+    val (nextSkyFrac, isDayNext) = skyFraction(nextMin)
+
+    val contextualDua = remember(nowTime.hour, selectedDate.dayOfWeek) {
+        SpiritualLibrary.contextualDuaFor(nowTime, selectedDate.dayOfWeek)
+    }
+    val fastStatus = remember(selectedDate) { SpiritualLibrary.evaluateSunnahFast(selectedDate) }
 
     Column(
         modifier = Modifier
@@ -392,55 +478,83 @@ private fun PrayerTimesTab(
             }
         }
 
-        // Kompakt Sıradaki Vakit + Güneş Yayı Hero Kartı
+        // ÇİFT GÜNEŞLİ HERO KARTI (Şu Anki Saat + Kalan Süre + 2 Güneş Konumu)
+        val heroColors = if (isDayNow) {
+            listOf(extras.heroStart, extras.heroEnd)
+        } else {
+            listOf(Color(0xFF10263E), Color(0xFF0A1526))
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
-                .background(Brush.linearGradient(listOf(extras.heroStart, extras.heroEnd)))
-                .padding(horizontal = 16.dp, vertical = 13.dp)
+                .background(Brush.linearGradient(heroColors))
+                .padding(horizontal = 15.dp, vertical = 12.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    Column {
+                    val lang = prefs.appLanguage
+                    val curName = IkraI18n.prayerName(liveStatus.current.key, lang)
+                    val nextName = IkraI18n.prayerName(liveStatus.next.key, lang)
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "SIRADAKİ VAKİT",
+                            text = IkraI18n.pick(lang, "ŞU AN: ${curName.uppercase(Locale("tr", "TR"))}", "NOW: ${curName.uppercase(Locale.US)}"),
                             fontSize = 10.sp,
-                            letterSpacing = 1.sp,
-                            color = Color.White.copy(alpha = 0.78f)
+                            letterSpacing = 0.8.sp,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "${liveStatus.next.key.titleTr} (${liveStatus.next.formatted})",
-                            fontFamily = FontFamily.Serif,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
+                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = localClockStr,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 23.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = prefs.location.name,
+                                fontSize = 11.5.sp,
+                                color = Color.White.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(bottom = 3.dp)
+                            )
+                        }
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = PrayerCalculator.formatCountdown(liveStatus.remainingSeconds),
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = extras.heroAccent
+                            text = IkraI18n.pick(lang, "${nextName.uppercase(Locale("tr", "TR"))} VAKTİNE KALAN", "UNTIL ${nextName.uppercase(Locale.US)}"),
+                            fontSize = 10.sp,
+                            letterSpacing = 0.7.sp,
+                            color = extras.heroAccent,
+                            maxLines = 1
                         )
                         Text(
-                            text = "${prefs.location.name} $localClockStr",
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.78f)
+                            text = PrayerCalculator.formatCountdown(liveStatus.remainingSeconds),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = extras.heroAccent
                         )
                     }
                 }
 
                 SolarArcCanvas(
-                    progress = liveStatus.progress,
-                    accentColor = extras.heroAccent,
-                    modifier = Modifier.height(40.dp)
+                    nowFraction = nowSkyFrac,
+                    nextFraction = nextSkyFrac,
+                    isDayNow = isDayNow,
+                    isDayNext = isDayNext,
+                    nowLabel = "${if (isDayNow) "☀" else "☽"} $localClockStr",
+                    nextLabel = "${IkraI18n.prayerName(liveStatus.next.key, prefs.appLanguage)} ${liveStatus.next.formatted}",
+                    sunriseLabel = "${IkraI18n.prayerName(PrayerKey.GUNES, prefs.appLanguage)} ${sunriseEntry?.formatted ?: "--:--"}",
+                    sunsetLabel = "${IkraI18n.prayerName(PrayerKey.AKSAM, prefs.appLanguage)} ${sunsetEntry?.formatted ?: "--:--"}",
+                    accentColor = extras.heroAccent
                 )
 
                 Row(
@@ -449,21 +563,54 @@ private fun PrayerTimesTab(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Şu an: ${liveStatus.current.key.titleTr} (${liveStatus.current.formatted})",
-                        fontSize = 11.5.sp,
-                        color = Color.White.copy(alpha = 0.88f)
+                        text = IkraI18n.pick(
+                            prefs.appLanguage,
+                            "${if (isDayNow) "● Şu anki güneş" else "● Gece"}  •  ◌ ${liveStatus.next.key.titleTr}",
+                            "${if (isDayNow) "● Current sun" else "● Night"}  •  ◌ ${IkraI18n.prayerName(liveStatus.next.key, AppLanguage.EN)}"
+                        ),
+                        fontSize = 10.5.sp,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Surface(
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.16f)
                     ) {
                         Text(
-                            text = if (schedule.isOnlineSynced) "${schedule.methodName} API" else "${schedule.methodName} (Çevrimdışı)",
-                            fontSize = 10.5.sp,
+                            text = if (schedule.isOnlineSynced) "${schedule.methodName} API" else "${schedule.methodName}",
+                            fontSize = 10.sp,
                             color = Color.White,
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
+                }
+            }
+        }
+
+        // Ramazan / Sünnet Oruç Şeridi (özel bir oruç günündeysek)
+        fastStatus.todayLabel?.let { fastLbl ->
+            Surface(
+                onClick = { onOpenIbadetSection(IbadetSection.IMSAKIYE) },
+                shape = RoundedCornerShape(12.dp),
+                color = extras.brassSoft,
+                border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.4f))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "🌙 $fastLbl",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(IkraI18n.pick(prefs.appLanguage, "İmsakiye →", "Schedule →"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.primary)
                 }
             }
         }
@@ -488,7 +635,7 @@ private fun PrayerTimesTab(
             }
         }
 
-        // TÜM 6 VAKİT 3x2 KOMPAKT IZGARADA BİR ARADA (TEK EKRANA SIĞAR!)
+        // TÜM 6 VAKİT 3x2 KOMPAKT IZGARADA (ŞU AN & SIRADAKİ ROZETLERİ ASLA KESİLMEZ!)
         val gridRows = PrayerKey.entries.chunked(3)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (rowKeys in gridRows) {
@@ -523,7 +670,7 @@ private fun PrayerTimesTab(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -533,15 +680,17 @@ private fun PrayerTimesTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = key.titleTr,
+                                        text = IkraI18n.prayerName(key, prefs.appLanguage),
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 12.sp,
                                         color = when {
                                             isCurrent -> cs.primary
                                             isNext -> extras.brass
                                             else -> cs.onSurfaceVariant
                                         },
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Icon(
                                         imageVector = if (alarmOn) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
@@ -554,23 +703,26 @@ private fun PrayerTimesTab(
                                 Text(
                                     text = entry?.formatted ?: "--:--",
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 19.sp,
+                                    fontSize = 18.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = cs.onSurface
+                                    color = cs.onSurface,
+                                    maxLines = 1
                                 )
 
                                 Box(
-                                    modifier = Modifier.height(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 22.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     when {
-                                        isCurrent -> BadgePill("ŞU AN", cs.primary, cs.onPrimary)
-                                        isNext -> BadgePill("SIRADAKİ", extras.brass, Color.White)
+                                        isCurrent -> BadgePill(IkraI18n.pick(prefs.appLanguage, "ŞU AN", "NOW"), cs.primary, cs.onPrimary)
+                                        isNext -> BadgePill(IkraI18n.pick(prefs.appLanguage, "SIRADAKİ", "NEXT"), extras.brass, Color.White)
                                         else -> {
                                             val snd = prefs.prayerSounds[key] ?: SoundOption.defaultFor(key)
                                             Text(
                                                 text = snd.shortLabel,
-                                                fontSize = 9.5.sp,
+                                                fontSize = 10.sp,
                                                 color = cs.onSurfaceVariant,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -585,7 +737,60 @@ private fun PrayerTimesTab(
             }
         }
 
-        // Günün Ayeti (Diyanet Meali) & Günün Hadisi (Kütüb-i Sitte) — İkisi Birlikte
+        // Hızlı İbadet Erişim Şeridi (Tesbihat • Cevşen • İmsakiye)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            QuickActionPill(IkraI18n.pick(prefs.appLanguage, "Tesbihat", "Tasbihat"), Icons.Rounded.AutoAwesome, Modifier.weight(1f)) {
+                onOpenIbadetSection(IbadetSection.TESBIHAT)
+            }
+            QuickActionPill(IkraI18n.pick(prefs.appLanguage, "Cevşen", "Jawshan"), Icons.Rounded.MenuBook, Modifier.weight(1f)) {
+                onOpenIbadetSection(IbadetSection.CEVSEN)
+            }
+            QuickActionPill(IkraI18n.pick(prefs.appLanguage, "İmsakiye", "Schedule"), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) {
+                onOpenIbadetSection(IbadetSection.IMSAKIYE)
+            }
+        }
+
+        // Vakte Göre Akıllı Dua Kartı (Hisnü'l-Müslim)
+        Surface(
+            onClick = { onOpenIbadetSection(IbadetSection.DUA_ILMIHAL) },
+            shape = RoundedCornerShape(14.dp),
+            color = cs.surface,
+            border = BorderStroke(1.dp, extras.border)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "VAKTİN DUASI • ${contextualDua.category.uppercase(Locale("tr", "TR"))}",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp,
+                        color = cs.primary
+                    )
+                    Text("Tümü →", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = extras.brass)
+                }
+                Text(text = contextualDua.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = cs.onSurface)
+                Text(
+                    text = contextualDua.meaning,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // Günün Ayeti (6.236 Ayetlik Tam Kur'an) & Günün Hadisi (500 Riyâzü's-Sâlihîn)
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = cs.surface,
@@ -599,30 +804,48 @@ private fun PrayerTimesTab(
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            text = "GÜNÜN AYETİ",
+                            text = "GÜNÜN AYETİ (6.236 AYETTEN)",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
                             color = extras.brass
                         )
+                        val vText = richVerse?.diyanet ?: fallbackVerse.text
+                        val vSource = richVerse?.let { "${it.surahNameTr}, ${it.numberInSurah} (Diyanet Meali)" } ?: fallbackVerse.source
                         Text(
-                            text = "“${dailyVerse.text}”",
+                            text = "“$vText”",
                             fontFamily = FontFamily.Serif,
                             fontStyle = FontStyle.Italic,
                             fontSize = 13.sp,
                             lineHeight = 18.sp,
                             color = cs.onSurface
                         )
-                        Text(
-                            text = "— ${dailyVerse.source}",
-                            fontSize = 10.5.sp,
-                            color = cs.onSurfaceVariant
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "— $vSource",
+                                fontSize = 10.5.sp,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            richVerse?.let { rv ->
+                                Text(
+                                    text = "Kur'an'da Oku →",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = cs.primary,
+                                    modifier = Modifier.clickable { onOpenQuranVerse(rv.surahNumber, rv.numberInSurah) }
+                                )
+                            }
+                        }
                     }
                     IconButton(onClick = { verseOffset++ }, modifier = Modifier.size(30.dp)) {
                         Icon(
@@ -638,19 +861,19 @@ private fun PrayerTimesTab(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            text = "GÜNÜN HADİS-İ ŞERİFİ",
+                            text = "GÜNÜN HADİS-İ ŞERİFİ (RİYÂZÜ'S-SÂLİHÎN)",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
                             color = cs.primary
                         )
                         Text(
-                            text = "“${dailyHadith.text}”",
+                            text = "“${richHadith?.text ?: fallbackHadith.text}”",
                             fontFamily = FontFamily.Serif,
                             fontStyle = FontStyle.Italic,
                             fontSize = 13.sp,
@@ -658,7 +881,7 @@ private fun PrayerTimesTab(
                             color = cs.onSurface
                         )
                         Text(
-                            text = "— ${dailyHadith.source}",
+                            text = "— ${richHadith?.source ?: fallbackHadith.source}",
                             fontSize = 10.5.sp,
                             color = cs.onSurfaceVariant
                         )
@@ -678,6 +901,34 @@ private fun PrayerTimesTab(
 }
 
 @Composable
+private fun QuickActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalMikatColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = cs.surface,
+        border = BorderStroke(1.dp, extras.border),
+        modifier = modifier.defaultMinSize(minHeight = 38.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
 private fun CompassTab(
     prefs: AppPreferences,
     compass: CompassTelemetry,
@@ -690,12 +941,14 @@ private fun CompassTab(
 ) {
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
-    var viewMode by remember { mutableIntStateOf(0) } // 0 = Kıble Pusulası, 1 = Harita & Camiler, 2 = Klasik Pusula
+    // 0 = Kıble, 1 = Harita, 2 = AR Kamera, 3 = Pusula
+    var viewMode by remember { mutableIntStateOf(0) }
+    var showSolarGuide by remember { mutableStateOf(false) }
 
     val heading = compass.trueHeading
     val dir = QiblaMath.getCardinalDirection(heading)
     val qDir = QiblaMath.getCardinalDirection(qiblaBearing)
-    val guidance = QiblaMath.getQiblaGuidance(heading, qiblaBearing, tolerance = 4.0)
+    val guidance = QiblaMath.getQiblaGuidance(heading, qiblaBearing, tolerance = 2.5)
 
     Column(
         modifier = Modifier
@@ -705,17 +958,19 @@ private fun CompassTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 3'lü Mod Seçici: Kıble | Harita | Klasik
+        // 4'lü Mod Seçici: Kıble | Harita | AR Kamera | Pusula
         Surface(
             shape = CircleShape,
             color = extras.subtleSurface,
             border = BorderStroke(1.dp, extras.border),
             modifier = Modifier.fillMaxWidth()
         ) {
+            val cLang = prefs.appLanguage
             Row(modifier = Modifier.padding(3.dp)) {
-                ModeChip("Kıble Pusulası", selected = viewMode == 0, modifier = Modifier.weight(1f)) { viewMode = 0 }
-                ModeChip("Harita & Cami", selected = viewMode == 1, modifier = Modifier.weight(1f)) { viewMode = 1 }
-                ModeChip("Klasik", selected = viewMode == 2, modifier = Modifier.weight(0.75f)) { viewMode = 2 }
+                ModeChip(IkraI18n.pick(cLang, "Kıble", "Qibla"), selected = viewMode == 0, modifier = Modifier.weight(1f)) { viewMode = 0 }
+                ModeChip(IkraI18n.pick(cLang, "Harita", "Map"), selected = viewMode == 1, modifier = Modifier.weight(1f)) { viewMode = 1 }
+                ModeChip(IkraI18n.pick(cLang, "AR Kamera", "AR Camera"), selected = viewMode == 2, modifier = Modifier.weight(1.15f)) { viewMode = 2 }
+                ModeChip(IkraI18n.pick(cLang, "Pusula", "Compass"), selected = viewMode == 3, modifier = Modifier.weight(1f)) { viewMode = 3 }
             }
         }
 
@@ -729,9 +984,27 @@ private fun CompassTab(
             return@Column
         }
 
+        if (viewMode == 2) {
+            ArQiblaView(
+                heading = heading,
+                qiblaBearing = qiblaBearing,
+                distanceKm = kaabaDistanceKm
+            )
+            Surface(shape = RoundedCornerShape(12.dp), color = extras.brassSoft, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Telefonu dik tutup yavaşça çevirin. Kâbe işareti ekranın ortasına geldiğinde Kıbleye tam hizalanmış olursunuz (WGS-84: %.2f° • %,d km)."
+                        .format(Locale("tr", "TR"), qiblaBearing, kaabaDistanceKm.roundToInt()),
+                    fontSize = 11.5.sp,
+                    color = cs.onSurface,
+                    modifier = Modifier.padding(11.dp)
+                )
+            }
+            return@Column
+        }
+
         val isQiblaMode = viewMode == 0
 
-        // Canlı Yönlendirme Kartı
+        // Canlı Hassas Yönlendirme Kartı
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = if (isQiblaMode && guidance.aligned) extras.alignedSoft else cs.surface,
@@ -756,16 +1029,16 @@ private fun CompassTab(
                     )
                     Text(
                         text = if (isQiblaMode) guidance.sublabel
-                        else "Gerçek Kuzeye sapma: ${abs(QiblaMath.signedAngleDiff(0.0, heading)).roundToInt()}°",
+                        else "Gerçek Kuzeye sapma: %.1f°".format(Locale.US, abs(QiblaMath.signedAngleDiff(0.0, heading))),
                         fontSize = 11.5.sp,
                         color = cs.onSurfaceVariant
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${heading.roundToInt()}°",
+                        text = "%.1f°".format(Locale.US, heading),
                         fontFamily = FontFamily.Monospace,
-                        fontSize = 21.sp,
+                        fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(text = dir.name, fontSize = 11.5.sp, color = cs.onSurfaceVariant)
@@ -773,7 +1046,7 @@ private fun CompassTab(
             }
         }
 
-        if (compass.needsCalibration || !compass.sensorAvailable) {
+        if (compass.needsCalibration || compass.magneticInterference || !compass.sensorAvailable) {
             Surface(
                 onClick = onOpenCalibration,
                 shape = RoundedCornerShape(12.dp),
@@ -789,10 +1062,11 @@ private fun CompassTab(
                 ) {
                     Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = extras.warn, modifier = Modifier.size(18.dp))
                     Text(
-                        text = if (!compass.sensorAvailable)
-                            "Manyetometre sensörü yok — Harita & Cami sekmesinden Kıble hattını görebilirsiniz."
-                        else
-                            "Manyetik parazit algılandı — telefonu havada 8 çizerek kalibre edin.",
+                        text = when {
+                            !compass.sensorAvailable -> "Manyetometre sensörü yok — Harita sekmesinden Kıble hattını görebilirsiniz."
+                            compass.magneticInterference -> "Manyetik parazit (${compass.magneticFieldMicroTesla.roundToInt()} µT / normal ~${compass.expectedFieldMicroTesla.roundToInt()} µT)! Metalden uzaklaşıp 8 çizerek kalibre edin."
+                            else -> "Pusula hassasiyeti düşük — telefonu havada 8 çizerek kalibre edin."
+                        },
                         fontSize = 11.5.sp,
                         color = extras.warn,
                         fontWeight = FontWeight.Medium
@@ -819,19 +1093,19 @@ private fun CompassTab(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            MetricTile("KIBLE AÇISI", "%.1f° %s".format(qiblaBearing, qDir.abbr), Modifier.weight(1f))
+            MetricTile("KIBLE (WGS-84)", "%.2f° %s".format(Locale.US, qiblaBearing, qDir.abbr), Modifier.weight(1f))
             MetricTile("KÂBE MESAFE", "${"%,d".format(Locale("tr", "TR"), kaabaDistanceKm.roundToInt())} km", Modifier.weight(1f))
             val dSign = if (compass.declination >= 0) "+" else ""
             val dSide = if (compass.declination >= 0) "D" else "B"
-            MetricTile("MANYETİK SAPMA", "$dSign%.1f° $dSide".format(compass.declination), Modifier.weight(1f))
+            MetricTile("MANYETİK SAPMA", "$dSign%.1f° $dSide".format(Locale.US, compass.declination), Modifier.weight(1f))
         }
 
         val levelTxt = if (compass.isLevel) "Yatay ✓" else "${compass.tiltDeg.roundToInt()}° (Yatay tutun)"
         val altTxt = gps.altitudeMeters?.let { " • ${it}m" } ?: ""
         Text(
-            text = "${gps.statusText}$altTxt • ${compass.sourceLabel} • Eğim: $levelTxt",
+            text = "${gps.statusText}$altTxt • ${compass.magneticFieldMicroTesla.roundToInt()} µT • ${compass.sourceLabel} • $levelTxt",
             fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             color = cs.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
@@ -840,33 +1114,69 @@ private fun CompassTab(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Button(onClick = onToggleGps, modifier = Modifier.weight(1f), shape = CircleShape) {
+            Button(
+                onClick = onToggleGps,
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 40.dp),
+                shape = CircleShape
+            ) {
                 Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = if (gps.state == GpsState.LOCKED || gps.state == GpsState.SEARCHING) "GPS Durdur" else "Canlı GPS",
-                    fontSize = 12.5.sp
+                    fontSize = 12.5.sp,
+                    maxLines = 1
                 )
             }
             OutlinedButton(
                 onClick = onOpenCalibration,
                 shape = CircleShape,
-                border = BorderStroke(1.dp, extras.border)
+                border = BorderStroke(1.dp, extras.border),
+                modifier = Modifier.defaultMinSize(minHeight = 40.dp)
             ) {
-                Text("Kalibrasyon", fontSize = 12.5.sp)
+                Text("Kalibrasyon", fontSize = 12.5.sp, maxLines = 1)
             }
         }
 
-        Surface(shape = RoundedCornerShape(12.dp), color = extras.brassSoft) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(11.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Top
+        // Güneş ile Kıble Doğrulama Kartı + Açılır "Nasıl Yapılır?" Adım Adım Rehberi
+        Surface(
+            onClick = { showSolarGuide = !showSolarGuide },
+            shape = RoundedCornerShape(14.dp),
+            color = extras.brassSoft,
+            border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = extras.brass, modifier = Modifier.size(18.dp))
-                Text(text = "Güneş ile Doğrulama: ${solarHint.text}", fontSize = 11.5.sp, color = cs.onSurface)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = extras.brass, modifier = Modifier.size(18.dp))
+                        Text("Güneş ile Kıble Doğrulaması", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = cs.onSurface)
+                    }
+                    Text(
+                        text = if (showSolarGuide) "Gizle ▲" else "Nasıl yapılır? ▾",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary
+                    )
+                }
+                Text(text = solarHint.text, fontSize = 11.5.sp, color = cs.onSurface)
+                if (showSolarGuide) {
+                    HorizontalDivider(color = extras.brass.copy(alpha = 0.25f))
+                    Text(
+                        text = "1. Güneş'e dönün: Açık alanda veya pencereden yüzünüzü doğrudan Güneş'e çevirin (gölgeniz tam arkanızda olsun).\n" +
+                            "2. Belirtilen açı kadar dönün: Yukarıda yazan derece kadar sağa veya sola dönün (45° ≈ yarım çeyrek, 90° ≈ tam sağ/sol yan, 180° ≈ tam arkanız).\n" +
+                            "3. Neden %100 güvenilir? Güneş'in açısı konumunuza ve saatinize göre astronomik hesaplanır; metal, mıknatıs veya telefon kılıfı pusulayı saptırsa bile Güneş doğrulaması asla yanılmaz.",
+                        fontSize = 11.5.sp,
+                        lineHeight = 17.sp,
+                        color = cs.onSurfaceVariant
+                    )
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -879,9 +1189,12 @@ private fun BadgePill(text: String, bg: Color, fg: Color) {
         Text(
             text = text,
             color = fg,
-            fontSize = 9.sp,
+            fontSize = 9.5.sp,
+            lineHeight = 12.sp,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }
 }
@@ -893,17 +1206,20 @@ private fun ModeChip(text: String, selected: Boolean, modifier: Modifier = Modif
         onClick = onClick,
         shape = CircleShape,
         color = if (selected) cs.primary else Color.Transparent,
-        modifier = modifier
+        modifier = modifier.defaultMinSize(minHeight = 34.dp)
     ) {
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-        )
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)) {
+            Text(
+                text = text,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -937,43 +1253,92 @@ private fun MetricTile(label: String, value: String, modifier: Modifier = Modifi
 @Composable
 private fun LocationPickerDialog(
     current: CityLocation,
+    lang: AppLanguage,
     onDismiss: () -> Unit,
     onUseGps: () -> Unit,
     onSelectCity: (CityLocation) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    val results = remember(query) { CitiesRepository.search(query, limit = 30) }
+    val localResults = remember(query) { CitiesRepository.search(query, limit = 20) }
+    var onlineResults by remember { mutableStateOf<List<CityLocation>>(emptyList()) }
+    var searchingOnline by remember { mutableStateOf(false) }
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
 
+    LaunchedEffect(query, lang) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            onlineResults = emptyList()
+            searchingOnline = false
+            return@LaunchedEffect
+        }
+        searchingOnline = true
+        delay(320L)
+        onlineResults = withContext(Dispatchers.IO) {
+            CitiesRepository.searchWorldwideOnline(trimmed, lang.code)
+        }
+        searchingOnline = false
+    }
+
+    val mergedResults = remember(localResults, onlineResults) {
+        val seen = HashSet<String>()
+        val list = ArrayList<CityLocation>()
+        for (c in localResults + onlineResults) {
+            val k = "${c.name.lowercase()}_${(c.lat * 10).roundToInt()}_${(c.lng * 10).roundToInt()}"
+            if (seen.add(k)) list.add(c)
+        }
+        list
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Konum Seç", fontFamily = FontFamily.Serif) },
+        title = {
+            Text(
+                IkraI18n.pick(lang, "Dünya Geneli Konum Seç", "Select Worldwide Location"),
+                fontFamily = FontFamily.Serif
+            )
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick = onUseGps,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 42.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Gerçek GPS ile Otomatik Bul")
+                    Text(IkraI18n.pick(lang, "Gerçek GPS ile Otomatik Bul", "Auto-Detect with Live GPS"))
                 }
 
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("İl, ilçe veya şehir ara...") },
+                    placeholder = {
+                        Text(
+                            IkraI18n.pick(lang, "Dünyadan herhangi bir şehir ara…", "Search any city worldwide…"),
+                            fontSize = 13.sp
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (searchingOnline) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                        Text(
+                            IkraI18n.pick(lang, "Dünya genelinde aranıyor…", "Searching worldwide…"),
+                            fontSize = 11.5.sp,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
+
                 LazyColumn(
-                    modifier = Modifier.heightIn(max = 260.dp),
+                    modifier = Modifier.heightIn(max = 270.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(results) { city ->
+                    items(mergedResults) { city ->
                         val selected = city.name == current.name && city.country == current.country
                         Surface(
                             onClick = { onSelectCity(city) },
@@ -988,14 +1353,14 @@ private fun LocationPickerDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column {
-                                    Text(city.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                    Text(city.country, fontSize = 11.5.sp, color = cs.onSurfaceVariant)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(city.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${city.country} • ${city.timeZoneId}", fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Text(
-                                    text = "%.2f°, %.2f°".format(city.lat, city.lng),
+                                    text = "%.2f°, %.2f°".format(Locale.US, city.lat, city.lng),
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.5.sp,
                                     color = cs.onSurfaceVariant
                                 )
                             }
@@ -1005,7 +1370,7 @@ private fun LocationPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Kapat") }
+            TextButton(onClick = onDismiss) { Text(IkraI18n.pick(lang, "Kapat", "Close")) }
         }
     )
 }
@@ -1020,6 +1385,7 @@ private fun SettingsDialog(
     val context = androidx.compose.ui.platform.LocalContext.current
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
+    val lang = prefs.appLanguage
     var playingTag by remember { mutableStateOf<String?>(null) }
     var pickerTargetPrayer by remember { mutableStateOf<PrayerKey?>(null) }
     var showSmartAlertPicker by remember { mutableStateOf(false) }
@@ -1033,12 +1399,77 @@ private fun SettingsDialog(
             com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
             onDismiss()
         },
-        title = { Text("Ayarlar ve Ezan Sesleri", fontFamily = FontFamily.Serif) },
+        title = {
+            Text(
+                IkraI18n.pick(lang, "Ayarlar ve Ezan Sesleri", "Settings & Adhan Sounds"),
+                fontFamily = FontFamily.Serif
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Dil / Language Seçici (Türkçe / English)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = cs.primary.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Dil / Language",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            color = cs.primary
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            AppLanguage.entries.forEach { optionLang ->
+                                val selected = prefs.appLanguage == optionLang
+                                Surface(
+                                    onClick = { onUpdate(prefs.copy(appLanguage = optionLang)) },
+                                    shape = CircleShape,
+                                    color = if (selected) cs.primary else cs.surface,
+                                    border = BorderStroke(1.dp, if (selected) cs.primary else extras.border),
+                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 6.dp)) {
+                                        Text(
+                                            text = if (optionLang == AppLanguage.TR) "🇹🇷 Türkçe" else "🇬🇧 English",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) Color.White else cs.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        HorizontalDivider(color = cs.primary.copy(alpha = 0.18f), modifier = Modifier.padding(top = 4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = IkraI18n.pick(lang, "Üst Çubukta Canlı Geri Sayım", "Status Bar Live Countdown"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = IkraI18n.pick(lang, "Kilit ekranı ve bildirim çubuğunda kalan süreyi gösterir", "Shows remaining time on lock screen & status bar"),
+                                    fontSize = 10.5.sp,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = prefs.ongoingCountdownNotification,
+                                onCheckedChange = { onUpdate(prefs.copy(ongoingCountdownNotification = it)) }
+                            )
+                        }
+                    }
+                }
                 // Bildirim Sağlığı & 5 Saniye Gerçek Alarm Testi
                 var refreshTick by remember { mutableIntStateOf(0) }
                 val hasNotifPerm = remember(refreshTick) {
@@ -1090,7 +1521,7 @@ private fun SettingsDialog(
                                         refreshTick++
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(26.dp)
+                                    modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                                 ) { Text("İzin Ver", fontSize = 11.sp) }
                             }
                         }
@@ -1117,7 +1548,7 @@ private fun SettingsDialog(
                                         refreshTick++
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(26.dp)
+                                    modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                                 ) { Text("Aktif Et", fontSize = 11.sp) }
                             }
                         }
@@ -1144,7 +1575,7 @@ private fun SettingsDialog(
                                         refreshTick++
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(26.dp)
+                                    modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                                 ) { Text("Kısıtlamayı Kaldır", fontSize = 11.sp) }
                             }
                         }
@@ -1163,7 +1594,7 @@ private fun SettingsDialog(
                                 refreshTick++
                             },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.fillMaxWidth().height(34.dp)
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 38.dp)
                         ) {
                             Text("🔔 5 sn Sonra Gerçek Alarm Testi", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
@@ -1189,7 +1620,7 @@ private fun SettingsDialog(
                             onUpdate(prefs.copy(prayerSounds = nextMap))
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.weight(1f).height(32.dp)
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
                     ) {
                         Text("Tümü Kısa Ezan", fontSize = 11.sp)
                     }
@@ -1203,7 +1634,7 @@ private fun SettingsDialog(
                             onUpdate(prefs.copy(prayerSounds = nextMap))
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.weight(1f).height(32.dp)
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
                     ) {
                         Text("5 Vakit İstanbul (Uzun)", fontSize = 11.sp)
                     }
@@ -1536,7 +1967,7 @@ private fun SoundSettingRow(
                 onClick = onOpenPicker,
                 shape = CircleShape,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                modifier = Modifier.height(32.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 36.dp)
             ) {
                 Text("Seç ▾", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
             }

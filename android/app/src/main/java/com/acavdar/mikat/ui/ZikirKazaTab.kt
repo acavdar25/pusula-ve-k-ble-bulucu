@@ -119,7 +119,7 @@ private fun ZikirmatikView(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         IslamicContent.zikirPresets.forEachIndexed { idx, item ->
-            val selected = idx == prefs.zikirPresetIndex
+            val selected = prefs.customZikirTitle == null && idx == prefs.zikirPresetIndex
             FilterChip(
                 selected = selected,
                 onClick = {
@@ -128,7 +128,10 @@ private fun ZikirmatikView(
                             zikirPresetIndex = idx,
                             zikirCount = 0,
                             zikirTarget = item.defaultTarget,
-                            tesbihatMode = idx in 0..2 && prefs.tesbihatMode
+                            tesbihatMode = idx in 0..2 && prefs.tesbihatMode,
+                            customZikirArabic = null,
+                            customZikirTitle = null,
+                            customZikirMeaning = null
                         )
                     )
                 },
@@ -136,6 +139,10 @@ private fun ZikirmatikView(
             )
         }
     }
+
+    val activeArabic = prefs.customZikirArabic ?: preset.arabic
+    val activeTitle = prefs.customZikirTitle ?: preset.title
+    val activeMeaning = prefs.customZikirMeaning ?: preset.meaning
 
     // Aktif Zikir Kartı
     Surface(
@@ -150,21 +157,21 @@ private fun ZikirmatikView(
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                text = preset.arabic,
+                text = activeArabic,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = extras.brass,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = preset.title,
+                text = activeTitle,
                 fontFamily = FontFamily.Serif,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = preset.meaning,
+                text = activeMeaning,
                 fontSize = 12.sp,
                 color = cs.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -481,10 +488,10 @@ private fun KazaTrackerView(
                                         }
                                     },
                                     enabled = count > 0,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                                    modifier = Modifier.height(32.dp)
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.defaultMinSize(minHeight = 36.dp)
                                 ) {
-                                    Text("-1 Kıldım", fontSize = 11.5.sp)
+                                    Text("-1 Kıldım", fontSize = 11.5.sp, maxLines = 1)
                                 }
                                 OutlinedIconButton(
                                     onClick = {

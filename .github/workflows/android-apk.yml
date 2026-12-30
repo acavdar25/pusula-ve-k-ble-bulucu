@@ -49,30 +49,33 @@ jobs:
       - name: Clean up temporary keystore & verify APK signature
         run: |
           rm -f "$RUNNER_TEMP/ikra-release.jks"
-          cp android/app/build/outputs/apk/release/app-release.apk ikra-v2.3.0.apk
-          keytool -printcert -jarfile ikra-v2.3.0.apk | grep -E "Owner:|SHA256:"
+          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.0.0.apk
+          keytool -printcert -jarfile ikra-v3.0.0.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v2.3.0-apk
-          path: ikra-v2.3.0.apk
+          name: ikra-v3.0.0-apk
+          path: ikra-v3.0.0.apk
 
-      - name: Publish APK to v2.3.0 Release
+      - name: Publish APK to v3.0.0 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v2.3.0 >/dev/null 2>&1; then
-            gh release upload v2.3.0 ikra-v2.3.0.apk --clobber
+          if gh release view v3.0.0 >/dev/null 2>&1; then
+            gh release upload v3.0.0 ikra-v3.0.0.apk --clobber
           else
             NOTES="$(printf '%s\n' \
-              'İkra v2.3.0:' \
-              '• Bildirim & Alarm Motoru Tamamen Yenilendi: Açılışta otomatik bildirim izni, Doze/uyku modunu delen AlarmClock tam zamanlı zamanlama, WakeLock koruması, kilit ekranında bildirim/ses düşmeme garantisi ve Ayarlar'\''da Bildirim Sağlığı & 5 sn Gerçek Alarm Testi paneli!' \
-              '• 5 Vakit Klasik İstanbul Makamı Tam Stüdyo Ezanları: Sabah (Saba), Öğle (Uşşak), İkindi (Rast), Akşam (Segâh), Yatsı (Hicaz)' \
-              '• 3 Onaylı Kısa Ezan (Allâhü Ekber + Lâ ilâhe illallâh): İstanbul Segâh (19 sn), Mişari el-Afasi (24 sn — başlangıç düzeltilmiş), Şeyh İslam Subhi (23 sn)' \
-              '• 9 Yaratıcı & Duygusal Bildirim Sesi: Mişari & Kâbe Tekbir, Gerçek Türk Neyi (Saba), Gerçek Türk Udu Taksimi, Osmanlı Kanun, Tasavvuf Bendir & Kanun, Osmanlı Santur, Su & Huzur Kâsesi, Avlu Şadırvanı & Kubbe Çanı' \
-              '• v2.2.2 kalıcı imza anahtarıyla uyumlu — v2.2.2 kullananlar uygulama içinden tek dokunuşla üzerine güncelleyebilir!')"
-            gh release create v2.3.0 ikra-v2.3.0.apk \
-              --title "İkra Android v2.3.0" \
+              'İkra v3.0.0 (Büyük Sürüm):' \
+              '• Çift Güneşli Ana Ekran: Şu anki saat + kalan süre + şu anki ve sonraki namaz vaktindeki güneş konumları; ŞU AN/SIRADAKİ taşma/kesilme hataları giderildi.' \
+              '• Tam Zamanlı Android Bildirim Motoru: AlarmClock API, WakeLock, açılış izni ve Ayarlar'\''da 5 sn Gerçek Alarm Testi.' \
+              '• Ultra Hassas Kıble & Pusula: WGS-84 Vincenty jeodezik hesaplama, 50 Hz sensör füzyonu, canlı µT manyetik parazit tespiti, düzeltilmiş Harita & Cami görünümü, Kamerayla Canlı AR Kıble ve adım adım Güneş ile Doğrulama rehberi.' \
+              '• Kur'\''an-ı Kerim (114 Sure & 30 Cüz) + Hatim Takibi: Amiri Quran Mushaf hattı, Beyaz/Mushaf/Gece modu, Ayraç, Diyanet/Elmalılı/Diyanet Vakfı + çevrimiçi hocalar ve 4 hafızdan ayet ayet sesli dinleme.' \
+              '• Cevşen-i Kebir (Büyük 100 Bâb + Küçük Cevşen) + İshak Danış sesli dinleme & ayraç.' \
+              '• Namaz Tesbihatı (Kısa & 5 Vakit Uzun + canlı sayaç), 99 Esmâü'\''l-Hüsnâ, Hisnü'\''l-Müslim Duaları, Pratik İlmihal ve Aylık İmsakiye & Sünnet Oruç.' \
+              '• Dünya Geneli Konum & Dil Desteği: Open-Meteo ile dünyadaki her şehir + yerel saat dilimi, Türkçe/İngilizce dil seçimi ve telefonun üst bildirim çubuğunda/kilit ekranında canlı vakit geri sayımı.' \
+              '• Geniş Günün Ayeti (6.236 ayet) ve Günün Hadisi (500 Riyâzü'\''s-Sâlihîn).')"
+            gh release create v3.0.0 ikra-v3.0.0.apk \
+              --title "İkra Android v3.0.0" \
               --notes "$NOTES"
           fi

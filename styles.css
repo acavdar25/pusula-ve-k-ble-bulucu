@@ -1696,3 +1696,76 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     grid-column: span 2;
   }
 }
+
+/* ===== İkra v3.0.0 Mushaf, Cevşen, Tesbihat & Rozet Taşma Düzeltmeleri ===== */
+@font-face {
+  font-family: 'AmiriQuran';
+  src: url('./fonts/AmiriQuran-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+.mushaf-ar {
+  font-family: 'AmiriQuran', 'Scheherazade New', serif;
+}
+.prayer-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+  line-height: 1.15;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.v3-list-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text);
+  cursor: pointer;
+}
+.v3-num-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+  background: var(--emerald-soft, rgba(15,107,80,0.12));
+  color: var(--emerald);
+  flex-shrink: 0;
+}
+.v3-reader-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+}
+.v3-reader-wrap.q-sepia { background: #f6efe0; color: #231b12; }
+.v3-reader-wrap.q-paper { background: #fafafa; color: #151a18; }
+.v3-reader-wrap.q-night { background: #101615; color: #ece6d8; }
+.v3-ayah-card {
+  padding: 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+.v3-reader-wrap.q-sepia .v3-ayah-card { background: #fcf7ec; border-color: #e4d5b7; color: #231b12; }
+.v3-reader-wrap.q-night .v3-ayah-card { background: #17211f; border-color: #2a3b37; color: #ece6d8; }
+.v3-ayah-card.bookmarked { border-color: var(--brass); box-shadow: 0 0 0 1px var(--brass); }
+.v3-ayah-card.playing { border-color: var(--emerald); box-shadow: 0 0 0 2px rgba(15,107,80,0.35); }
+.v3-mini-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgba(15,107,80,0.12);
+  color: var(--emerald);
+}
+.v3-meal-box p { margin: 5px 0 0; font-size: 13px; line-height: 1.55; }

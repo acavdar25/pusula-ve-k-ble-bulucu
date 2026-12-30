@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>İkra — 5 Vakit İstanbul Makamı Ezan Ön Dinleme</title>
+<style>
+  :root {
+    --bg: #f6f3ec;
+    --card: #ffffff;
+    --subtle: #f1ede3;
+    --emerald: #1d5447;
+    --emerald-deep: #13362e;
+    --brass: #b88b35;
+    --brass-soft: rgba(184, 139, 53, 0.14);
+    --text: #1b2421;
+    --muted: #5b6a64;
+    --border: rgba(29, 84, 71, 0.15);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px 14px 44px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  .hero {
+    background: linear-gradient(135deg, var(--emerald), var(--emerald-deep));
+    color: #fff;
+    border-radius: 20px;
+    padding: 20px 20px 18px;
+    margin-bottom: 18px;
+    box-shadow: 0 12px 28px rgba(19, 54, 46, 0.18);
+  }
+  .hero-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #f3d078;
+    background: rgba(243, 208, 120, 0.14);
+    border: 1px solid rgba(243, 208, 120, 0.35);
+    padding: 4px 10px;
+    border-radius: 99px;
+    margin-bottom: 8px;
+  }
+  .hero h1 { margin: 0 0 6px; font-family: Georgia, serif; font-size: 1.42rem; }
+  .hero p { margin: 0; font-size: 0.88rem; color: rgba(255, 255, 255, 0.88); line-height: 1.5; }
+  .sec-title {
+    font-size: 0.8rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--emerald);
+    margin: 22px 0 10px;
+  }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 14px 15px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.03);
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .vakit-name { font-family: Georgia, serif; font-size: 1.1rem; font-weight: 700; }
+  .makam-pill {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--brass);
+    background: var(--brass-soft);
+    padding: 3px 10px;
+    border-radius: 99px;
+  }
+  .desc { margin: 0 0 12px; font-size: 0.8rem; color: var(--muted); }
+  .player-box {
+    background: var(--subtle);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .player-box:last-child { margin-bottom: 0; }
+  .player-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--emerald);
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .player-label span { font-weight: 400; color: var(--muted); font-size: 0.74rem; }
+  audio {
+    width: 100%;
+    height: 38px;
+    display: block;
+  }
+  .extras-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 580px) { .extras-grid { grid-template-columns: 1fr; } }
+  .note {
+    margin-top: 18px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--brass-soft);
+    border: 1px solid rgba(184, 139, 53, 0.32);
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <div class="hero-badge">İkra • Canlı Ses Ön Dinleme</div>
+    <h1>5 Vakit İstanbul Makamı Ezanları</h1>
+    <p>Her vakit kendi klasik İstanbul makamında (<strong>Saba, Uşşak, Rast, Segâh, Hicaz</strong>) 48 kHz stüdyo kayıtlarından hazırlandı. Kısa ezanlar tam olarak <strong>“Allâhü Ekber, Allâhü Ekber … Lâ ilâhe illallâh”</strong> şeklinde biter.</p>
+  </div>
+
+  <div class="sec-title">1. Beş Vakit İstanbul Makamı (Kısa &amp; Uzun Ezanlar)</div>
+  <div class="stack">
+    <div class="card">
+      <div class="card-head">
+        <span class="vakit-name">1. Sabah Ezanı</span>
+        <span class="makam-pill">Saba Makamı (İstanbul)</span>
+      </div>
+      <p class="desc">Seher vaktinin hüzünlü, derin ve ruhu dinlendiren klasik İstanbul Saba makamı.</p>
+      <div class="player-box">
+        <div class="player-label">Kısa Ezan (Tamamı — 36 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
+        <audio controls preload="none" src="./dinle/ist_sabah_kisa.mp3"></audio>
+      </div>
+      <div class="player-box">
+        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 5:30</span></div>
+        <audio controls preload="none" src="./dinle/ist_sabah_uzun_prev.mp3"></audio>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="vakit-name">2. Öğle Ezanı</span>
+        <span class="makam-pill">Uşşak Makamı (İstanbul)</span>
+      </div>
+      <p class="desc">Gün ortasının duru, vakur ve gönül açan klasik İstanbul Uşşak makamı.</p>
+      <div class="player-box">
+        <div class="player-label">Kısa Ezan (Tamamı — 36 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
+        <audio controls preload="none" src="./dinle/ist_ogle_kisa.mp3"></audio>
+      </div>
+      <div class="player-box">
+        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 4:09</span></div>
+        <audio controls preload="none" src="./dinle/ist_ogle_uzun_prev.mp3"></audio>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="vakit-name">3. İkindi Ezanı</span>
+        <span class="makam-pill">Rast Makamı (İstanbul)</span>
+      </div>
+      <p class="desc">İkindi serinliğine huzur ve vakar katan klasik İstanbul Rast makamı.</p>
+      <div class="player-box">
+        <div class="player-label">Kısa Ezan (Tamamı — 38 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
+        <audio controls preload="none" src="./dinle/ist_ikindi_kisa.mp3"></audio>
+      </div>
+      <div class="player-box">
+        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 4:16</span></div>
+        <audio controls preload="none" src="./dinle/ist_ikindi_uzun_prev.mp3"></audio>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="vakit-name">4. Akşam Ezanı</span>
+        <span class="makam-pill">Segâh Makamı (İstanbul)</span>
+      </div>
+      <p class="desc">Akşam vaktinin kısa, akıcı ve içe işleyen klasik İstanbul Segâh makamı.</p>
+      <div class="player-box">
+        <div class="player-label">Kısa Ezan (Tamamı — 25 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
+        <audio controls preload="none" src="./dinle/ist_aksam_kisa.mp3"></audio>
+      </div>
+      <div class="player-box">
+        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 2:24</span></div>
+        <audio controls preload="none" src="./dinle/ist_aksam_uzun_prev.mp3"></audio>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="vakit-name">5. Yatsı Ezanı</span>
+        <span class="makam-pill">Hicaz Makamı (İstanbul)</span>
+      </div>
+      <p class="desc">Gece vaktinin en dokunaklı, derin ve duygusal klasik İstanbul Hicaz makamı.</p>
+      <div class="player-box">
+        <div class="player-label">Kısa Ezan (Tamamı — 44 sn) <span>Allâhü Ekber … Lâ ilâhe illallâh</span></div>
+        <audio controls preload="none" src="./dinle/ist_yatsi_kisa.mp3"></audio>
+      </div>
+      <div class="player-box">
+        <div class="player-label">Uzun Ezan Önizleme (26 sn) <span>Uygulamada tam hali 4:54</span></div>
+        <audio controls preload="none" src="./dinle/ist_yatsi_uzun_prev.mp3"></audio>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec-title">2. Kısa Tekbirler &amp; Yaratıcı Bildirim Sesleri (Korunacak)</div>
+  <div class="extras-grid">
+    <div class="card">
+      <div class="player-label">Mişari Kısa Tekbir <span>5 sn</span></div>
+      <audio controls preload="none" src="./audio/ton_tekbir_mishary.mp3"></audio>
+    </div>
+    <div class="card">
+      <div class="player-label">Kâbe Kısa Tekbir <span>7 sn</span></div>
+      <audio controls preload="none" src="./audio/ton_tekbir_mekke.mp3"></audio>
+    </div>
+    <div class="card">
+      <div class="player-label">Gerçek Türk Neyi (Saba) <span>7 sn</span></div>
+      <audio controls preload="none" src="./audio/ton_ney_saba.mp3"></audio>
+    </div>
+    <div class="card">
+      <div class="player-label">Gerçek Türk Neyi (Seher) <span>6 sn</span></div>
+      <audio controls preload="none" src="./audio/ton_ney_seher.mp3"></audio>
+    </div>
+    <div class="card">
+      <div class="player-label">Osmanlı Kanun Arpeji <span>5 sn</span></div>
+      <audio controls preload="none" src="./audio/ton_kanun_seher.mp3"></audio>
+    </div>
+    <div class="card">
+      <div class="player-label">Su Damlası &amp; Huzur Kâsesi <span>5 sn</span></div>
+      <audio controls preload="none" src="./audio/ton_su_kase.mp3"></audio>
+    </div>
+  </div>
+
+  <div class="note">
+    <strong>Onay Sonrası:</strong> Beğendiklerinizi onayladığınızda tüm 5 vakit İstanbul Makamı (Kısa + %100 Tam Uzun Ezanlar) hem <strong>İkra Android v2.3.0</strong> uygulamasına (uygulama içinden otomatik güncellemeyle) hem de canlı Web/PWA’ya eklenecek ve bu geçici ön dinleme sayfası temizlenecektir.
+  </div>
+</div>
+
+<script>
+  // Aynı anda tek ses çalsın: biri başlatılınca diğerlerini durdur
+  const audios = Array.from(document.querySelectorAll('audio'));
+  audios.forEach(a => {
+    a.addEventListener('play', () => {
+      audios.forEach(other => { if (other !== a && !other.paused) other.pause(); });
+    });
+  });
+</script>
+</body>
+</html>

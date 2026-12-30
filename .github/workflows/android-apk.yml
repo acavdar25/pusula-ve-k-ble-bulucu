@@ -65,12 +65,14 @@ jobs:
           if gh release view v2.3.0 >/dev/null 2>&1; then
             gh release upload v2.3.0 ikra-v2.3.0.apk --clobber
           else
+            NOTES="$(printf '%s\n' \
+              'İkra v2.3.0:' \
+              '• Bildirim & Alarm Motoru Tamamen Yenilendi: Açılışta otomatik bildirim izni, Doze/uyku modunu delen AlarmClock tam zamanlı zamanlama, WakeLock koruması, kilit ekranında bildirim/ses düşmeme garantisi ve Ayarlar'\''da Bildirim Sağlığı & 5 sn Gerçek Alarm Testi paneli!' \
+              '• 5 Vakit Klasik İstanbul Makamı Tam Stüdyo Ezanları: Sabah (Saba), Öğle (Uşşak), İkindi (Rast), Akşam (Segâh), Yatsı (Hicaz)' \
+              '• 3 Onaylı Kısa Ezan (Allâhü Ekber + Lâ ilâhe illallâh): İstanbul Segâh (19 sn), Mişari el-Afasi (24 sn — başlangıç düzeltilmiş), Şeyh İslam Subhi (23 sn)' \
+              '• 9 Yaratıcı & Duygusal Bildirim Sesi: Mişari & Kâbe Tekbir, Gerçek Türk Neyi (Saba), Gerçek Türk Udu Taksimi, Osmanlı Kanun, Tasavvuf Bendir & Kanun, Osmanlı Santur, Su & Huzur Kâsesi, Avlu Şadırvanı & Kubbe Çanı' \
+              '• v2.2.2 kalıcı imza anahtarıyla uyumlu — v2.2.2 kullananlar uygulama içinden tek dokunuşla üzerine güncelleyebilir!')"
             gh release create v2.3.0 ikra-v2.3.0.apk \
               --title "İkra Android v2.3.0" \
-              --notes "İkra v2.3.0:
-• Bildirim & Alarm Motoru Tamamen Yenilendi: Açılışta otomatik bildirim izni, Doze/uyku modunu delen AlarmClock tam zamanlı zamanlama, WakeLock koruması, kilit ekranında bildirim/ses düşmeme garantisi ve Ayarlar'da 'Bildirim Sağlığı & 5 sn Gerçek Alarm Testi' paneli eklendi!
-• 5 Vakit Klasik İstanbul Makamı Tam Stüdyo Ezanları: Sabah (Saba), Öğle (Uşşak), İkindi (Rast), Akşam (Segâh), Yatsı (Hicaz)
-• 3 Onaylı Kısa Ezan (Allâhü Ekber + Lâ ilâhe illallâh): İstanbul Segâh (19 sn), Mişari el-Afasi (24 sn — başlangıç düzeltilmiş), Şeyh İslam Subhi (23 sn)
-• 9 Yaratıcı & Duygusal Bildirim Sesi: Mişari & Kâbe Tekbir, Gerçek Türk Neyi (Saba), Gerçek Türk Udu Taksimi, Osmanlı Kanun, Tasavvuf Bendir & Kanun, Osmanlı Santur, Su & Huzur Kâsesi, Avlu Şadırvanı & Kubbe Çanı
-• v2.2.2 kalıcı imza anahtarıyla uyumlu — v2.2.2 kullananlar uygulama içinden tek dokunuşla üzerine güncelleyebilir!"
+              --notes "$NOTES"
           fi

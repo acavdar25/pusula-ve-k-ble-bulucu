@@ -44,59 +44,88 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val notifId = intent.getIntExtra(PrayerAlarmScheduler.EXTRA_NOTIF_ID, 2001)
         val option = runCatching {
             SoundOption.valueOf(
-                intent.getStringExtra(PrayerAlarmScheduler.EXTRA_SOUND_OPTION) ?: SoundOption.EZAN_MISHARY_KISA.name
+                intent.getStringExtra(PrayerAlarmScheduler.EXTRA_SOUND_OPTION) ?: SoundOption.EZAN_IST_SABAH_UZUN.name
             )
-        }.getOrDefault(SoundOption.EZAN_MISHARY_KISA)
+        }.getOrDefault(SoundOption.EZAN_IST_SABAH_UZUN)
 
         PrayerAlarmScheduler.ensureNotificationChannels(context)
 
-        // Ses dosyası kullanan tüm stüdyo ezanları & yaratıcı tonlar EzanPlayerService ile kesintisiz çalar
-        if (option.usesMediaFile) {
-            val svcIntent = Intent(context, EzanPlayerService::class.java).apply {
-                putExtra(EzanPlayerService.EXTRA_TITLE, title)
-                putExtra(EzanPlayerService.EXTRA_BODY, body)
-                putExtra(EzanPlayerService.EXTRA_SOUND_OPTION, option.name)
+        // CPU uyku modundayken BroadcastReceiver -> Service geçişinin kesilmemesi için kısa WakeLock
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val wakeLock = runCatching {
+            pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "ikra:prayer_alarm")?.apply {
+                acquire(10_000L)
             }
-            runCatching { ContextCompat.startForegroundService(context, svcIntent) }
-        } else {
-            val openAppIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }.getOrNull()
+
+        try {
+            var startedForeground = false
+            // Ses dosyası kullanan tüm stüdyo ezanları & yaratıcı tonlar EzanPlayerService ile kesintisiz çalar
+            if (option.usesMediaFile) {
+                val svcIntent = Intent(context, EzanPlayerService::class.java).apply {
+                    putExtra(EzanPlayerService.EXTRA_TITLE, title)
+                    putExtra(EzanPlayerService.EXTRA_BODY, body)
+                    putExtra(EzanPlayerService.EXTRA_SOUND_OPTION, option.name)
+                }
+                startedForeground = runCatching {
+                    ContextCompat.startForegroundService(context, svcIntent)
+                }.isSuccess
             }
-            val contentPi = PendingIntent.getActivity(
-                context,
-                notifId,
-                openAppIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
 
-            val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            // Ön-plan servisi kullanılmadıysa veya OEM/Android kısıtı nedeniyle başlatılamadıysa bildirimi kesin göster
+            if (!startedForeground) {
+                val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                }
+                val contentPi = PendingIntent.getActivity(
+                    context,
+                    notifId,
+                    openAppIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
 
-            if (canNotify) {
-                val notification = NotificationCompat.Builder(context, PrayerAlarmScheduler.channelFor(option))
-                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setAutoCancel(true)
-                    .setContentIntent(contentPi)
-                    .build()
+                val canNotify = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-                runCatching {
-                    NotificationManagerCompat.from(context).notify(notifId, notification)
+                if (canNotify) {
+                    val channelId = if (option.usesMediaFile) {
+                        PrayerAlarmScheduler.CHANNEL_DEFAULT
+                    } else {
+                        PrayerAlarmScheduler.channelFor(option)
+                    }
+                    val notification = NotificationCompat.Builder(context, channelId)
+                        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                        .setCategory(NotificationCompat.CATEGORY_ALARM)
+                        .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                        .setPriority(NotificationCompat.PRIORITY_HIGH)
+                        .setAutoCancel(true)
+                        .setContentIntent(contentPi)
+                        .build()
+
+                    runCatching {
+                        NotificationManagerCompat.from(context).notify(notifId, notification)
+                    }
+                }
+
+                if (option.usesMediaFile) {
+                    EzanPlayerService.playPreview(context, option)
+                } else if (option == SoundOption.VIBRATE_ONLY) {
+                    pulseAlertVibration(context)
                 }
             }
 
-            if (option == SoundOption.VIBRATE_ONLY) {
-                pulseAlertVibration(context)
+            // Test alarmı değilse ertesi gün alarmlarını ve Ana Ekran Widget'ını güncelle
+            if (notifId != 7777) {
+                val prefs = PreferencesStore(context).load()
+                PrayerAlarmScheduler.scheduleAlarms(context, prefs)
+                IkraPrayerWidgetProvider.updateAllWidgets(context)
             }
+        } finally {
+            runCatching { if (wakeLock?.isHeld == true) wakeLock.release() }
         }
-
-        // Ertesi gün alarmlarını ve Ana Ekran Widget'ını güncelle
-        val prefs = PreferencesStore(context).load()
-        PrayerAlarmScheduler.scheduleAlarms(context, prefs)
-        IkraPrayerWidgetProvider.updateAllWidgets(context)
     }
 
     companion object {

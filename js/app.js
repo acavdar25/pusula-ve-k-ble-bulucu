@@ -42,34 +42,33 @@ import {
 const STORAGE_KEY = 'ikra_state_v2';
 
 const SOUND_CATEGORIES = [
-  { id: 'ezan_kisa', label: 'Kısa Stüdyo Ezanlar (11–24 sn)' },
-  { id: 'ezan_uzun', label: 'Uzun Stüdyo Ezanlar (Tam Ezan)' },
+  { id: 'ezan_uzun', label: '5 Vakit İstanbul Makamı (Uzun Ezanlar)' },
+  { id: 'ezan_kisa', label: 'Kısa Ezanlar (Tekbir + Lâ ilâhe illallâh)' },
   { id: 'creative', label: 'Yaratıcı & Duygusal Bildirim Sesleri' },
   { id: 'system', label: 'Sistem Modları' }
 ];
 
 const SOUND_OPTIONS = [
-  // Kısa Stüdyo Ezanlar
-  { id: 'ezan_mishary_kisa', label: 'Mişari el-Afasi (Kısa)', shortLabel: 'Mişari (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_mishary_kisa.mp3' },
-  { id: 'ezan_mekke_kisa', label: 'Mekke Kâbe-i Muazzama (Kısa)', shortLabel: 'Mekke (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_mekke_kisa.mp3' },
-  { id: 'ezan_sobhi_kisa', label: 'Şeyh İslam Subhi (Kısa)', shortLabel: 'İ. Subhi (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_sobhi_kisa.mp3' },
-  { id: 'ezan_medine_kisa', label: 'Medine Mescid-i Nebevî (Kısa)', shortLabel: 'Medine (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_medine_kisa.mp3' },
-  { id: 'ezan_saba_kisa', label: 'İstanbul Saba Makamı (Kısa)', shortLabel: 'İst. Saba (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_saba_kisa.mp3' },
-  { id: 'ezan_segah_kisa', label: 'İstanbul Segâh Makamı (Kısa)', shortLabel: 'İst. Segâh (Kısa)', cat: 'ezan_kisa', file: './audio/ezan_segah_kisa.mp3' },
-  // Uzun Stüdyo Ezanlar
-  { id: 'ezan_mishary_uzun', label: 'Mişari el-Afasi (Tam Ezan)', shortLabel: 'Mişari (Tam)', cat: 'ezan_uzun', file: './audio/ezan_mishary_uzun.mp3' },
-  { id: 'ezan_mekke_uzun', label: 'Mekke Kâbe-i Muazzama (Tam)', shortLabel: 'Mekke (Tam)', cat: 'ezan_uzun', file: './audio/ezan_mekke_uzun.mp3' },
-  { id: 'ezan_sobhi_uzun', label: 'Şeyh İslam Subhi (Tam Ezan)', shortLabel: 'İ. Subhi (Tam)', cat: 'ezan_uzun', file: './audio/ezan_sobhi_uzun.mp3' },
-  { id: 'ezan_medine_uzun', label: 'Medine Mescid-i Nebevî (Tam)', shortLabel: 'Medine (Tam)', cat: 'ezan_uzun', file: './audio/ezan_medine_uzun.mp3' },
-  { id: 'ezan_saba_uzun', label: 'İstanbul Saba Makamı (Tam)', shortLabel: 'İst. Saba (Tam)', cat: 'ezan_uzun', file: './audio/ezan_saba_uzun.mp3' },
-  { id: 'ezan_segah_uzun', label: 'İstanbul Segâh Makamı (Tam)', shortLabel: 'İst. Segâh (Tam)', cat: 'ezan_uzun', file: './audio/ezan_segah_uzun.mp3' },
+  // 5 Vakit İstanbul Makamı Uzun Ezanlar (Onaylı Stüdyo)
+  { id: 'ezan_ist_sabah_uzun', label: 'İstanbul Sabah Ezanı (Saba • 5:27)', shortLabel: 'İst. Saba', cat: 'ezan_uzun', file: './audio/ezan_ist_sabah_uzun.mp3' },
+  { id: 'ezan_ist_ogle_uzun', label: 'İstanbul Öğle Ezanı (Uşşak • 4:09)', shortLabel: 'İst. Uşşak', cat: 'ezan_uzun', file: './audio/ezan_ist_ogle_uzun.mp3' },
+  { id: 'ezan_ist_ikindi_uzun', label: 'İstanbul İkindi Ezanı (Rast • 4:16)', shortLabel: 'İst. Rast', cat: 'ezan_uzun', file: './audio/ezan_ist_ikindi_uzun.mp3' },
+  { id: 'ezan_ist_aksam_uzun', label: 'İstanbul Akşam Ezanı (Segâh • 2:24)', shortLabel: 'İst. Segâh', cat: 'ezan_uzun', file: './audio/ezan_ist_aksam_uzun.mp3' },
+  { id: 'ezan_ist_yatsi_uzun', label: 'İstanbul Yatsı Ezanı (Hicaz • 4:54)', shortLabel: 'İst. Hicaz', cat: 'ezan_uzun', file: './audio/ezan_ist_yatsi_uzun.mp3' },
+  // Kısa Ezanlar ("Allâhü Ekber Allâhü Ekber … Lâ ilâhe illallâh")
+  { id: 'ezan_kisa_segah', label: 'İstanbul Segâh Kısa Ezan (19 sn)', shortLabel: 'Kısa Segâh', cat: 'ezan_kisa', file: './audio/ezan_kisa_segah.mp3' },
+  { id: 'ezan_kisa_mishary', label: 'Mişari el-Afasi Kısa Ezan (24 sn)', shortLabel: 'Kısa Mişari', cat: 'ezan_kisa', file: './audio/ezan_kisa_mishary.mp3' },
+  { id: 'ezan_kisa_sobhi', label: 'Şeyh İslam Subhi Kısa Ezan (23 sn)', shortLabel: 'Kısa İ. Subhi', cat: 'ezan_kisa', file: './audio/ezan_kisa_sobhi.mp3' },
   // Yaratıcı & Duygusal Bildirim Sesleri
-  { id: 'ton_tekbir_mishary', label: 'Mişari Kısa Tekbir (“Allahu Ekber”)', shortLabel: 'Mişari Tekbir', cat: 'creative', file: './audio/ton_tekbir_mishary.mp3' },
-  { id: 'ton_tekbir_mekke', label: 'Kâbe Kısa Tekbir (“Allahu Ekber”)', shortLabel: 'Kâbe Tekbir', cat: 'creative', file: './audio/ton_tekbir_mekke.mp3' },
+  { id: 'ton_tekbir_mishary', label: 'Mişari Kısa Tekbir (“Allâhü Ekber”)', shortLabel: 'Mişari Tekbir', cat: 'creative', file: './audio/ton_tekbir_mishary.mp3' },
+  { id: 'ton_tekbir_mekke', label: 'Kâbe Kısa Tekbir (“Allâhü Ekber”)', shortLabel: 'Kâbe Tekbir', cat: 'creative', file: './audio/ton_tekbir_mekke.mp3' },
   { id: 'ton_ney_saba', label: 'Gerçek Türk Neyi (Saba Taksimi)', shortLabel: 'Türk Neyi', cat: 'creative', file: './audio/ton_ney_saba.mp3' },
-  { id: 'ton_ney_seher', label: 'Gerçek Türk Neyi (Seher Huzuru)', shortLabel: 'Seher Neyi', cat: 'creative', file: './audio/ton_ney_seher.mp3' },
-  { id: 'ton_kanun_seher', label: 'Osmanlı Kanun / Ud Hicaz Arpeji', shortLabel: 'Kanun Arpej', cat: 'creative', file: './audio/ton_kanun_seher.mp3' },
+  { id: 'ton_ud_taksim', label: 'Gerçek Türk Udu Taksimi', shortLabel: 'Türk Udu', cat: 'creative', file: './audio/ton_ud_taksim.mp3' },
+  { id: 'ton_kanun_seher', label: 'Osmanlı Kanun Arpeji (Hicaz)', shortLabel: 'Kanun Arpej', cat: 'creative', file: './audio/ton_kanun_seher.mp3' },
+  { id: 'ton_bendir_kanun', label: 'Tasavvuf Bendir & Kanun', shortLabel: 'Bendir & Kanun', cat: 'creative', file: './audio/ton_bendir_kanun.mp3' },
+  { id: 'ton_santur_seher', label: 'Osmanlı Santur (Seher)', shortLabel: 'Santur Seher', cat: 'creative', file: './audio/ton_santur_seher.mp3' },
   { id: 'ton_su_kase', label: 'Su Damlası & Huzur Kâsesi', shortLabel: 'Su & Kâse', cat: 'creative', file: './audio/ton_su_kase.mp3' },
+  { id: 'ton_sadirvan_huzur', label: 'Avlu Şadırvanı & Kubbe Çanı', shortLabel: 'Şadırvan', cat: 'creative', file: './audio/ton_sadirvan_huzur.mp3' },
   // Sistem Modları
   { id: 'vibrate', label: 'Sadece Titreşim', shortLabel: 'Titreşim', cat: 'system', file: null },
   { id: 'silent', label: 'Sessiz (Sadece Bildirim)', shortLabel: 'Sessiz', cat: 'system', file: null }
@@ -85,20 +84,20 @@ const PRAYER_SOUND_ROWS = [
 ];
 
 const DEFAULT_PRAYER_SOUNDS = {
-  imsak: 'ezan_mishary_kisa',
-  gunes: 'ton_ney_seher',
-  ogle: 'ezan_mekke_kisa',
-  ikindi: 'ezan_sobhi_kisa',
-  aksam: 'ezan_segah_kisa',
-  yatsi: 'ezan_medine_kisa'
+  imsak: 'ezan_ist_sabah_uzun',
+  gunes: 'ton_ney_saba',
+  ogle: 'ezan_ist_ogle_uzun',
+  ikindi: 'ezan_ist_ikindi_uzun',
+  aksam: 'ezan_ist_aksam_uzun',
+  yatsi: 'ezan_ist_yatsi_uzun'
 };
 
-function findSoundOption(id, fallbackId = 'ezan_mishary_kisa') {
+function findSoundOption(id, fallbackId = 'ezan_ist_sabah_uzun') {
   return SOUND_OPTIONS.find(o => o.id === id) || SOUND_OPTIONS.find(o => o.id === fallbackId) || SOUND_OPTIONS[0];
 }
 
 function getSoundForPrayer(prayerKey) {
-  const id = (state.prayerSounds && state.prayerSounds[prayerKey]) || DEFAULT_PRAYER_SOUNDS[prayerKey] || 'ezan_mishary_kisa';
+  const id = (state.prayerSounds && state.prayerSounds[prayerKey]) || DEFAULT_PRAYER_SOUNDS[prayerKey] || 'ezan_ist_sabah_uzun';
   return findSoundOption(id, DEFAULT_PRAYER_SOUNDS[prayerKey]);
 }
 
@@ -110,7 +109,7 @@ const DEFAULT_STATE = {
   trueNorthCorrection: true,
   soundEnabled: true,
   prayerSounds: { ...DEFAULT_PRAYER_SOUNDS },
-  smartAlertSound: 'ton_ney_saba',
+  smartAlertSound: 'ton_ud_taksim',
   preAlertMinutes: 0,
   kerahatExitAlert: true,
   fridayReminder: true,
@@ -1518,13 +1517,13 @@ function bindEvents() {
       stopEzanAudio();
       const next = { ...DEFAULT_PRAYER_SOUNDS, ...(state.prayerSounds || {}) };
       for (const k of ['imsak', 'ogle', 'ikindi', 'aksam', 'yatsi']) {
-        next[k] = next[k].replace(/_uzun$/, '_kisa');
+        next[k] = 'ezan_kisa_segah';
       }
       state.prayerSounds = next;
       saveState(state);
       renderMuezzinSelector();
       renderPrayerList();
-      showToast('Tüm 5 vakit Kısa Stüdyo Ezan olarak ayarlandı.');
+      showToast('Tüm 5 vakit İstanbul Segâh Kısa Ezan olarak ayarlandı.');
     });
   }
   if (els.btnAllLongEzan) {
@@ -1532,13 +1531,13 @@ function bindEvents() {
       stopEzanAudio();
       const next = { ...DEFAULT_PRAYER_SOUNDS, ...(state.prayerSounds || {}) };
       for (const k of ['imsak', 'ogle', 'ikindi', 'aksam', 'yatsi']) {
-        next[k] = next[k].replace(/_kisa$/, '_uzun');
+        next[k] = DEFAULT_PRAYER_SOUNDS[k];
       }
       state.prayerSounds = next;
       saveState(state);
       renderMuezzinSelector();
       renderPrayerList();
-      showToast('Tüm 5 vakit Uzun Stüdyo Ezan olarak ayarlandı.');
+      showToast('5 vakit İstanbul Makamı uzun ezanları (Saba, Uşşak, Rast, Segâh, Hicaz) ayarlandı.');
     });
   }
   if (els.muezzinList) {
@@ -1575,7 +1574,7 @@ function bindEvents() {
       if (playingPreviewTag === 'smart_alert' && activeEzanAudio) {
         stopEzanAudio();
       } else {
-        playSoundOption(state.smartAlertSound || 'ton_ney_saba', 'smart_alert');
+        playSoundOption(state.smartAlertSound || 'ton_ud_taksim', 'smart_alert');
       }
     });
   }
@@ -1644,7 +1643,7 @@ function bindEvents() {
           showUpdateBanner(swRegistration.waiting);
         } else {
           setTimeout(() => {
-            if (!waitingSwWorker) showToast('İkra zaten en güncel sürümde (v2.2.0).');
+            if (!waitingSwWorker) showToast('İkra zaten en güncel sürümde (v2.3.0).');
           }, 900);
         }
       } catch {

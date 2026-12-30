@@ -35,8 +35,8 @@ class EzanPlayerService : Service() {
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "İkra — Namaz Vakti"
         val body = intent?.getStringExtra(EXTRA_BODY) ?: "Namaz vakti girdi."
         val option = runCatching {
-            SoundOption.valueOf(intent?.getStringExtra(EXTRA_SOUND_OPTION) ?: SoundOption.EZAN_MISHARY_KISA.name)
-        }.getOrDefault(SoundOption.EZAN_MISHARY_KISA)
+            SoundOption.valueOf(intent?.getStringExtra(EXTRA_SOUND_OPTION) ?: SoundOption.EZAN_IST_SABAH_UZUN.name)
+        }.getOrDefault(SoundOption.EZAN_IST_SABAH_UZUN)
 
         val rawId = resolveRawResource(option)
         if (rawId == null) {
@@ -62,22 +62,28 @@ class EzanPlayerService : Service() {
     private fun startPlayback(rawResId: Int) {
         releasePlayer()
         runCatching {
-            val mp = MediaPlayer.create(this, rawResId) ?: run {
+            val afd = resources.openRawResourceFd(rawResId) ?: run {
                 stopEzanAndSelf()
                 return
             }
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
-            mp.setOnCompletionListener { stopEzanAndSelf() }
-            mp.setOnErrorListener { _, _, _ ->
-                stopEzanAndSelf()
-                true
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setWakeMode(applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                afd.close()
+                setOnCompletionListener { stopEzanAndSelf() }
+                setOnErrorListener { _, _, _ ->
+                    stopEzanAndSelf()
+                    true
+                }
+                prepare()
+                start()
             }
-            mp.start()
             mediaPlayer = mp
         }.onFailure {
             stopEzanAndSelf()
@@ -104,6 +110,8 @@ class EzanPlayerService : Service() {
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(openPi)
@@ -142,24 +150,23 @@ class EzanPlayerService : Service() {
         private var previewPlayer: MediaPlayer? = null
 
         fun resolveRawResource(option: SoundOption): Int? = when (option) {
-            SoundOption.EZAN_MISHARY_KISA -> R.raw.ezan_mishary_kisa
-            SoundOption.EZAN_MISHARY_UZUN -> R.raw.ezan_mishary_uzun
-            SoundOption.EZAN_MEKKE_KISA -> R.raw.ezan_mekke_kisa
-            SoundOption.EZAN_MEKKE_UZUN -> R.raw.ezan_mekke_uzun
-            SoundOption.EZAN_SOBHI_KISA -> R.raw.ezan_sobhi_kisa
-            SoundOption.EZAN_SOBHI_UZUN -> R.raw.ezan_sobhi_uzun
-            SoundOption.EZAN_MEDINE_KISA -> R.raw.ezan_medine_kisa
-            SoundOption.EZAN_MEDINE_UZUN -> R.raw.ezan_medine_uzun
-            SoundOption.EZAN_SABA_KISA -> R.raw.ezan_saba_kisa
-            SoundOption.EZAN_SABA_UZUN -> R.raw.ezan_saba_uzun
-            SoundOption.EZAN_SEGAH_KISA -> R.raw.ezan_segah_kisa
-            SoundOption.EZAN_SEGAH_UZUN -> R.raw.ezan_segah_uzun
+            SoundOption.EZAN_IST_SABAH_UZUN -> R.raw.ezan_ist_sabah_uzun
+            SoundOption.EZAN_IST_OGLE_UZUN -> R.raw.ezan_ist_ogle_uzun
+            SoundOption.EZAN_IST_IKINDI_UZUN -> R.raw.ezan_ist_ikindi_uzun
+            SoundOption.EZAN_IST_AKSAM_UZUN -> R.raw.ezan_ist_aksam_uzun
+            SoundOption.EZAN_IST_YATSI_UZUN -> R.raw.ezan_ist_yatsi_uzun
+            SoundOption.EZAN_KISA_SEGAH -> R.raw.ezan_kisa_segah
+            SoundOption.EZAN_KISA_MISHARY -> R.raw.ezan_kisa_mishary
+            SoundOption.EZAN_KISA_SOBHI -> R.raw.ezan_kisa_sobhi
             SoundOption.TON_TEKBIR_MISHARY -> R.raw.ton_tekbir_mishary
             SoundOption.TON_TEKBIR_MEKKE -> R.raw.ton_tekbir_mekke
             SoundOption.TON_NEY_SABA -> R.raw.ton_ney_saba
-            SoundOption.TON_NEY_SEHER -> R.raw.ton_ney_seher
+            SoundOption.TON_UD_TAKSIM -> R.raw.ton_ud_taksim
             SoundOption.TON_KANUN_SEHER -> R.raw.ton_kanun_seher
+            SoundOption.TON_BENDIR_KANUN -> R.raw.ton_bendir_kanun
+            SoundOption.TON_SANTUR_SEHER -> R.raw.ton_santur_seher
             SoundOption.TON_SU_KASE -> R.raw.ton_su_kase
+            SoundOption.TON_SADIRVAN_HUZUR -> R.raw.ton_sadirvan_huzur
             SoundOption.SYSTEM_DEFAULT, SoundOption.VIBRATE_ONLY, SoundOption.SILENT -> null
         }
 

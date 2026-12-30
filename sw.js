@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ikra-v8';
+const CACHE_NAME = 'ikra-v9';
 const ASSETS = [
   './',
   './index.html',
@@ -11,18 +11,18 @@ const ASSETS = [
   './js/prayer-calc.js',
   './js/sensors.js',
   './js/islamic-content.js',
-  './audio/ezan_mishary_kisa.mp3',
-  './audio/ezan_mekke_kisa.mp3',
-  './audio/ezan_sobhi_kisa.mp3',
-  './audio/ezan_medine_kisa.mp3',
-  './audio/ezan_saba_kisa.mp3',
-  './audio/ezan_segah_kisa.mp3',
+  './audio/ezan_kisa_segah.mp3',
+  './audio/ezan_kisa_mishary.mp3',
+  './audio/ezan_kisa_sobhi.mp3',
   './audio/ton_tekbir_mishary.mp3',
   './audio/ton_tekbir_mekke.mp3',
   './audio/ton_ney_saba.mp3',
-  './audio/ton_ney_seher.mp3',
+  './audio/ton_ud_taksim.mp3',
   './audio/ton_kanun_seher.mp3',
-  './audio/ton_su_kase.mp3'
+  './audio/ton_bendir_kanun.mp3',
+  './audio/ton_santur_seher.mp3',
+  './audio/ton_su_kase.mp3',
+  './audio/ton_sadirvan_huzur.mp3'
 ];
 
 self.addEventListener('install', event => {

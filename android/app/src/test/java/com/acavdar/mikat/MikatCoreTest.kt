@@ -86,11 +86,11 @@ class MikatCoreTest {
 
     @Test
     fun appUpdateCheckerSemverComparisonWorks() {
-        assertTrue(AppUpdateChecker.isNewerVersion("2.3.0", "2.2.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("2.3.0", "2.2.2"))
         assertTrue(AppUpdateChecker.isNewerVersion("v3.0.0", "2.9.9"))
-        assertTrue(AppUpdateChecker.isNewerVersion("2.2.1", "2.2.0"))
-        assertFalse(AppUpdateChecker.isNewerVersion("2.2.0", "2.2.0"))
-        assertFalse(AppUpdateChecker.isNewerVersion("2.1.9", "2.2.0"))
+        assertTrue(AppUpdateChecker.isNewerVersion("2.3.1", "2.3.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("2.3.0", "2.3.0"))
+        assertFalse(AppUpdateChecker.isNewerVersion("2.2.2", "2.3.0"))
     }
 
     @Test
@@ -104,7 +104,9 @@ class MikatCoreTest {
         )
         val sounds = fivePrayers.map { SoundOption.defaultFor(it) }
         assertEquals(5, sounds.toSet().size)
-        assertTrue(sounds.all { it.usesMediaFile })
-        assertTrue(SoundOption.smartAlertChoices.size >= 8)
+        assertTrue(sounds.all { it.usesMediaFile && it.category == SoundCategory.EZAN_UZUN })
+        assertEquals(3, SoundOption.entries.count { it.category == SoundCategory.EZAN_KISA })
+        assertEquals(9, SoundOption.entries.count { it.category == SoundCategory.CREATIVE_TONE })
+        assertTrue(SoundOption.smartAlertChoices.size >= 12)
     }
 }

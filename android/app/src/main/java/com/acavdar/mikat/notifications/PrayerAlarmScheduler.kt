@@ -324,9 +324,7 @@ object PrayerAlarmScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        runCatching {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
-        }
+        scheduleExactOrAlarmClock(context, alarmManager, reqCode, triggerMillis, pi, useAlarmClock = true)
     }
 
     private fun scheduleSilentAction(
@@ -350,9 +348,90 @@ object PrayerAlarmScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        runCatching {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, pi)
+        scheduleExactOrAlarmClock(context, alarmManager, reqCode, triggerMillis, pi, useAlarmClock = false)
+    }
+
+    /**
+     * Android Doze (uyku) modunda ve Xiaomi/Samsung/Huawei pil optimizasyonlarında
+     * ezan alarmlarının tam saniyesinde çalabilmesi için öncelikle AlarmClock API'sini,
+     * aksi durumda setExactAndAllowWhileIdle'ı kullanır.
+     */
+    private fun scheduleExactOrAlarmClock(
+        context: Context,
+        alarmManager: AlarmManager,
+        reqCode: Int,
+        triggerMillis: Long,
+        operation: PendingIntent,
+        useAlarmClock: Boolean
+    ) {
+        val canExact = canScheduleExactAlarms(context)
+        if (useAlarmClock && canExact) {
+            val showIntent = Intent(context, com.acavdar.mikat.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val showPi = PendingIntent.getActivity(
+                context,
+                9000 + reqCode,
+                showIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val scheduled = runCatching {
+                alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerMillis, showPi), operation)
+            }.isSuccess
+            if (scheduled) return
         }
+
+        if (canExact) {
+            val scheduled = runCatching {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, operation)
+            }.isSuccess
+            if (scheduled) return
+        }
+
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, operation)
+        }
+    }
+
+    /** Kullanıcının ekranı kilitleyip gerçek arka plan alarmını test etmesi için 5 sn sonra alarm kurar. */
+    fun scheduleTestAlarmInSeconds(context: Context, soundOption: SoundOption, delaySeconds: Int = 5) {
+        ensureNotificationChannels(context)
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val triggerMillis = System.currentTimeMillis() + delaySeconds * 1000L
+        scheduleSingle(
+            context = context,
+            alarmManager = alarmManager,
+            reqCode = 7777,
+            triggerMillis = triggerMillis,
+            title = "İkra — Test Vakit Bildirimi",
+            body = "Harika! Telefon kilitliyken bile tam zamanlı bildirim ve ezan servisi sorunsuz çalışıyor.",
+            soundOption = soundOption
+        )
+    }
+
+    fun hasNotificationPermission(context: Context): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else {
+            androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }
+    }
+
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        return if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            am.canScheduleExactAlarms()
+        } else {
+            true
+        }
+    }
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
     private fun cancelAlarm(context: Context, alarmManager: AlarmManager, reqCode: Int) {

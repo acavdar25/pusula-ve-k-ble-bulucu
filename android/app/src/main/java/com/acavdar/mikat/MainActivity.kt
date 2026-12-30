@@ -53,11 +53,16 @@ class MainActivity : ComponentActivity() {
         if (granted) {
             locationManager.start()
         }
+        requestNotificationPermissionIfNeeded()
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* izin verildiyse alarmlar zaten planlı */ }
+    ) { granted ->
+        if (granted) {
+            PrayerAlarmScheduler.scheduleAlarms(this, prefsFlow.value)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +100,7 @@ class MainActivity : ComponentActivity() {
 
         if (locationManager.hasLocationPermission()) {
             locationManager.start()
+            requestNotificationPermissionIfNeeded()
         } else {
             locationPermissionLauncher.launch(
                 arrayOf(
@@ -356,6 +362,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         compassManager.start()
+        PrayerAlarmScheduler.scheduleAlarms(this, prefsFlow.value)
         IkraPrayerWidgetProvider.updateAllWidgets(this)
     }
 

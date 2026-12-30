@@ -49,23 +49,28 @@ jobs:
       - name: Clean up temporary keystore & verify APK signature
         run: |
           rm -f "$RUNNER_TEMP/ikra-release.jks"
-          cp android/app/build/outputs/apk/release/app-release.apk ikra-v2.2.2.apk
-          keytool -printcert -jarfile ikra-v2.2.2.apk | grep -E "Owner:|SHA256:"
+          cp android/app/build/outputs/apk/release/app-release.apk ikra-v2.3.0.apk
+          keytool -printcert -jarfile ikra-v2.3.0.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v2.2.2-apk
-          path: ikra-v2.2.2.apk
+          name: ikra-v2.3.0-apk
+          path: ikra-v2.3.0.apk
 
-      - name: Publish APK to v2.2.2 Release
+      - name: Publish APK to v2.3.0 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v2.2.2 >/dev/null 2>&1; then
-            gh release upload v2.2.2 ikra-v2.2.2.apk --clobber
+          if gh release view v2.3.0 >/dev/null 2>&1; then
+            gh release upload v2.3.0 ikra-v2.3.0.apk --clobber
           else
-            gh release create v2.2.2 ikra-v2.2.2.apk \
-              --title "İkra Android v2.2.2" \
-              --notes "İkra v2.2.2: Sabit ve kalıcı resmi Release İmza Anahtarı (2054'e kadar geçerli) ile imzalandı! Eski debug sürümü bir kez kaldırılıp bu sürüm kurulduktan sonra tüm gelecek güncellemeler uygulama içinden çakışma olmadan tek dokunuşla üzerine kurulur. (v2.2.1 harita düzeltmesi + stüdyo ezanları + yaratıcı bildirim sesleri + Ayet & Hadis dahildir.)"
+            gh release create v2.3.0 ikra-v2.3.0.apk \
+              --title "İkra Android v2.3.0" \
+              --notes "İkra v2.3.0:
+• Bildirim & Alarm Motoru Tamamen Yenilendi: Açılışta otomatik bildirim izni, Doze/uyku modunu delen AlarmClock tam zamanlı zamanlama, WakeLock koruması, kilit ekranında bildirim/ses düşmeme garantisi ve Ayarlar'da 'Bildirim Sağlığı & 5 sn Gerçek Alarm Testi' paneli eklendi!
+• 5 Vakit Klasik İstanbul Makamı Tam Stüdyo Ezanları: Sabah (Saba), Öğle (Uşşak), İkindi (Rast), Akşam (Segâh), Yatsı (Hicaz)
+• 3 Onaylı Kısa Ezan (Allâhü Ekber + Lâ ilâhe illallâh): İstanbul Segâh (19 sn), Mişari el-Afasi (24 sn — başlangıç düzeltilmiş), Şeyh İslam Subhi (23 sn)
+• 9 Yaratıcı & Duygusal Bildirim Sesi: Mişari & Kâbe Tekbir, Gerçek Türk Neyi (Saba), Gerçek Türk Udu Taksimi, Osmanlı Kanun, Tasavvuf Bendir & Kanun, Osmanlı Santur, Su & Huzur Kâsesi, Avlu Şadırvanı & Kubbe Çanı
+• v2.2.2 kalıcı imza anahtarıyla uyumlu — v2.2.2 kullananlar uygulama içinden tek dokunuşla üzerine güncelleyebilir!"
           fi

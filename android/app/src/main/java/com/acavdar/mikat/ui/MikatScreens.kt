@@ -1039,6 +1039,137 @@ private fun SettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Bildirim Sağlığı & 5 Saniye Gerçek Alarm Testi
+                var refreshTick by remember { mutableIntStateOf(0) }
+                val hasNotifPerm = remember(refreshTick) {
+                    com.acavdar.mikat.notifications.PrayerAlarmScheduler.hasNotificationPermission(context)
+                }
+                val hasExactAlarm = remember(refreshTick) {
+                    com.acavdar.mikat.notifications.PrayerAlarmScheduler.canScheduleExactAlarms(context)
+                }
+                val ignoresBattery = remember(refreshTick) {
+                    com.acavdar.mikat.notifications.PrayerAlarmScheduler.isIgnoringBatteryOptimizations(context)
+                }
+                val allHealthy = hasNotifPerm && hasExactAlarm && ignoresBattery
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (allHealthy) cs.primary.copy(alpha = 0.08f) else Color(0xFFFFF4E5),
+                    border = BorderStroke(
+                        1.dp,
+                        if (allHealthy) cs.primary.copy(alpha = 0.25f) else Color(0xFFE0A94B)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (allHealthy) "✓ Bildirim & Alarm Motoru Tam Hazır" else "⚠ Bildirimlerin Gelmesi İçin İzinler",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = if (allHealthy) cs.primary else Color(0xFF8A5300)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${if (hasNotifPerm) "✓" else "✕"} Bildirim İzni",
+                                fontSize = 11.sp,
+                                color = if (hasNotifPerm) cs.primary else Color(0xFFB42318)
+                            )
+                            if (!hasNotifPerm) {
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                            }
+                                            context.startActivity(intent)
+                                        }
+                                        refreshTick++
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(26.dp)
+                                ) { Text("İzin Ver", fontSize = 11.sp) }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${if (hasExactAlarm) "✓" else "✕"} Tam Zamanlı Alarm",
+                                fontSize = 11.sp,
+                                color = if (hasExactAlarm) cs.primary else Color(0xFFB42318)
+                            )
+                            if (!hasExactAlarm && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = android.content.Intent(
+                                                android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                                android.net.Uri.parse("package:${context.packageName}")
+                                            )
+                                            context.startActivity(intent)
+                                        }
+                                        refreshTick++
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(26.dp)
+                                ) { Text("Aktif Et", fontSize = 11.sp) }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${if (ignoresBattery) "✓" else "⚠"} Arka Plan Pil Muafiyeti",
+                                fontSize = 11.sp,
+                                color = if (ignoresBattery) cs.primary else Color(0xFF9A5B00)
+                            )
+                            if (!ignoresBattery) {
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = android.content.Intent(
+                                                android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                                android.net.Uri.parse("package:${context.packageName}")
+                                            )
+                                            context.startActivity(intent)
+                                        }
+                                        refreshTick++
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(26.dp)
+                                ) { Text("Kısıtlamayı Kaldır", fontSize = 11.sp) }
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                com.acavdar.mikat.notifications.PrayerAlarmScheduler.scheduleTestAlarmInSeconds(
+                                    context = context,
+                                    soundOption = prefs.smartAlertSound,
+                                    delaySeconds = 5
+                                )
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "5 sn sonra gerçek alarm çalacak — ekranı kilitleyip test edebilirsiniz.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                                refreshTick++
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth().height(34.dp)
+                        ) {
+                            Text("🔔 5 sn Sonra Gerçek Alarm Testi", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
                 Text("Her Vakit İçin Ezan / Bildirim Sesi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Text(
                     "Her vakit için yandaki 'Seç' butonundan stüdyo ezanı, gerçek Türk Neyi, Kanun veya farklı tonlar seçebilirsiniz.",
@@ -1046,14 +1177,14 @@ private fun SettingsDialog(
                     color = cs.onSurfaceVariant
                 )
 
-                // Hızlı Kısa / Uzun Ezan geçiş çipleri
+                // Hızlı Kısa / 5 Vakit İstanbul Uzun Ezan geçiş çipleri
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = {
                             com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
                             playingTag = null
                             val nextMap = prefs.prayerSounds.mapValues { (k, v) ->
-                                if (k == PrayerKey.GUNES) v else v.toShortVariant()
+                                if (k == PrayerKey.GUNES) v else SoundOption.EZAN_KISA_SEGAH
                             }
                             onUpdate(prefs.copy(prayerSounds = nextMap))
                         },
@@ -1067,14 +1198,14 @@ private fun SettingsDialog(
                             com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
                             playingTag = null
                             val nextMap = prefs.prayerSounds.mapValues { (k, v) ->
-                                if (k == PrayerKey.GUNES) v else v.toLongVariant()
+                                if (k == PrayerKey.GUNES) v else SoundOption.defaultFor(k)
                             }
                             onUpdate(prefs.copy(prayerSounds = nextMap))
                         },
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f).height(32.dp)
                     ) {
-                        Text("Tümü Uzun Ezan", fontSize = 11.sp)
+                        Text("5 Vakit İstanbul (Uzun)", fontSize = 11.sp)
                     }
                 }
 

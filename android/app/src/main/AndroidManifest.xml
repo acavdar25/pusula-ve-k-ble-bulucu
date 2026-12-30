@@ -34,6 +34,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.Mikat">
 
@@ -67,7 +68,7 @@
         <receiver
             android:name=".widget.IkraPrayerWidgetProvider"
             android:exported="true"
-            android:label="İkra — Namaz Vakitleri">
+            android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.acavdar.mikat.widget.ACTION_REFRESH" />

@@ -278,9 +278,18 @@ class MainActivity : ComponentActivity() {
                             updated.ongoingCountdownNotification != prefs.ongoingCountdownNotification ||
                             updated.appLanguage != prefs.appLanguage
 
+                        val languageChanged = updated.appLanguage != prefs.appLanguage
                         prefsFlow.value = updated
                         prefsStore.save(updated)
                         compassManager.setTrueNorthCorrection(updated.trueNorthCorrection)
+
+                        if (languageChanged && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            runCatching {
+                                val localeManager = getSystemService(android.app.LocaleManager::class.java)
+                                val tag = if (updated.appLanguage == AppLanguage.EN) "en" else "tr"
+                                localeManager?.applicationLocales = android.os.LocaleList.forLanguageTags(tag)
+                            }
+                        }
 
                         if (alarmsChanged) {
                             requestNotificationPermissionIfNeeded()
@@ -348,9 +357,14 @@ class MainActivity : ComponentActivity() {
                                 availableUpdate = info
                             } else {
                                 val ver = AppUpdateChecker.getCurrentVersionName(this@MainActivity)
+                                val appTitle = IkraI18n.appName(prefsFlow.value.appLanguage)
                                 Toast.makeText(
                                     this@MainActivity,
-                                    "İkra zaten güncel (v$ver)",
+                                    IkraI18n.pick(
+                                        prefsFlow.value.appLanguage,
+                                        "$appTitle zaten güncel (v$ver)",
+                                        "$appTitle is up to date (v$ver)"
+                                    ),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }

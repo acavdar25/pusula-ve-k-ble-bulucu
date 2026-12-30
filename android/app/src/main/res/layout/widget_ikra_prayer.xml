@@ -20,7 +20,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="İkra • İstanbul"
+            android:text="İkra Namaz • İstanbul"
             android:textColor="#CCF3D078"
             android:textSize="12sp"
             android:textStyle="bold" />

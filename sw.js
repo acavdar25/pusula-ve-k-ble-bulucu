@@ -1,10 +1,12 @@
-const CACHE_NAME = 'ikra-v10';
+const CACHE_NAME = 'ikra-v11';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './manifest.json',
-  './icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
   './fonts/AmiriQuran-Regular.ttf',
   './js/app.js',
   './js/ikra-v3.js',

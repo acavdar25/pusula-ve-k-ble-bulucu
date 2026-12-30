@@ -4,6 +4,9 @@ package com.acavdar.mikat.core
  * Türkçe (TR) ve İngilizce (EN) çok dilli yardımcı fonksiyonlar.
  */
 object IkraI18n {
+    fun appName(lang: AppLanguage): String =
+        if (lang == AppLanguage.EN) "Iqra Salah" else "İkra Namaz"
+
     fun pick(lang: AppLanguage, tr: String, en: String): String =
         if (lang == AppLanguage.EN) en else tr
 

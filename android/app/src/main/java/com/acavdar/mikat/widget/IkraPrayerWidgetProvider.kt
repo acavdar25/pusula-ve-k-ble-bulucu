@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.widget.RemoteViews
 import com.acavdar.mikat.MainActivity
 import com.acavdar.mikat.R
+import com.acavdar.mikat.core.AppLanguage
+import com.acavdar.mikat.core.IkraI18n
 import com.acavdar.mikat.core.PrayerCalculator
 import com.acavdar.mikat.core.PrayerKey
 import com.acavdar.mikat.core.PreferencesStore
@@ -63,14 +65,23 @@ class IkraPrayerWidgetProvider : AppWidgetProvider() {
             )
             val status = PrayerCalculator.evaluateLiveStatus(schedule, nowTime)
 
+            val lang = prefs.appLanguage
             val remMin = status.remainingSeconds / 60
             val remH = remMin / 60
             val remM = remMin % 60
-            val remText = if (remH > 0) "${remH} sa ${remM} dk kaldı" else "${remM} dk kaldı"
+            val remText = if (lang == AppLanguage.EN) {
+                if (remH > 0) "${remH}h ${remM}m left" else "${remM}m left"
+            } else {
+                if (remH > 0) "${remH} sa ${remM} dk kaldı" else "${remM} dk kaldı"
+            }
 
             val views = RemoteViews(context.packageName, R.layout.widget_ikra_prayer)
-            views.setTextViewText(R.id.w_city, "İkra • ${prefs.location.name}")
-            views.setTextViewText(R.id.w_next_title, "Sıradaki: ${status.next.key.titleTr} (${status.next.formatted})")
+            views.setTextViewText(R.id.w_city, "${IkraI18n.appName(lang)} • ${prefs.location.name}")
+            val nextLabel = IkraI18n.prayerName(status.next.key, lang)
+            views.setTextViewText(
+                R.id.w_next_title,
+                IkraI18n.pick(lang, "Sıradaki: $nextLabel (${status.next.formatted})", "Next: $nextLabel (${status.next.formatted})")
+            )
             views.setTextViewText(R.id.w_remaining, remText)
 
             val pairs = listOf(

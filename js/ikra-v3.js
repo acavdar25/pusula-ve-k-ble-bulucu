@@ -511,6 +511,8 @@ async function renderIbadetSection(section = 'cevsen', subOpt = {}) {
 // Türkçe / İngilizce Dil Değiştirici
 const WEB_I18N = {
   tr: {
+    appName: 'İkra Namaz',
+    docTitle: 'İkra Namaz — Pusula, Kıble Bulucu ve Namaz Vakitleri',
     brandSub: 'Pusula, Kıble ve Namaz Vakitleri',
     btnQuran: "Kur'an",
     btnIbadet: 'İbadet',
@@ -526,6 +528,8 @@ const WEB_I18N = {
     splashRef: 'Alak Suresi, 1'
   },
   en: {
+    appName: 'Iqra Salah',
+    docTitle: 'Iqra Salah — Qibla Compass & Worldwide Prayer Times',
     brandSub: 'Qibla Compass & Worldwide Prayer Times',
     btnQuran: "Qur'an",
     btnIbadet: 'Worship',
@@ -545,6 +549,9 @@ const WEB_I18N = {
 function applyWebLanguage(lang) {
   const dict = WEB_I18N[lang] || WEB_I18N.tr;
   const setTxt = (sel, txt) => { const el = document.querySelector(sel); if (el) el.textContent = txt; };
+  document.title = dict.docTitle;
+  setTxt('.ikra-splash-brand', dict.appName);
+  setTxt('.brand-title', dict.appName);
   setTxt('.ikra-splash-verse', dict.splashVerse);
   setTxt('.ikra-splash-ref', dict.splashRef);
   setTxt('.brand-sub', dict.brandSub);

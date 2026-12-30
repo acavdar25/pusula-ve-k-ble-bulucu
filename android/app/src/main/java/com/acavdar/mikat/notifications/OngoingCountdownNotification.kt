@@ -102,10 +102,11 @@ object OngoingCountdownNotification {
             "$prayerLabel ($nextTimeStr) • ${prefs.location.name}",
             "$prayerLabel ($nextTimeStr) • ${prefs.location.name}"
         )
+        val appTitle = IkraI18n.appName(lang)
         val subtitle = IkraI18n.pick(
             lang,
-            "Bir sonraki vakte kalan süre",
-            "Time remaining until next prayer"
+            "$appTitle • Bir sonraki vakte kalan süre",
+            "$appTitle • Time remaining until next prayer"
         )
 
         val openIntent = Intent(context, MainActivity::class.java).apply {

@@ -73,9 +73,10 @@ jobs:
               '• Kur'\''an-ı Kerim (114 Sure & 30 Cüz) + Hatim Takibi: Amiri Quran Mushaf hattı, Beyaz/Mushaf/Gece modu, Ayraç, Diyanet/Elmalılı/Diyanet Vakfı + çevrimiçi hocalar ve 4 hafızdan ayet ayet sesli dinleme.' \
               '• Cevşen-i Kebir (Büyük 100 Bâb + Küçük Cevşen) + İshak Danış sesli dinleme & ayraç.' \
               '• Namaz Tesbihatı (Kısa & 5 Vakit Uzun + canlı sayaç), 99 Esmâü'\''l-Hüsnâ, Hisnü'\''l-Müslim Duaları, Pratik İlmihal ve Aylık İmsakiye & Sünnet Oruç.' \
+              '• İkra Namaz (TR) / Iqra Salah (EN): Çift dilli uygulama adı (Android 13+ telefon ana ekran simgesi dahil), "Yaratan Rabbinin adıyla oku" açılış ekranı ve yeni Selçuklu Yıldızı & Kâbe Pusulası simgesi.' \
               '• Dünya Geneli Konum & Dil Desteği: Open-Meteo ile dünyadaki her şehir + yerel saat dilimi, Türkçe/İngilizce dil seçimi ve telefonun üst bildirim çubuğunda/kilit ekranında canlı vakit geri sayımı.' \
               '• Geniş Günün Ayeti (6.236 ayet) ve Günün Hadisi (500 Riyâzü'\''s-Sâlihîn).')"
             gh release create v3.0.0 ikra-v3.0.0.apk \
-              --title "İkra Android v3.0.0" \
+              --title "İkra Namaz / Iqra Salah v3.0.0" \
               --notes "$NOTES"
           fi

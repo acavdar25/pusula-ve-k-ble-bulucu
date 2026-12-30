@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>İkra — Pusula, Kıble Bulucu ve Namaz Vakitleri</title>
-  <meta name="description" content="İkra: Konumunuza göre doğru namaz vakitleri, canlı Kıble bulucu, Güneş destekli hassas pusula ve 30 günlük imsakiye uygulaması." />
+  <title>İkra Namaz — Pusula, Kıble Bulucu ve Namaz Vakitleri</title>
+  <meta name="description" content="İkra Namaz (Iqra Salah): Konumunuza göre doğru namaz vakitleri, canlı Kıble bulucu, Güneş destekli hassas pusula ve 30 günlük imsakiye uygulaması." />
   <meta name="theme-color" content="#1d5447" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -15,16 +16,12 @@
 </head>
 <body>
   <!-- Açılış Ekranı -->
-  <div id="ikra-splash" class="ikra-splash" role="dialog" aria-label="İkra karşılama ekranı" title="Devam etmek için dokunun">
+  <div id="ikra-splash" class="ikra-splash" role="dialog" aria-label="İkra Namaz karşılama ekranı" title="Devam etmek için dokunun">
     <div class="ikra-splash-inner">
-      <div class="ikra-splash-emblem" aria-hidden="true">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="9.5" />
-          <polygon points="15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5" fill="currentColor" fill-opacity="0.28" />
-          <circle cx="12" cy="12" r="1.2" fill="currentColor" />
-        </svg>
+      <div class="ikra-splash-emblem" aria-hidden="true" style="padding:0;overflow:hidden;width:96px;height:96px;border-radius:24px;">
+        <img src="./icon-192.png" alt="İkra Namaz" width="96" height="96" style="width:100%;height:100%;object-fit:cover;display:block;" />
       </div>
-      <div class="ikra-splash-brand">İkra</div>
+      <div class="ikra-splash-brand">İkra Namaz</div>
       <div class="ikra-splash-rule" aria-hidden="true"></div>
       <p class="ikra-splash-verse">Yaratan Rabbinin adıyla oku</p>
       <div class="ikra-splash-ref">Alak Suresi, 1</div>
@@ -35,15 +32,11 @@
     <!-- Üst Çubuk -->
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="9.5" />
-            <polygon points="15.5 8.5 13.4 13.4 8.5 15.5 10.6 10.6 15.5 8.5" fill="currentColor" fill-opacity="0.22" />
-            <circle cx="12" cy="12" r="1.2" fill="currentColor" />
-          </svg>
+        <div class="brand-mark" aria-hidden="true" style="padding:0;overflow:hidden;background:#0f2a25;">
+          <img src="./icon-192.png" alt="İkra Namaz" width="38" height="38" style="width:100%;height:100%;object-fit:cover;display:block;" />
         </div>
         <div>
-          <h1 class="brand-title">İkra</h1>
+          <h1 class="brand-title">İkra Namaz</h1>
           <div class="brand-sub">Pusula, Kıble ve Namaz Vakitleri</div>
         </div>
       </div>

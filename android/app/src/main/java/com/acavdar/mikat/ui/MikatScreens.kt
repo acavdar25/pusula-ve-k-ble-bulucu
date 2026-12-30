@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -30,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.acavdar.mikat.R
 import com.acavdar.mikat.core.*
 import com.acavdar.mikat.notifications.PrayerAlarmReceiver
 import com.acavdar.mikat.sensors.CompassTelemetry
@@ -116,27 +120,23 @@ fun MikatAppRoot(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            Box(
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_ikra_emblem),
+                                contentDescription = IkraI18n.appName(prefs.appLanguage),
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(cs.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Explore,
-                                    contentDescription = null,
-                                    tint = cs.onPrimary,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
+                                    .size(34.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
                             Column {
                                 Text(
-                                    text = "İkra",
+                                    text = IkraI18n.appName(prefs.appLanguage),
                                     fontFamily = FontFamily.Serif,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    lineHeight = 19.sp
+                                    fontSize = 17.sp,
+                                    lineHeight = 19.sp,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Text(
                                     text = prefs.location.name,
@@ -2244,30 +2244,29 @@ private fun IkraSplashOverlay(
             verticalArrangement = Arrangement.Center
         ) {
             Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = gold.copy(alpha = 0.12f),
-                border = BorderStroke(1.dp, gold.copy(alpha = 0.38f)),
-                modifier = Modifier.size(72.dp)
+                shape = RoundedCornerShape(26.dp),
+                color = Color(0xFF0F2A25),
+                border = BorderStroke(1.5.dp, gold.copy(alpha = 0.55f)),
+                modifier = Modifier.size(104.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Explore,
-                        contentDescription = null,
-                        tint = gold,
-                        modifier = Modifier.size(36.dp)
-                    )
-                }
+                Image(
+                    painter = painterResource(id = R.drawable.ic_ikra_emblem),
+                    contentDescription = IkraI18n.appName(lang),
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
 
             Spacer(Modifier.height(20.dp))
 
             Text(
-                text = "İkra",
+                text = IkraI18n.appName(lang),
                 fontFamily = FontFamily.Serif,
-                fontSize = 40.sp,
+                fontSize = 36.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.sp,
-                color = gold
+                letterSpacing = 0.8.sp,
+                color = gold,
+                textAlign = TextAlign.Center
             )
 
             Spacer(Modifier.height(16.dp))

@@ -6,9 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.acavdar.mikat.core.AppLanguage
 import com.acavdar.mikat.core.AppPreferences
+import com.acavdar.mikat.core.IkraI18n
 import com.acavdar.mikat.core.PrayerCalculator
 import com.acavdar.mikat.core.PrayerKey
+import com.acavdar.mikat.core.PreferencesStore
 import com.acavdar.mikat.core.SoundOption
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -123,14 +126,21 @@ object PrayerAlarmScheduler {
             }
 
             val prayerSound = prefs.prayerSounds[key] ?: SoundOption.defaultFor(key)
+            val lang = prefs.appLanguage
+            val brand = IkraI18n.appName(lang)
+            val prayerLabel = IkraI18n.prayerName(key, lang)
 
             scheduleSingle(
                 context = context,
                 alarmManager = alarmManager,
                 reqCode = mainCode,
                 triggerMillis = targetZdt.toInstant().toEpochMilli(),
-                title = "İkra — ${key.titleTr} Vakti Girdi",
-                body = richPrayerMessage(key, prefs.location.name, displayTime),
+                title = IkraI18n.pick(lang, "$brand — $prayerLabel Vakti Girdi", "$brand — $prayerLabel Time"),
+                body = if (lang == AppLanguage.EN) {
+                    "${prefs.location.name} • $prayerLabel ($displayTime)"
+                } else {
+                    richPrayerMessage(key, prefs.location.name, displayTime)
+                },
                 soundOption = prayerSound
             )
 
@@ -150,8 +160,16 @@ object PrayerAlarmScheduler {
                         alarmManager = alarmManager,
                         reqCode = preCode,
                         triggerMillis = preZdt.toInstant().toEpochMilli(),
-                        title = "İkra — ${key.titleTr} Vaktine ${prefs.preAlertMinutes} dk Kaldı",
-                        body = "${prefs.location.name} • Abdest ve hazırlık için hatırlatma (${key.titleTr}: $displayTime).",
+                        title = IkraI18n.pick(
+                            lang,
+                            "$brand — $prayerLabel Vaktine ${prefs.preAlertMinutes} dk Kaldı",
+                            "$brand — ${prefs.preAlertMinutes}m until $prayerLabel"
+                        ),
+                        body = IkraI18n.pick(
+                            lang,
+                            "${prefs.location.name} • Abdest ve hazırlık için hatırlatma ($prayerLabel: $displayTime).",
+                            "${prefs.location.name} • Reminder to prepare for $prayerLabel ($displayTime)."
+                        ),
                         soundOption = prefs.smartAlertSound
                     )
                 }
@@ -172,8 +190,8 @@ object PrayerAlarmScheduler {
                     reqCode = silentStartCode,
                     triggerMillis = silentStart.toInstant().toEpochMilli(),
                     actionType = ACTION_SILENT_START,
-                    title = "İkra — ${key.titleTr} Namazı Sessiz Modu",
-                    hint = "$endStr itibarıyla otomatik normale dönecek."
+                    title = IkraI18n.pick(lang, "$brand — $prayerLabel Namazı Sessiz Modu", "$brand — $prayerLabel Silent Mode"),
+                    hint = IkraI18n.pick(lang, "$endStr itibarıyla otomatik normale dönecek.", "Will automatically restore at $endStr.")
                 )
                 scheduleSilentAction(
                     context = context,
@@ -181,8 +199,8 @@ object PrayerAlarmScheduler {
                     reqCode = silentEndCode,
                     triggerMillis = silentEnd.toInstant().toEpochMilli(),
                     actionType = ACTION_SILENT_RESTORE,
-                    title = "İkra — Ses Modu Normale Döndü",
-                    hint = "${key.titleTr} namazı sessiz süresi tamamlandı"
+                    title = IkraI18n.pick(lang, "$brand — Ses Modu Normale Döndü", "$brand — Sound Restored"),
+                    hint = IkraI18n.pick(lang, "$prayerLabel namazı sessiz süresi tamamlandı", "$prayerLabel silent period ended")
                 )
             } else {
                 cancelAlarm(context, alarmManager, silentStartCode)
@@ -190,12 +208,15 @@ object PrayerAlarmScheduler {
             }
         }
 
+        val langGlobal = prefs.appLanguage
+        val brandGlobal = IkraI18n.appName(langGlobal)
+
         // 2) Vakit Çıkış / Kerahat Uyarısı (20 dk kala) — Akıllı Bildirim Sesi ile
         val exitTargets = listOf(
-            PrayerKey.GUNES to "Sabah namazı vaktinin çıkmasına",
-            PrayerKey.IKINDI to "Öğle namazı vaktinin çıkmasına",
-            PrayerKey.AKSAM to "İkindi namazı vaktinin çıkmasına (Kerahat yaklaşıyor)",
-            PrayerKey.YATSI to "Akşam namazı vaktinin çıkmasına"
+            PrayerKey.GUNES to IkraI18n.pick(langGlobal, "Sabah namazı vaktinin çıkmasına", "Fajr prayer time ends in"),
+            PrayerKey.IKINDI to IkraI18n.pick(langGlobal, "Öğle namazı vaktinin çıkmasına", "Dhuhr prayer time ends in"),
+            PrayerKey.AKSAM to IkraI18n.pick(langGlobal, "İkindi namazı vaktinin çıkmasına (Kerahat yaklaşıyor)", "Asr prayer time ends in"),
+            PrayerKey.YATSI to IkraI18n.pick(langGlobal, "Akşam namazı vaktinin çıkmasına", "Maghrib prayer time ends in")
         )
         for ((nextKey, label) in exitTargets) {
             val exitCode = 2500 + nextKey.ordinal
@@ -214,8 +235,8 @@ object PrayerAlarmScheduler {
                 alarmManager = alarmManager,
                 reqCode = exitCode,
                 triggerMillis = exitZdt.toInstant().toEpochMilli(),
-                title = "İkra — Vakit Çıkış Hatırlatıcısı",
-                body = "$label 20 dakika kaldı (${prefs.location.name}).",
+                title = IkraI18n.pick(langGlobal, "$brandGlobal — Vakit Çıkış Hatırlatıcısı", "$brandGlobal — Prayer Ending Reminder"),
+                body = IkraI18n.pick(langGlobal, "$label 20 dakika kaldı (${prefs.location.name}).", "$label 20 minutes (${prefs.location.name})."),
                 soundOption = prefs.smartAlertSound
             )
         }
@@ -254,8 +275,12 @@ object PrayerAlarmScheduler {
                 alarmManager = alarmManager,
                 reqCode = fridayCode,
                 triggerMillis = friZdt.toInstant().toEpochMilli(),
-                title = "Hayırlı Cumalar — İkra",
-                body = "${prefs.location.name} için Cuma namazı vaktine 45 dakika kaldı ($ogleStr).",
+                title = IkraI18n.pick(langGlobal, "Hayırlı Cumalar — $brandGlobal", "Jumu'ah Mubarak — $brandGlobal"),
+                body = IkraI18n.pick(
+                    langGlobal,
+                    "${prefs.location.name} için Cuma namazı vaktine 45 dakika kaldı ($ogleStr).",
+                    "45 minutes until Jumu'ah prayer in ${prefs.location.name} ($ogleStr)."
+                ),
                 soundOption = prefs.smartAlertSound
             )
         } else {
@@ -285,8 +310,12 @@ object PrayerAlarmScheduler {
                 reqCode = fridaySilentStartCode,
                 triggerMillis = silentStart.toInstant().toEpochMilli(),
                 actionType = ACTION_SILENT_START,
-                title = "Hayırlı Cumalar — Cuma Sessiz Modu",
-                hint = "Cuma namazı boyunca telefon sessize alındı ($endStr itibarıyla normale dönecek)."
+                title = IkraI18n.pick(langGlobal, "Hayırlı Cumalar — Cuma Sessiz Modu", "Jumu'ah Mubarak — Silent Mode"),
+                hint = IkraI18n.pick(
+                    langGlobal,
+                    "Cuma namazı boyunca telefon sessize alındı ($endStr itibarıyla normale dönecek).",
+                    "Phone muted for Jumu'ah prayer (restores at $endStr)."
+                )
             )
             scheduleSilentAction(
                 context = context,
@@ -294,8 +323,8 @@ object PrayerAlarmScheduler {
                 reqCode = fridaySilentEndCode,
                 triggerMillis = silentEnd.toInstant().toEpochMilli(),
                 actionType = ACTION_SILENT_RESTORE,
-                title = "İkra — Cuma Sessiz Modu Bitti",
-                hint = "Cuma namazı vakti tamamlandı"
+                title = IkraI18n.pick(langGlobal, "$brandGlobal — Cuma Sessiz Modu Bitti", "$brandGlobal — Jumu'ah Silent Ended"),
+                hint = IkraI18n.pick(langGlobal, "Cuma namazı vakti tamamlandı", "Jumu'ah prayer time completed")
             )
         } else {
             cancelAlarm(context, alarmManager, fridaySilentStartCode)
@@ -399,13 +428,19 @@ object PrayerAlarmScheduler {
         ensureNotificationChannels(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val triggerMillis = System.currentTimeMillis() + delaySeconds * 1000L
+        val lang = PreferencesStore(context).load().appLanguage
+        val brand = IkraI18n.appName(lang)
         scheduleSingle(
             context = context,
             alarmManager = alarmManager,
             reqCode = 7777,
             triggerMillis = triggerMillis,
-            title = "İkra — Test Vakit Bildirimi",
-            body = "Harika! Telefon kilitliyken bile tam zamanlı bildirim ve ezan servisi sorunsuz çalışıyor.",
+            title = IkraI18n.pick(lang, "$brand — Test Vakit Bildirimi", "$brand — Test Prayer Notification"),
+            body = IkraI18n.pick(
+                lang,
+                "Harika! Telefon kilitliyken bile tam zamanlı bildirim ve ezan servisi sorunsuz çalışıyor.",
+                "Great! Exact prayer notifications and adhan audio work even when the screen is locked."
+            ),
             soundOption = soundOption
         )
     }

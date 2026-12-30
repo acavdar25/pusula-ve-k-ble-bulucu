@@ -1,18 +1,30 @@
 {
-  "name": "İkra — Pusula, Kıble ve Namaz Vakitleri",
-  "short_name": "İkra",
-  "description": "Yaratan Rabbinin adıyla — Konuma göre namaz vakitleri, canlı Kıble bulucu ve hassas pusula.",
+  "name": "İkra Namaz — Pusula, Kıble ve Namaz Vakitleri",
+  "short_name": "İkra Namaz",
+  "description": "Yaratan Rabbinin adıyla oku — Konuma göre namaz vakitleri, canlı Kıble bulucu ve hassas pusula.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#153d34",
+  "background_color": "#0f2a25",
   "theme_color": "#1d5447",
   "lang": "tr",
   "icons": [
     {
-      "src": "./icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

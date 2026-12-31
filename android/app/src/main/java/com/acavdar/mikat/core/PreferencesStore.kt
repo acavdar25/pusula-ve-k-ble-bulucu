@@ -120,12 +120,19 @@ data class AppPreferences(
     val quranShowTranslit: Boolean = false,
     val quranReciter: QuranReciter = QuranReciter.ALAFASY,
     val hatimCompletedJuz: Set<Int> = emptySet(),
+    val hatimLists: List<HatimList> = listOf(HatimList(id = "default", name = "Benim Hatmim")),
     val cevsenBookmarkBab: Int = 1,
     val sunnahFastReminder: Boolean = false,
     val ongoingCountdownNotification: Boolean = true,
     val customZikirArabic: String? = null,
     val customZikirTitle: String? = null,
     val customZikirMeaning: String? = null
+)
+
+data class HatimList(
+    val id: String,
+    val name: String,
+    val completedJuz: Set<Int> = emptySet()
 )
 
 class PreferencesStore(context: Context) {
@@ -199,6 +206,8 @@ class PreferencesStore(context: Context) {
             .filter { it in 1..30 }
             .toSet()
 
+        val hatimLists = parseHatimLists(prefs.getString("hatim_lists_json", null), hatimSet)
+
         val appLang = runCatching {
             AppLanguage.valueOf(prefs.getString("app_lang", AppLanguage.TR.name)!!)
         }.getOrDefault(AppLanguage.TR)
@@ -237,7 +246,8 @@ class PreferencesStore(context: Context) {
             quranFontSizeSp = prefs.getInt("quran_font_sp", 25).coerceIn(18, 36),
             quranShowTranslit = prefs.getBoolean("quran_translit", false),
             quranReciter = reciter,
-            hatimCompletedJuz = hatimSet,
+            hatimCompletedJuz = hatimLists.firstOrNull()?.completedJuz ?: hatimSet,
+            hatimLists = hatimLists,
             cevsenBookmarkBab = prefs.getInt("cevsen_bm_bab", 1).coerceIn(1, 101),
             sunnahFastReminder = prefs.getBoolean("sunnah_fast_rem", false),
             ongoingCountdownNotification = prefs.getBoolean("ongoing_countdown", true),
@@ -247,7 +257,50 @@ class PreferencesStore(context: Context) {
         )
     }
 
+    private fun parseHatimLists(rawJson: String?, legacySet: Set<Int>): List<HatimList> {
+        if (!rawJson.isNullOrBlank()) {
+            val parsed = runCatching {
+                val arr = org.json.JSONArray(rawJson)
+                val out = ArrayList<HatimList>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val id = o.optString("id").ifBlank { "hatim_$i" }
+                    val name = o.optString("name").ifBlank { "Hatim ${i + 1}" }
+                    val jArr = o.optJSONArray("juz")
+                    val set = mutableSetOf<Int>()
+                    if (jArr != null) {
+                        for (k in 0 until jArr.length()) {
+                            val n = jArr.optInt(k, -1)
+                            if (n in 1..30) set.add(n)
+                        }
+                    }
+                    out.add(HatimList(id = id, name = name, completedJuz = set))
+                }
+                out
+            }.getOrNull()
+            if (!parsed.isNullOrEmpty()) return parsed
+        }
+        return listOf(HatimList(id = "default", name = "Benim Hatmim", completedJuz = legacySet))
+    }
+
+    private fun serializeHatimLists(lists: List<HatimList>): String {
+        val arr = org.json.JSONArray()
+        for (h in lists) {
+            val o = org.json.JSONObject()
+            o.put("id", h.id)
+            o.put("name", h.name)
+            val jArr = org.json.JSONArray()
+            h.completedJuz.filter { it in 1..30 }.sorted().forEach { jArr.put(it) }
+            o.put("juz", jArr)
+            arr.put(o)
+        }
+        return arr.toString()
+    }
+
     fun save(p: AppPreferences) {
+        val normalizedLists = p.hatimLists.ifEmpty {
+            listOf(HatimList(id = "default", name = "Benim Hatmim", completedJuz = p.hatimCompletedJuz))
+        }
         val editor = prefs.edit()
             .putString("loc_name", p.location.name)
             .putString("loc_country", p.location.country)
@@ -284,7 +337,8 @@ class PreferencesStore(context: Context) {
             .putInt("quran_font_sp", p.quranFontSizeSp)
             .putBoolean("quran_translit", p.quranShowTranslit)
             .putString("quran_reciter", p.quranReciter.name)
-            .putStringSet("hatim_juz", p.hatimCompletedJuz.map { it.toString() }.toSet())
+            .putStringSet("hatim_juz", normalizedLists.first().completedJuz.map { it.toString() }.toSet())
+            .putString("hatim_lists_json", serializeHatimLists(normalizedLists))
             .putInt("cevsen_bm_bab", p.cevsenBookmarkBab)
             .putBoolean("sunnah_fast_rem", p.sunnahFastReminder)
             .putBoolean("ongoing_countdown", p.ongoingCountdownNotification)

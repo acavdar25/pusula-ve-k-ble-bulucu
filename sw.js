@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ikra-v11';
+const CACHE_NAME = 'ikra-v12';
 const ASSETS = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const ASSETS = [
   './data/daily_verses.json',
   './data/cevsen_full.json',
   './data/hadiths_full.json',
+  './data/tesbihat_full.json',
   './audio/ezan_kisa_segah.mp3',
   './audio/ezan_kisa_mishary.mp3',
   './audio/ezan_kisa_sobhi.mp3',

@@ -96,12 +96,17 @@ object QuranRepository {
     @Volatile private var cevsenCache: List<CevsenBab>? = null
     @Volatile private var hadithsCache: List<RichHadith>? = null
 
-    private fun readGzipAsset(context: Context, assetPath: String): String {
-        context.assets.open(assetPath).use { raw ->
-            GZIPInputStream(raw).use { gz ->
-                BufferedReader(InputStreamReader(gz, Charsets.UTF_8)).use { br ->
-                    return br.readText()
-                }
+    private fun readJsonAsset(context: Context, jsonPath: String): String {
+        val stream = runCatching { context.assets.open(jsonPath) }.getOrNull()
+            ?: context.assets.open("$jsonPath.gz")
+        java.io.BufferedInputStream(stream).use { bis ->
+            bis.mark(2)
+            val b0 = bis.read()
+            val b1 = bis.read()
+            bis.reset()
+            val input = if (b0 == 0x1f && b1 == 0x8b) GZIPInputStream(bis) else bis
+            BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { br ->
+                return br.readText()
             }
         }
     }
@@ -112,7 +117,7 @@ object QuranRepository {
         val existingJ = juzCache
         if (existingS != null && existingJ != null) return existingS to existingJ
 
-        val root = JSONObject(readGzipAsset(context, "data/quran_full.json.gz"))
+        val root = JSONObject(readJsonAsset(context, "data/quran_full.json"))
         val sArr = root.getJSONArray("surahs")
         val jArr = root.getJSONArray("juz")
 
@@ -192,12 +197,55 @@ object QuranRepository {
         return out
     }
 
+    private fun nextShuffledIndex(context: Context, keyPrefix: String, poolSize: Int): Int {
+        if (poolSize <= 1) return 0
+        val sp = context.applicationContext.getSharedPreferences("ikra_daily_deck", Context.MODE_PRIVATE)
+        var seed = sp.getLong("${keyPrefix}_seed", 0L)
+        var cursor = sp.getInt("${keyPrefix}_cursor", -1)
+        if (seed == 0L || cursor < 0 || cursor >= poolSize) {
+            seed = System.nanoTime() xor (System.currentTimeMillis() shl 13) xor keyPrefix.hashCode().toLong()
+            if (seed == 0L) seed = 1337L
+            cursor = 0
+        }
+        // Deterministik tam-döngü permütasyonu (Fisher-Yates yerine O(1) bellekli aralarında asal adım + LCG karıştırma)
+        val stride = findCoprimeStride(poolSize, seed)
+        val start = (((seed ushr 16) % poolSize.toLong()).toInt() + poolSize) % poolSize
+        val idx = ((start.toLong() + cursor.toLong() * stride.toLong()) % poolSize.toLong()).toInt()
+        sp.edit()
+            .putLong("${keyPrefix}_seed", seed)
+            .putInt("${keyPrefix}_cursor", cursor + 1)
+            .apply()
+        return idx
+    }
+
+    private fun findCoprimeStride(n: Int, seed: Long): Int {
+        if (n <= 2) return 1
+        var candidate = (((seed xor (seed ushr 17)) % (n - 2).toLong()).toInt().let { kotlin.math.abs(it) }) + 2
+        if (candidate % 2 == 0) candidate++
+        while (gcd(candidate, n) != 1) {
+            candidate += 2
+            if (candidate >= n) candidate = 1
+            if (candidate == 1) break
+        }
+        return candidate
+    }
+
+    private fun gcd(a: Int, b: Int): Int {
+        var x = a
+        var y = b
+        while (y != 0) {
+            val t = x % y
+            x = y
+            y = t
+        }
+        return x
+    }
+
     fun dailyVerseFor(context: Context, date: LocalDate, offset: Int = 0): QuranAyah? {
         runCatching { loadQuran(context) }
         val pool = dailyPoolCache ?: return null
         if (pool.isEmpty()) return null
-        val seed = (date.year * 372 + date.dayOfYear * 17 + offset * 79)
-        val idx = ((seed % pool.size) + pool.size) % pool.size
+        val idx = nextShuffledIndex(context, "verse", pool.size)
         return pool[idx]
     }
 
@@ -242,7 +290,7 @@ object QuranRepository {
     @Synchronized
     fun loadCevsen(context: Context): List<CevsenBab> {
         cevsenCache?.let { return it }
-        val arr = JSONArray(readGzipAsset(context, "data/cevsen_full.json.gz"))
+        val arr = JSONArray(readJsonAsset(context, "data/cevsen_full.json"))
         val out = ArrayList<CevsenBab>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -265,7 +313,7 @@ object QuranRepository {
     @Synchronized
     fun loadHadiths(context: Context): List<RichHadith> {
         hadithsCache?.let { return it }
-        val arr = JSONArray(readGzipAsset(context, "data/hadiths_full.json.gz"))
+        val arr = JSONArray(readJsonAsset(context, "data/hadiths_full.json"))
         val out = ArrayList<RichHadith>(arr.length())
         for (i in 0 until arr.length()) {
             val o = arr.getJSONObject(i)
@@ -278,9 +326,42 @@ object QuranRepository {
     fun dailyHadithFor(context: Context, date: LocalDate, offset: Int = 0): RichHadith? {
         val list = runCatching { loadHadiths(context) }.getOrNull() ?: return null
         if (list.isEmpty()) return null
-        val seed = (date.year * 367 + date.dayOfYear + offset * 13)
-        val idx = ((seed % list.size) + list.size) % list.size
+        val idx = nextShuffledIndex(context, "hadith", list.size)
         return list[idx]
+    }
+
+    @Volatile private var tesbihatCache: Map<String, List<TesbihatEntry>>? = null
+
+    @Synchronized
+    fun loadTesbihat(context: Context, key: String): List<TesbihatEntry> {
+        val cache = tesbihatCache ?: run {
+            val root = JSONObject(readJsonAsset(context, "data/tesbihat_full.json"))
+            val map = HashMap<String, List<TesbihatEntry>>()
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val arr = root.getJSONArray(k)
+                val list = ArrayList<TesbihatEntry>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    list.add(
+                        TesbihatEntry(
+                            id = o.optString("id", "step_$i"),
+                            title = o.optString("title", ""),
+                            note = o.optString("note", ""),
+                            arabic = o.optString("ar", ""),
+                            translit = o.optString("tr", ""),
+                            meaning = o.optString("me", ""),
+                            targetCount = o.optInt("count", 1)
+                        )
+                    )
+                }
+                map[k] = list
+            }
+            tesbihatCache = map
+            map
+        }
+        return cache[key] ?: cache["sabah"] ?: emptyList()
     }
 
     private fun jsonStrList(arr: JSONArray): List<String> {
@@ -289,3 +370,13 @@ object QuranRepository {
         return list
     }
 }
+
+data class TesbihatEntry(
+    val id: String,
+    val title: String,
+    val note: String,
+    val arabic: String,
+    val translit: String,
+    val meaning: String,
+    val targetCount: Int = 1
+)

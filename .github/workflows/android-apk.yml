@@ -49,34 +49,32 @@ jobs:
       - name: Clean up temporary keystore & verify APK signature
         run: |
           rm -f "$RUNNER_TEMP/ikra-release.jks"
-          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.0.0.apk
-          keytool -printcert -jarfile ikra-v3.0.0.apk | grep -E "Owner:|SHA256:"
+          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.1.0.apk
+          keytool -printcert -jarfile ikra-v3.1.0.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v3.0.0-apk
-          path: ikra-v3.0.0.apk
+          name: ikra-v3.1.0-apk
+          path: ikra-v3.1.0.apk
 
-      - name: Publish APK to v3.0.0 Release
+      - name: Publish APK to v3.1.0 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v3.0.0 >/dev/null 2>&1; then
-            gh release upload v3.0.0 ikra-v3.0.0.apk --clobber
+          if gh release view v3.1.0 >/dev/null 2>&1; then
+            gh release upload v3.1.0 ikra-v3.1.0.apk --clobber
           else
             NOTES="$(printf '%s\n' \
-              'İkra v3.0.0 (Büyük Sürüm):' \
-              '• Çift Güneşli Ana Ekran: Şu anki saat + kalan süre + şu anki ve sonraki namaz vaktindeki güneş konumları; ŞU AN/SIRADAKİ taşma/kesilme hataları giderildi.' \
-              '• Tam Zamanlı Android Bildirim Motoru: AlarmClock API, WakeLock, açılış izni ve Ayarlar'\''da 5 sn Gerçek Alarm Testi.' \
-              '• Ultra Hassas Kıble & Pusula: WGS-84 Vincenty jeodezik hesaplama, 50 Hz sensör füzyonu, canlı µT manyetik parazit tespiti, düzeltilmiş Harita & Cami görünümü, Kamerayla Canlı AR Kıble ve adım adım Güneş ile Doğrulama rehberi.' \
-              '• Kur'\''an-ı Kerim (114 Sure & 30 Cüz) + Hatim Takibi: Amiri Quran Mushaf hattı, Beyaz/Mushaf/Gece modu, Ayraç, Diyanet/Elmalılı/Diyanet Vakfı + çevrimiçi hocalar ve 4 hafızdan ayet ayet sesli dinleme.' \
-              '• Cevşen-i Kebir (Büyük 100 Bâb + Küçük Cevşen) + İshak Danış sesli dinleme & ayraç.' \
-              '• Namaz Tesbihatı (Kısa & 5 Vakit Uzun + canlı sayaç), 99 Esmâü'\''l-Hüsnâ, Hisnü'\''l-Müslim Duaları, Pratik İlmihal ve Aylık İmsakiye & Sünnet Oruç.' \
-              '• İkra Namaz (TR) / Iqra Salah (EN): Çift dilli uygulama adı (Android 13+ telefon ana ekran simgesi dahil), "Yaratan Rabbinin adıyla oku" açılış ekranı ve yeni Selçuklu Yıldızı & Kâbe Pusulası simgesi.' \
-              '• Dünya Geneli Konum & Dil Desteği: Open-Meteo ile dünyadaki her şehir + yerel saat dilimi, Türkçe/İngilizce dil seçimi ve telefonun üst bildirim çubuğunda/kilit ekranında canlı vakit geri sayımı.' \
-              '• Geniş Günün Ayeti (6.236 ayet) ve Günün Hadisi (500 Riyâzü'\''s-Sâlihîn).')"
-            gh release create v3.0.0 ikra-v3.0.0.apk \
-              --title "İkra Namaz / Iqra Salah v3.0.0" \
+              'İkra Namaz / Iqra Salah v3.1.0:' \
+              '• Kur'\''an Sayfası Tamamen Düzeltildi: 114 Sure, 6.236 Ayet ve 30 Cüz çevrimdışı veri yükleme sorunu giderildi; Türkçe aksan duyarsız sure arama, sıralı sure listesi, Döşeli/Sıralı 30 Cüz görünümü ve çökmesiz Ayraç.' \
+              '• Çoklu Hatim & Mukabele Listeleri: Benim Hatmim, Ali'\''nin Hatimi, Ahmet'\''in Hatimi gibi ayrı listeler oluşturup her liste için 30 cüz işaretleme ve okuma.' \
+              '• Büyük & Küçük Cevşen (101 Bâb): Kur'\''an ile aynı Ayraç, Arama, Döşeli/Sıralı liste ve tam ekran Mushaf okuyucu + İshak Danış sesli dinleme.' \
+              '• Risale-i Nur 5 Vakit Tam Namaz Tesbihatı: Sabah, Öğle, İkindi, Akşam, Yatsı tam Arapça Mushaf metinleri (isteğe bağlı Meal & Okunuş aç/kapa, sayaç ve Kısa Tesbihat).' \
+              '• Bildirimden Ezanı Kısma & Kapatma: Uygulamayı açmadan kilit ekranı ve bildirim çubuğundan Sesi Kıs / Ezanı Kapat / Sesi Aç butonları ve bildirimi kaydırınca anında susturma.' \
+              '• Sade 24 Saatlik Gündüz & Yıldızlı Gece Gök Kubbesi: Gündüz ışınlı Güneş, gece yıldızlı kubbede Hilâl ve kesintisiz yörünge.' \
+              '• Tekrarsız Günün Ayeti (~4.500+ ayet) & Günün Hadisi (500 Riyâzü'\''s-Sâlihîn): Her seferinde farklı, karıştırılmış deste.')"
+            gh release create v3.1.0 ikra-v3.1.0.apk \
+              --title "İkra Namaz / Iqra Salah v3.1.0" \
               --notes "$NOTES"
           fi

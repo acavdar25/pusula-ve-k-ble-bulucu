@@ -244,13 +244,95 @@ fun MikatAppRoot(
                 }
             }
         ) { innerPadding ->
-            Box(
+            val ezanLive by com.acavdar.mikat.notifications.EzanPlayerService.liveState.collectAsState()
+            val ctxBanner = androidx.compose.ui.platform.LocalContext.current
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                when (currentTab) {
-                    MainTab.VAKITLER -> PrayerTimesTab(
+                if (ezanLive.isPlaying) {
+                    Surface(
+                        color = cs.primary,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = ezanLive.title.ifBlank { "Ezan Çalıyor" },
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${ezanLive.soundLabel} • Ses: %${(ezanLive.volumeLevel * 100).toInt()}",
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        com.acavdar.mikat.notifications.EzanPlayerService.sendControlAction(
+                                            ctxBanner,
+                                            com.acavdar.mikat.notifications.EzanPlayerService.ACTION_VOL_DOWN
+                                        )
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Rounded.VolumeDown, contentDescription = "Sesi Kıs", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        com.acavdar.mikat.notifications.EzanPlayerService.sendControlAction(
+                                            ctxBanner,
+                                            com.acavdar.mikat.notifications.EzanPlayerService.ACTION_VOL_UP
+                                        )
+                                    },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(Icons.Rounded.VolumeUp, contentDescription = "Sesi Aç", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                                Surface(
+                                    onClick = {
+                                        com.acavdar.mikat.notifications.EzanPlayerService.sendControlAction(
+                                            ctxBanner,
+                                            com.acavdar.mikat.notifications.EzanPlayerService.ACTION_STOP
+                                        )
+                                    },
+                                    shape = CircleShape,
+                                    color = extras.heroAccent
+                                ) {
+                                    Text(
+                                        text = "Kapat",
+                                        color = Color(0xFF1A221F),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.5.sp,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when (currentTab) {
+                        MainTab.VAKITLER -> PrayerTimesTab(
                         prefs = prefs,
                         selectedDate = selectedDate,
                         schedule = schedule,
@@ -298,7 +380,8 @@ fun MikatAppRoot(
                         onUpdatePrefs = onUpdatePrefs,
                         onHapticTick = onHapticTick
                     )
-                    MainTab.TAKVIM -> TakvimTab(prefs = prefs)
+                        MainTab.TAKVIM -> TakvimTab(prefs = prefs)
+                    }
                 }
             }
         }
@@ -548,6 +631,15 @@ private fun PrayerTimesTab(
                     }
                 }
 
+                val prayerTicks = remember(schedule) {
+                    listOf(PrayerKey.IMSAK, PrayerKey.OGLE, PrayerKey.IKINDI, PrayerKey.YATSI).mapNotNull { pk ->
+                        val e = schedule.times[pk] ?: return@mapNotNull null
+                        val (f, d) = skyFraction(e.hour * 60 + e.minute)
+                        val phase = if (d) f else 1f + f
+                        com.acavdar.mikat.ui.components.CelestialTick(phase = phase, label = pk.titleTr)
+                    }
+                }
+
                 SolarArcCanvas(
                     nowFraction = nowSkyFrac,
                     nextFraction = nextSkyFrac,
@@ -555,8 +647,11 @@ private fun PrayerTimesTab(
                     isDayNext = isDayNext,
                     nowLabel = "${if (isDayNow) "☀" else "☽"} $localClockStr",
                     nextLabel = "${IkraI18n.prayerName(liveStatus.next.key, prefs.appLanguage)} ${liveStatus.next.formatted}",
-                    sunriseLabel = "${IkraI18n.prayerName(PrayerKey.GUNES, prefs.appLanguage)} ${sunriseEntry?.formatted ?: "--:--"}",
-                    sunsetLabel = "${IkraI18n.prayerName(PrayerKey.AKSAM, prefs.appLanguage)} ${sunsetEntry?.formatted ?: "--:--"}",
+                    sunriseLabel = "☀ ${sunriseEntry?.formatted ?: "--:--"}",
+                    sunsetLabel = "☽ ${sunsetEntry?.formatted ?: "--:--"}",
+                    dayWatermark = IkraI18n.pick(prefs.appLanguage, "GÜNDÜZ", "DAY"),
+                    nightWatermark = IkraI18n.pick(prefs.appLanguage, "GECE", "NIGHT"),
+                    prayerTicks = prayerTicks,
                     accentColor = extras.heroAccent
                 )
 
@@ -565,14 +660,16 @@ private fun PrayerTimesTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val nowSymbol = if (isDayNow) "☀" else "☽"
+                    val nextSymbol = if (isDayNext) "☀" else "☽"
                     Text(
                         text = IkraI18n.pick(
                             prefs.appLanguage,
-                            "${if (isDayNow) "● Şu anki güneş" else "● Gece"}  •  ◌ ${liveStatus.next.key.titleTr}",
-                            "${if (isDayNow) "● Current sun" else "● Night"}  •  ◌ ${IkraI18n.prayerName(liveStatus.next.key, AppLanguage.EN)}"
+                            "$nowSymbol ${if (isDayNow) "Şu an (Gündüz)" else "Şu an (Gece)"}  →  $nextSymbol ${liveStatus.next.key.titleTr}",
+                            "$nowSymbol ${if (isDayNow) "Now (Day)" else "Now (Night)"}  →  $nextSymbol ${IkraI18n.prayerName(liveStatus.next.key, AppLanguage.EN)}"
                         ),
                         fontSize = 10.5.sp,
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = Color.White.copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)

@@ -49,17 +49,37 @@ enum class MealSource(val titleTr: String, val shortTr: String) {
     ALL("Üç Meal Birlikte", "3 Meal")
 }
 
+enum class QuranReadMode(val titleTr: String, val titleEn: String) {
+    MUSHAF("Mealsiz (Mushaf)", "Mushaf Only"),
+    MEALLI("Mealli Kur'an", "With Translation")
+}
+
+enum class MealLayoutMode(val titleTr: String, val titleEn: String, val shortTr: String) {
+    AYAH_BY_AYAH("Ayet Bazında", "Ayah by Ayah", "Ayet Bazında"),
+    PAGE_SPLIT("Mushaf + Meal", "Page Split", "Mushaf + Meal"),
+    MEAL_ONLY("Akıcı Meal", "Flowing Meal", "Akıcı Meal")
+}
+
 enum class QuranThemeMode(val titleTr: String) {
     PAPER("Beyaz"),
     SEPIA("Mushaf"),
     NIGHT("Gece")
 }
 
-enum class QuranReciter(val id: String, val titleTr: String, val shortTr: String) {
-    ALAFASY("ar.alafasy", "Mişari Râşid el-Afâsî", "Mişari"),
-    SUDAIS("ar.abdurrahmaansudais", "Abdurrahman es-Südeys (Kâbe)", "Südeys"),
-    MUAIQLY("ar.mahermuaiqly", "Mahir el-Muaykli (Kâbe)", "Muaykli"),
-    HUSARY("ar.husary", "Mahmud Halil el-Husarî", "Husarî")
+enum class QuranReciter(
+    val id: String,
+    val bitrate: Int,
+    val titleTr: String,
+    val shortTr: String
+) {
+    ALAFASY("ar.alafasy", 128, "Mişari Râşid el-Afâsî", "Mişari"),
+    SUDAIS("ar.abdurrahmaansudais", 192, "Abdurrahman es-Südeys (Kâbe)", "Südeys"),
+    MUAIQLY("ar.mahermuaiqly", 128, "Mahir el-Muaykli (Kâbe)", "Muaykli"),
+    SHURAYM("ar.saoodshuraym", 64, "Suud eş-Şüreyim (Kâbe)", "Şüreyim"),
+    HUSARY("ar.husary", 128, "Mahmud Halil el-Husarî", "Husarî"),
+    MINSHAWI("ar.minshawi", 128, "Muhammed Sıddîk el-Minşâvî", "Minşâvî"),
+    ABDULBASIT("ar.abdulbasitmurattal", 192, "Abdülbâsıt Abdüssamed", "Abdülbâsıt"),
+    SHAATREE("ar.shaatree", 128, "Ebû Bekir eş-Şâtırî", "Şâtırî")
 }
 
 data class CevsenBab(
@@ -250,7 +270,38 @@ object QuranRepository {
     }
 
     fun audioUrlForAyah(reciter: QuranReciter, globalAyahNumber: Int): String =
-        "https://cdn.islamic.network/quran/audio/128/${reciter.id}/$globalAyahNumber.mp3"
+        "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyahNumber.mp3"
+
+    const val BISMILLAH_DISPLAY = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+    private val BISMILLAH_PREFIXES = listOf(
+        "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
+        "بِّسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+    )
+
+    /**
+     * Fâtiha (1) ve Tevbe (9) dışındaki surelerin 1. ayetlerinin başındaki Besmeleyi
+     * Mushaf görünümünde ayrı bir satırda ortalı gösterebilmek için güvenli biçimde ayırır.
+     */
+    fun stripLeadingBismillah(surahNumber: Int, ayahNumberInSurah: Int, arabic: String): Pair<Boolean, String> {
+        if (ayahNumberInSurah != 1 || surahNumber == 1 || surahNumber == 9) return false to arabic
+        for (prefix in BISMILLAH_PREFIXES) {
+            if (arabic.startsWith(prefix)) {
+                val rest = arabic.removePrefix(prefix).trim()
+                if (rest.isNotEmpty()) return true to rest
+            }
+        }
+        return false to arabic
+    }
+
+    fun ayahsForPage(surahs: List<QuranSurah>, pageNumber: Int): List<QuranAyah> {
+        val out = ArrayList<QuranAyah>(24)
+        for (s in surahs) {
+            for (a in s.ayahs) {
+                if (a.page == pageNumber) out.add(a)
+            }
+        }
+        return out
+    }
 
     /** İshak Danış sesinden bâb bâb Cevşen-i Kebir (001.mp3..101.mp3) çevrimiçi akış URL'si */
     fun cevsenAudioUrl(babNumber: Int): String {

@@ -49,32 +49,29 @@ jobs:
       - name: Clean up temporary keystore & verify APK signature
         run: |
           rm -f "$RUNNER_TEMP/ikra-release.jks"
-          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.1.0.apk
-          keytool -printcert -jarfile ikra-v3.1.0.apk | grep -E "Owner:|SHA256:"
+          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.2.0.apk
+          keytool -printcert -jarfile ikra-v3.2.0.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v3.1.0-apk
-          path: ikra-v3.1.0.apk
+          name: ikra-v3.2.0-apk
+          path: ikra-v3.2.0.apk
 
-      - name: Publish APK to v3.1.0 Release
+      - name: Publish APK to v3.2.0 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v3.1.0 >/dev/null 2>&1; then
-            gh release upload v3.1.0 ikra-v3.1.0.apk --clobber
+          if gh release view v3.2.0 >/dev/null 2>&1; then
+            gh release upload v3.2.0 ikra-v3.2.0.apk --clobber
           else
             NOTES="$(printf '%s\n' \
-              'İkra Namaz / Iqra Salah v3.1.0:' \
-              '• Kur'\''an Sayfası Tamamen Düzeltildi: 114 Sure, 6.236 Ayet ve 30 Cüz çevrimdışı veri yükleme sorunu giderildi; Türkçe aksan duyarsız sure arama, sıralı sure listesi, Döşeli/Sıralı 30 Cüz görünümü ve çökmesiz Ayraç.' \
-              '• Çoklu Hatim & Mukabele Listeleri: Benim Hatmim, Ali'\''nin Hatimi, Ahmet'\''in Hatimi gibi ayrı listeler oluşturup her liste için 30 cüz işaretleme ve okuma.' \
-              '• Büyük & Küçük Cevşen (101 Bâb): Kur'\''an ile aynı Ayraç, Arama, Döşeli/Sıralı liste ve tam ekran Mushaf okuyucu + İshak Danış sesli dinleme.' \
-              '• Risale-i Nur 5 Vakit Tam Namaz Tesbihatı: Sabah, Öğle, İkindi, Akşam, Yatsı tam Arapça Mushaf metinleri (isteğe bağlı Meal & Okunuş aç/kapa, sayaç ve Kısa Tesbihat).' \
-              '• Bildirimden Ezanı Kısma & Kapatma: Uygulamayı açmadan kilit ekranı ve bildirim çubuğundan Sesi Kıs / Ezanı Kapat / Sesi Aç butonları ve bildirimi kaydırınca anında susturma.' \
-              '• Sade 24 Saatlik Gündüz & Yıldızlı Gece Gök Kubbesi: Gündüz ışınlı Güneş, gece yıldızlı kubbede Hilâl ve kesintisiz yörünge.' \
-              '• Tekrarsız Günün Ayeti (~4.500+ ayet) & Günün Hadisi (500 Riyâzü'\''s-Sâlihîn): Her seferinde farklı, karıştırılmış deste.')"
-            gh release create v3.1.0 ikra-v3.1.0.apk \
-              --title "İkra Namaz / Iqra Salah v3.1.0" \
+              'İkra Namaz / Iqra Salah v3.2.0:' \
+              '• Mealsiz (Mushaf) ve Mealli Kur'\''an Ayrımı: Sadece Kur'\''an okumak isteyenler için meal göstermeyen, 604 sayfalık gerçek Medine Mushafı düzeninde çift altın çerçeveli Kur'\''an sayfaları, sure başlığı şeridi, ortalı Besmele ve doğrudan Sayfaya Git (1–604) desteği.' \
+              '• Yan Yana Açılıp Kapanan Hafız & Meal Seçim Kutuları: Mealli modda yan yana Hafız ve Meal açılır menüleri; Mealsiz modda Hafız ve Mushaf Sayfası seçici.' \
+              '• 3 Farklı Meal Görünümü: Ayet Bazında, Mushaf + Meal (üstte kesintisiz Arapça Kur'\''an sayfası, altta sayfanın bütünlüklü Türkçe meali) ve Akıcı Meal (kitap gibi sade Türkçe okuma, dokununca Arapça ve ses).' \
+              '• 8 Doğrulanmış Hafız ve Canlı Değişim: Mişari, Südeys (Kâbe — ses adresi düzeltildi), Muaykli (Kâbe), Şüreyim (Kâbe), Husarî, Minşâvî, Abdülbâsıt ve Şâtırî; dinlerken hafız değiştirince anında geçiş.')"
+            gh release create v3.2.0 ikra-v3.2.0.apk \
+              --title "İkra Namaz / Iqra Salah v3.2.0" \
               --notes "$NOTES"
           fi

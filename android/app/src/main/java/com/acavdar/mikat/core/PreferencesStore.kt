@@ -111,9 +111,11 @@ data class AppPreferences(
     val kazaDailyGoal: Int = 5,
     val kazaTodayDone: Int = 0,
     val kazaTodayDate: String = LocalDate.now().toString(),
-    // v3.0.0 Kur'an, Hatim, Cevşen, Esmâ ve Sünnet Oruç tercihleri
+    // v3.0.0–v3.2.0 Kur'an, Hatim, Cevşen, Esmâ ve Sünnet Oruç tercihleri
     val quranBookmarkSurah: Int = 1,
     val quranBookmarkAyah: Int = 1,
+    val quranReadMode: QuranReadMode = QuranReadMode.MUSHAF,
+    val quranMealLayout: MealLayoutMode = MealLayoutMode.AYAH_BY_AYAH,
     val quranMealSource: MealSource = MealSource.DIYANET,
     val quranThemeMode: QuranThemeMode = QuranThemeMode.SEPIA,
     val quranFontSizeSp: Int = 25,
@@ -189,6 +191,14 @@ class PreferencesStore(context: Context) {
             prefs.getInt("kaza_${key.name}", 0).coerceAtLeast(0)
         }
 
+        val readMode = runCatching {
+            QuranReadMode.valueOf(prefs.getString("quran_read_mode", QuranReadMode.MUSHAF.name)!!)
+        }.getOrDefault(QuranReadMode.MUSHAF)
+
+        val mealLayout = runCatching {
+            MealLayoutMode.valueOf(prefs.getString("quran_meal_layout", MealLayoutMode.AYAH_BY_AYAH.name)!!)
+        }.getOrDefault(MealLayoutMode.AYAH_BY_AYAH)
+
         val mealSource = runCatching {
             MealSource.valueOf(prefs.getString("quran_meal", MealSource.DIYANET.name)!!)
         }.getOrDefault(MealSource.DIYANET)
@@ -241,6 +251,8 @@ class PreferencesStore(context: Context) {
             kazaTodayDate = todayStr,
             quranBookmarkSurah = prefs.getInt("quran_bm_surah", 1).coerceIn(1, 114),
             quranBookmarkAyah = prefs.getInt("quran_bm_ayah", 1).coerceAtLeast(1),
+            quranReadMode = readMode,
+            quranMealLayout = mealLayout,
             quranMealSource = mealSource,
             quranThemeMode = quranTheme,
             quranFontSizeSp = prefs.getInt("quran_font_sp", 25).coerceIn(18, 36),
@@ -332,6 +344,8 @@ class PreferencesStore(context: Context) {
             .putString("kaza_today_date", p.kazaTodayDate)
             .putInt("quran_bm_surah", p.quranBookmarkSurah)
             .putInt("quran_bm_ayah", p.quranBookmarkAyah)
+            .putString("quran_read_mode", p.quranReadMode.name)
+            .putString("quran_meal_layout", p.quranMealLayout.name)
             .putString("quran_meal", p.quranMealSource.name)
             .putString("quran_theme", p.quranThemeMode.name)
             .putInt("quran_font_sp", p.quranFontSizeSp)

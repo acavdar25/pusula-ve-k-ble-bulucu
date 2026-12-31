@@ -96,26 +96,39 @@ fun MikatAppRoot(
     var ibadetSection by remember { mutableStateOf(IbadetSection.CEVSEN) }
     var quranJumpSurah by remember { mutableStateOf<Int?>(null) }
     var quranJumpAyah by remember { mutableStateOf<Int?>(null) }
+    var quranReaderActive by remember { mutableStateOf(false) }
+    var quranFullscreen by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
+
+    LaunchedEffect(currentTab) {
+        if (currentTab != MainTab.KURAN) {
+            quranReaderActive = false
+            quranFullscreen = false
+        }
+    }
 
     LaunchedEffect(Unit) {
         delay(2300L)
         showSplash = false
     }
 
+    val hideTopBar = currentTab == MainTab.KURAN && (quranReaderActive || quranFullscreen)
+    val hideBottomBar = currentTab == MainTab.KURAN && quranFullscreen
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = cs.background,
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = cs.background,
-                        titleContentColor = cs.onBackground
-                    ),
-                    title = {
+                if (!hideTopBar) {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = cs.background,
+                            titleContentColor = cs.onBackground
+                        ),
+                        title = {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -203,44 +216,47 @@ fun MikatAppRoot(
                             )
                         }
                     }
-                )
+                    )
+                }
             },
             bottomBar = {
-                NavigationBar(
-                    containerColor = cs.surface,
-                    tonalElevation = 2.dp
-                ) {
-                    val lang = prefs.appLanguage
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.VAKITLER,
-                        onClick = { currentTab = MainTab.VAKITLER },
-                        icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
-                        label = { Text(IkraI18n.pick(lang, "Vakitler", "Prayers"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
-                    )
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.KURAN,
-                        onClick = { currentTab = MainTab.KURAN },
-                        icon = { Icon(Icons.Rounded.MenuBook, contentDescription = null) },
-                        label = { Text(IkraI18n.pick(lang, "Kur'an", "Qur'an"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
-                    )
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.KIBLE,
-                        onClick = { currentTab = MainTab.KIBLE },
-                        icon = { Icon(Icons.Rounded.Explore, contentDescription = null) },
-                        label = { Text(IkraI18n.pick(lang, "Kıble", "Qibla"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
-                    )
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.IBADET,
-                        onClick = { currentTab = MainTab.IBADET },
-                        icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-                        label = { Text(IkraI18n.pick(lang, "İbadet", "Worship"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
-                    )
-                    NavigationBarItem(
-                        selected = currentTab == MainTab.TAKVIM,
-                        onClick = { currentTab = MainTab.TAKVIM },
-                        icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
-                        label = { Text(IkraI18n.pick(lang, "Takvim", "Calendar"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
-                    )
+                if (!hideBottomBar) {
+                    NavigationBar(
+                        containerColor = cs.surface,
+                        tonalElevation = 2.dp
+                    ) {
+                        val lang = prefs.appLanguage
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.VAKITLER,
+                            onClick = { currentTab = MainTab.VAKITLER },
+                            icon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
+                            label = { Text(IkraI18n.pick(lang, "Vakitler", "Prayers"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.KURAN,
+                            onClick = { currentTab = MainTab.KURAN },
+                            icon = { Icon(Icons.Rounded.MenuBook, contentDescription = null) },
+                            label = { Text(IkraI18n.pick(lang, "Kur'an", "Qur'an"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.KIBLE,
+                            onClick = { currentTab = MainTab.KIBLE },
+                            icon = { Icon(Icons.Rounded.Explore, contentDescription = null) },
+                            label = { Text(IkraI18n.pick(lang, "Kıble", "Qibla"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.IBADET,
+                            onClick = { currentTab = MainTab.IBADET },
+                            icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                            label = { Text(IkraI18n.pick(lang, "İbadet", "Worship"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
+                        )
+                        NavigationBarItem(
+                            selected = currentTab == MainTab.TAKVIM,
+                            onClick = { currentTab = MainTab.TAKVIM },
+                            icon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+                            label = { Text(IkraI18n.pick(lang, "Takvim", "Calendar"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
+                        )
+                    }
                 }
             }
         ) { innerPadding ->
@@ -359,6 +375,12 @@ fun MikatAppRoot(
                         onConsumeInitialJump = {
                             quranJumpSurah = null
                             quranJumpAyah = null
+                        },
+                        isFullscreen = quranFullscreen,
+                        onFullscreenChanged = { quranFullscreen = it },
+                        onReaderActiveChanged = { active ->
+                            quranReaderActive = active
+                            if (!active) quranFullscreen = false
                         },
                         onUpdatePrefs = onUpdatePrefs,
                         onHapticTick = onHapticTick

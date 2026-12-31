@@ -49,29 +49,31 @@ jobs:
       - name: Clean up temporary keystore & verify APK signature
         run: |
           rm -f "$RUNNER_TEMP/ikra-release.jks"
-          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.2.0.apk
-          keytool -printcert -jarfile ikra-v3.2.0.apk | grep -E "Owner:|SHA256:"
+          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.3.0.apk
+          keytool -printcert -jarfile ikra-v3.3.0.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v3.2.0-apk
-          path: ikra-v3.2.0.apk
+          name: ikra-v3.3.0-apk
+          path: ikra-v3.3.0.apk
 
-      - name: Publish APK to v3.2.0 Release
+      - name: Publish APK to v3.3.0 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v3.2.0 >/dev/null 2>&1; then
-            gh release upload v3.2.0 ikra-v3.2.0.apk --clobber
+          if gh release view v3.3.0 >/dev/null 2>&1; then
+            gh release upload v3.3.0 ikra-v3.3.0.apk --clobber
           else
             NOTES="$(printf '%s\n' \
-              'İkra Namaz / Iqra Salah v3.2.0:' \
-              '• Mealsiz (Mushaf) ve Mealli Kur'\''an Ayrımı: Sadece Kur'\''an okumak isteyenler için meal göstermeyen, 604 sayfalık gerçek Medine Mushafı düzeninde çift altın çerçeveli Kur'\''an sayfaları, sure başlığı şeridi, ortalı Besmele ve doğrudan Sayfaya Git (1–604) desteği.' \
-              '• Yan Yana Açılıp Kapanan Hafız & Meal Seçim Kutuları: Mealli modda yan yana Hafız ve Meal açılır menüleri; Mealsiz modda Hafız ve Mushaf Sayfası seçici.' \
-              '• 3 Farklı Meal Görünümü: Ayet Bazında, Mushaf + Meal (üstte kesintisiz Arapça Kur'\''an sayfası, altta sayfanın bütünlüklü Türkçe meali) ve Akıcı Meal (kitap gibi sade Türkçe okuma, dokununca Arapça ve ses).' \
-              '• 8 Doğrulanmış Hafız ve Canlı Değişim: Mişari, Südeys (Kâbe — ses adresi düzeltildi), Muaykli (Kâbe), Şüreyim (Kâbe), Husarî, Minşâvî, Abdülbâsıt ve Şâtırî; dinlerken hafız değiştirince anında geçiş.')"
-            gh release create v3.2.0 ikra-v3.2.0.apk \
-              --title "İkra Namaz / Iqra Salah v3.2.0" \
+              'İkra Namaz / Iqra Salah v3.3.0:' \
+              '• Besmele Düzeni Düzeltildi: Tevbe hariç 113 surenin tamamında (Fâtiha dâhil) Besmele üstte, ortalı ve tek başına görünür; yanında başka ayet yer almaz.' \
+              '• Kırmızı Lafzatullah Vurgusu: Kur'\''an'\''ın tamamında geçen tüm Allah / Lillâh / Allâhümme lafızları Mushaf kırmızısı ile belirginleştirildi.' \
+              '• Kaldırılabilir & Tam İsabetli Ayraç: Ayraç hem ana ekrandan hem sayfa/ayet üzerinden tek tıkla kaldırılabilir; ayraç kartına veya ayraçlı sureye basınca doğrudan kaldığınız ayete/sayfaya açılır.' \
+              '• 1 Sayfa = 1 Ekran Mushaf & Tam Ekran Büyüt/Küçült: 604 sayfa sağa-sola kaydırılabilir; sağ üst köşedeki Büyüt/Küçült ikonuyla tüm menüler gizlenip tam ekran okuma açılır.' \
+              '• Yaşlı Dostu Kontroller: Birleşik [ ▶ | Hafız ▾ ] kutusu, sıkı satır aralıklı açılır menüler, altta ortalanmış kompakt [ ◀ ] [ 440 / 604 ▾ ] [ ▶ ] sayfa çubuğu, sürekli görünür tema sembolleri (☀️/📜/🌙) ve her an ulaşılabilir A- / A+ (40sp'\''ye kadar).' \
+              '• Canlı Kelime Takip İmleci: Hafız okurken aktif kelime ayrıca vurgulanır ve kelimenin tam üzerinde takip üçgeni (▼) ilerler.')"
+            gh release create v3.3.0 ikra-v3.3.0.apk \
+              --title "İkra Namaz / Iqra Salah v3.3.0" \
               --notes "$NOTES"
           fi

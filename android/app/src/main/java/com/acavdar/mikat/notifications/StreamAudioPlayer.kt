@@ -105,6 +105,17 @@ object StreamAudioPlayer {
         }
     }
 
+    /**
+     * Çalan sesin 0f..1f aralığındaki canlı ilerleme oranını döndürür (kelime takip imleci için).
+     */
+    fun currentProgress(): Float {
+        val mp = mediaPlayer ?: return 0f
+        return runCatching {
+            val dur = mp.duration
+            if (dur <= 0) 0f else (mp.currentPosition.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
+        }.getOrDefault(0f)
+    }
+
     private fun releaseOnly() {
         mediaPlayer?.let { mp ->
             runCatching {

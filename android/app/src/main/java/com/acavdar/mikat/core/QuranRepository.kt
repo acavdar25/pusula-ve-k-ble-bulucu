@@ -273,22 +273,44 @@ object QuranRepository {
         "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyahNumber.mp3"
 
     const val BISMILLAH_DISPLAY = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
-    private val BISMILLAH_PREFIXES = listOf(
-        "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ",
-        "بِّسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+
+    private val ARABIC_TASHKEEL_REGEX = Regex("[\u064B-\u065F\u0670\u06D6-\u06ED]")
+    private val LAFZATULLAH_FORMS = setOf(
+        "الله", "لله", "بالله", "تالله", "فالله", "والله",
+        "فلله", "ولله", "وتالله", "اللهم", "أبالله", "ءالله",
+        "وبالله", "فبالله", "أفبالله", "آلله"
     )
 
+    fun normalizeArabicForMatch(word: String): String =
+        ARABIC_TASHKEEL_REGEX.replace(word, "").replace('ٱ', 'ا')
+
     /**
-     * Fâtiha (1) ve Tevbe (9) dışındaki surelerin 1. ayetlerinin başındaki Besmeleyi
-     * Mushaf görünümünde ayrı bir satırda ortalı gösterebilmek için güvenli biçimde ayırır.
+     * Kelimenin Kur'an'da geçen gerçek bir Lafzatullah (اللّٰه / لِلّٰه / اللّٰهُمَّ vb.) olup olmadığını
+     * sıfır yanlış eşleşme ile kontrol eder (ör. خلله / ظلله / اللهو gibi kelimeleri hariç tutar).
+     */
+    fun isLafzatullahWord(word: String): Boolean =
+        normalizeArabicForMatch(word) in LAFZATULLAH_FORMS
+
+    /**
+     * Unicode hareke/şedde sıralamasından bağımsız olarak (tüm 113 Besmeleli surede %100 doğru)
+     * 1. ayetin başındaki Besmeleyi güvenli biçimde ayırır.
+     * Tevbe (9) hariç tüm surelerde (Fâtiha dahil) Besmele ayrı ve üstte tek satırda gösterilir.
      */
     fun stripLeadingBismillah(surahNumber: Int, ayahNumberInSurah: Int, arabic: String): Pair<Boolean, String> {
-        if (ayahNumberInSurah != 1 || surahNumber == 1 || surahNumber == 9) return false to arabic
-        for (prefix in BISMILLAH_PREFIXES) {
-            if (arabic.startsWith(prefix)) {
-                val rest = arabic.removePrefix(prefix).trim()
-                if (rest.isNotEmpty()) return true to rest
+        if (ayahNumberInSurah != 1 || surahNumber == 9) return false to arabic
+        val tokens = arabic.trim().split(Regex("\\s+"))
+        if (tokens.size < 4) return false to arabic
+        val w0 = normalizeArabicForMatch(tokens[0])
+        val w1 = normalizeArabicForMatch(tokens[1])
+        val w2 = normalizeArabicForMatch(tokens[2])
+        val w3 = normalizeArabicForMatch(tokens[3])
+        if (w0 == "بسم" && w1 == "الله" && w2 == "الرحمن" && w3 == "الرحيم") {
+            if (surahNumber == 1) {
+                // Fâtiha'nın 1. ayeti Besmele'nin kendisidir; üstte tek satır olarak ayrı çizilecek
+                return true to tokens.take(4).joinToString(" ")
             }
+            val rest = tokens.drop(4).joinToString(" ").trim()
+            return if (rest.isNotEmpty()) true to rest else true to arabic
         }
         return false to arabic
     }

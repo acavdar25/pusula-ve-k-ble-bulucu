@@ -118,6 +118,7 @@ data class AppPreferences(
     val quranMealLayout: MealLayoutMode = MealLayoutMode.AYAH_BY_AYAH,
     val quranMealSource: MealSource = MealSource.DIYANET,
     val quranThemeMode: QuranThemeMode = QuranThemeMode.SEPIA,
+    val quranFontStyle: QuranFontStyle = QuranFontStyle.DIYANET_ABAY,
     val quranFontSizeSp: Int = 24,
     val quranShowTranslit: Boolean = false,
     val quranReciter: QuranReciter = QuranReciter.ALAFASY,
@@ -207,6 +208,10 @@ class PreferencesStore(context: Context) {
             QuranThemeMode.valueOf(prefs.getString("quran_theme", QuranThemeMode.SEPIA.name)!!)
         }.getOrDefault(QuranThemeMode.SEPIA)
 
+        val quranFontStyle = runCatching {
+            QuranFontStyle.valueOf(prefs.getString("quran_font_style", QuranFontStyle.DIYANET_ABAY.name)!!)
+        }.getOrDefault(QuranFontStyle.DIYANET_ABAY)
+
         val reciter = runCatching {
             QuranReciter.valueOf(prefs.getString("quran_reciter", QuranReciter.ALAFASY.name)!!)
         }.getOrDefault(QuranReciter.ALAFASY)
@@ -255,6 +260,7 @@ class PreferencesStore(context: Context) {
             quranMealLayout = mealLayout,
             quranMealSource = mealSource,
             quranThemeMode = quranTheme,
+            quranFontStyle = quranFontStyle,
             quranFontSizeSp = prefs.getInt("quran_font_sp", 24).coerceIn(16, 40),
             quranShowTranslit = prefs.getBoolean("quran_translit", false),
             quranReciter = reciter,
@@ -348,6 +354,7 @@ class PreferencesStore(context: Context) {
             .putString("quran_meal_layout", p.quranMealLayout.name)
             .putString("quran_meal", p.quranMealSource.name)
             .putString("quran_theme", p.quranThemeMode.name)
+            .putString("quran_font_style", p.quranFontStyle.name)
             .putInt("quran_font_sp", p.quranFontSizeSp)
             .putBoolean("quran_translit", p.quranShowTranslit)
             .putString("quran_reciter", p.quranReciter.name)

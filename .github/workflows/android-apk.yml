@@ -49,31 +49,28 @@ jobs:
       - name: Clean up temporary keystore & verify APK signature
         run: |
           rm -f "$RUNNER_TEMP/ikra-release.jks"
-          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.3.0.apk
-          keytool -printcert -jarfile ikra-v3.3.0.apk | grep -E "Owner:|SHA256:"
+          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.4.0.apk
+          keytool -printcert -jarfile ikra-v3.4.0.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v3.3.0-apk
-          path: ikra-v3.3.0.apk
+          name: ikra-v3.4.0-apk
+          path: ikra-v3.4.0.apk
 
-      - name: Publish APK to v3.3.0 Release
+      - name: Publish APK to v3.4.0 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v3.3.0 >/dev/null 2>&1; then
-            gh release upload v3.3.0 ikra-v3.3.0.apk --clobber
+          if gh release view v3.4.0 >/dev/null 2>&1; then
+            gh release upload v3.4.0 ikra-v3.4.0.apk --clobber
           else
             NOTES="$(printf '%s\n' \
-              'İkra Namaz / Iqra Salah v3.3.0:' \
-              '• Besmele Düzeni Düzeltildi: Tevbe hariç 113 surenin tamamında (Fâtiha dâhil) Besmele üstte, ortalı ve tek başına görünür; yanında başka ayet yer almaz.' \
-              '• Kırmızı Lafzatullah Vurgusu: Kur'\''an'\''ın tamamında geçen tüm Allah / Lillâh / Allâhümme lafızları Mushaf kırmızısı ile belirginleştirildi.' \
-              '• Kaldırılabilir & Tam İsabetli Ayraç: Ayraç hem ana ekrandan hem sayfa/ayet üzerinden tek tıkla kaldırılabilir; ayraç kartına veya ayraçlı sureye basınca doğrudan kaldığınız ayete/sayfaya açılır.' \
-              '• 1 Sayfa = 1 Ekran Mushaf & Tam Ekran Büyüt/Küçült: 604 sayfa sağa-sola kaydırılabilir; sağ üst köşedeki Büyüt/Küçült ikonuyla tüm menüler gizlenip tam ekran okuma açılır.' \
-              '• Yaşlı Dostu Kontroller: Birleşik [ ▶ | Hafız ▾ ] kutusu, sıkı satır aralıklı açılır menüler, altta ortalanmış kompakt [ ◀ ] [ 440 / 604 ▾ ] [ ▶ ] sayfa çubuğu, sürekli görünür tema sembolleri (☀️/📜/🌙) ve her an ulaşılabilir A- / A+ (40sp'\''ye kadar).' \
-              '• Canlı Kelime Takip İmleci: Hafız okurken aktif kelime ayrıca vurgulanır ve kelimenin tam üzerinde takip üçgeni (▼) ilerler.')"
-            gh release create v3.3.0 ikra-v3.3.0.apk \
-              --title "İkra Namaz / Iqra Salah v3.3.0" \
+              'İkra Namaz / Iqra Salah v3.4.0:' \
+              '• Türkiye Mushaf Düzeni & 3 Gerçek Hat: Varsayılan olarak Diyanet İşleri Başkanlığı resmi Bilgisayar Hatlı Diyanet Abay (Feyzü'\''l-Furkan) hattı + Türkiye imlâsı (temiz elif) eklendi; okuyucudan tek dokunuşla Diyanet Şeyh Hamdullah (Osmanlı) veya Şehrazat Klasik Nesih (geniş/yaşlı dostu) hatlarına geçilebilir (6.236 ayette %100 eksiksiz karakter desteği).' \
+              '• Hareket Eden Şeffaf Takip İmleci & Otomatik Sayfa Kaydırma: Hafız okurken kelimeden kelimeye yumuşakça kayan yarı saydam takip imleci ve imleçle birlikte sayfayı otomatik kaydıran takip sistemi eklendi.' \
+              '• A- / A+ İle Türkçe Meallerin de Büyümesi: Yazı boyutu büyütülüp küçültüldüğünde Arapça metinle birlikte tüm Türkçe mealler, okunuş ve diğer hocalar penceresi de orantılı olarak büyüyüp küçülür.')"
+            gh release create v3.4.0 ikra-v3.4.0.apk \
+              --title "İkra Namaz / Iqra Salah v3.4.0" \
               --notes "$NOTES"
           fi

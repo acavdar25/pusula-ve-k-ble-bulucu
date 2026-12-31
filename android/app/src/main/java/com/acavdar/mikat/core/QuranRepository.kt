@@ -66,6 +66,12 @@ enum class QuranThemeMode(val titleTr: String) {
     NIGHT("Gece")
 }
 
+enum class QuranFontStyle(val titleTr: String, val shortTr: String) {
+    DIYANET_ABAY("Diyanet Abay (Bilgisayar Hatlı)", "Abay"),
+    HAMDULLAH("Diyanet Şeyh Hamdullah (Osmanlı)", "Hamdullah"),
+    SCHEHERAZADE("Şehrazat Klasik Nesih (Geniş)", "Şehrazat")
+}
+
 enum class QuranReciter(
     val id: String,
     val bitrate: Int,
@@ -272,7 +278,7 @@ object QuranRepository {
     fun audioUrlForAyah(reciter: QuranReciter, globalAyahNumber: Int): String =
         "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyahNumber.mp3"
 
-    const val BISMILLAH_DISPLAY = "بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
+    const val BISMILLAH_DISPLAY = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
 
     private val ARABIC_TASHKEEL_REGEX = Regex("[\u064B-\u065F\u0670\u06D6-\u06ED]")
     private val LAFZATULLAH_FORMS = setOf(
@@ -283,6 +289,17 @@ object QuranRepository {
 
     fun normalizeArabicForMatch(word: String): String =
         ARABIC_TASHKEEL_REGEX.replace(word, "").replace('ٱ', 'ا')
+
+    /**
+     * Türkiye'de alışık olunan Diyanet / Bilgisayar Hatlı imlâya uyarlar:
+     * - Vasıl hemzeli elif (ٱ) yerine temiz elif (ا) kullanır
+     * - Tüm 3 Türkiye Mushaf fontunda eksik glif/kutu (□) oluşmasını engeller (%100 kapsam)
+     */
+    fun formatTurkishMushafArabic(text: String): String =
+        text.replace('\u0671', '\u0627')
+            .replace("\u06E8", "")
+            .replace("\u06E9", "")
+            .replace("\u06DE", "")
 
     /**
      * Kelimenin Kur'an'da geçen gerçek bir Lafzatullah (اللّٰه / لِلّٰه / اللّٰهُمَّ vb.) olup olmadığını

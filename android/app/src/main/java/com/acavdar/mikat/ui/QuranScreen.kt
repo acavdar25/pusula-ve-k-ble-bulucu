@@ -1,5 +1,8 @@
 package com.acavdar.mikat.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,14 +27,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.SpanStyle
@@ -154,7 +160,14 @@ fun QuranTabScreen(
     val lang = prefs.appLanguage
     val keyboard = LocalSoftwareKeyboardController.current
 
-    val mushafFont = remember { FontFamily(Font(R.font.amiri_quran)) }
+    val fontAbay = remember { FontFamily(Font(R.font.mushaf_diyanet_abay)) }
+    val fontHamdullah = remember { FontFamily(Font(R.font.mushaf_hamdullah)) }
+    val fontScheherazade = remember { FontFamily(Font(R.font.mushaf_scheherazade)) }
+    val mushafFont = when (prefs.quranFontStyle) {
+        QuranFontStyle.DIYANET_ABAY -> fontAbay
+        QuranFontStyle.HAMDULLAH -> fontHamdullah
+        QuranFontStyle.SCHEHERAZADE -> fontScheherazade
+    }
 
     var surahs by remember { mutableStateOf<List<QuranSurah>>(emptyList()) }
     var juzList by remember { mutableStateOf<List<JuzInfo>>(emptyList()) }
@@ -713,7 +726,7 @@ fun QuranTabScreen(
                                         }
                                     }
                                     Text(
-                                        text = surah.nameAr,
+                                        text = QuranRepository.formatTurkishMushafArabic(surah.nameAr),
                                         fontFamily = mushafFont,
                                         fontSize = 20.sp,
                                         color = extras.brass,
@@ -1655,8 +1668,13 @@ private fun QuranReaderView(
 
     var reciterMenuExpanded by remember { mutableStateOf(false) }
     var mealMenuExpanded by remember { mutableStateOf(false) }
+    var fontMenuExpanded by remember { mutableStateOf(false) }
     var pageMenuExpanded by remember { mutableStateOf(false) }
     var showGoToPageDialog by remember { mutableStateOf(false) }
+
+    // A- / A+ büyütme-küçültme işlemi Türkçe mealleri ve okunuşu da orantılı büyütüp küçültür!
+    val mealFontSizeSp = (prefs.quranFontSizeSp * 0.58f).coerceIn(12f, 24f)
+    val translitFontSizeSp = (prefs.quranFontSizeSp * 0.52f).coerceIn(11f, 21f)
 
     // Dokunulan ayet & Akıcı Meal'de Arapçası açılan ayetler
     var selectedAyahGlobal by remember(sessionKey) { mutableStateOf<Int?>(null) }
@@ -2068,7 +2086,8 @@ private fun QuranReaderView(
                             }
                         }
 
-                        // Mealli Modda: Hemen Yanında Meal Açılır Seçicisi (Kompakt)
+                        // Mealli Modda: Hemen Yanında Meal Açılır Seçicisi (+ Hat Seçimi içinde)
+                        // Mealsiz (Mushaf) Modda: Hemen Yanında Türkiye Mushaf Hattı Seçicisi (Abay / Hamdullah / Şehrazat)
                         if (prefs.quranReadMode == QuranReadMode.MEALLI) {
                             Box(modifier = Modifier.weight(0.95f)) {
                                 Surface(
@@ -2103,7 +2122,7 @@ private fun QuranReaderView(
                                 DropdownMenu(
                                     expanded = mealMenuExpanded,
                                     onDismissRequest = { mealMenuExpanded = false },
-                                    modifier = Modifier.widthIn(min = 200.dp)
+                                    modifier = Modifier.widthIn(min = 215.dp)
                                 ) {
                                     MealSource.entries.forEach { ms ->
                                         CompactMenuOption(
@@ -2127,6 +2146,69 @@ private fun QuranReaderView(
                                             onUpdatePrefs(prefs.copy(quranShowTranslit = !prefs.quranShowTranslit))
                                         }
                                     )
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+                                    QuranFontStyle.entries.forEach { fs ->
+                                        CompactMenuOption(
+                                            text = "Hat: ${fs.shortTr}",
+                                            selected = prefs.quranFontStyle == fs,
+                                            accentColor = mushafGold,
+                                            onClick = {
+                                                mealMenuExpanded = false
+                                                onHapticTick(false)
+                                                onUpdatePrefs(prefs.copy(quranFontStyle = fs))
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Box(modifier = Modifier.weight(0.82f)) {
+                                Surface(
+                                    onClick = { fontMenuExpanded = !fontMenuExpanded },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = pageBg,
+                                    border = BorderStroke(1.dp, if (fontMenuExpanded) mushafGold else borderCol),
+                                    modifier = Modifier.fillMaxWidth().height(34.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = prefs.quranFontStyle.shortTr,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = primaryText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = if (fontMenuExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = "Hat Seç",
+                                            tint = secondaryText,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = fontMenuExpanded,
+                                    onDismissRequest = { fontMenuExpanded = false },
+                                    modifier = Modifier.widthIn(min = 225.dp)
+                                ) {
+                                    QuranFontStyle.entries.forEach { fs ->
+                                        CompactMenuOption(
+                                            text = fs.titleTr,
+                                            selected = prefs.quranFontStyle == fs,
+                                            accentColor = cs.primary,
+                                            onClick = {
+                                                fontMenuExpanded = false
+                                                onHapticTick(false)
+                                                onUpdatePrefs(prefs.copy(quranFontStyle = fs))
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2501,6 +2583,8 @@ private fun QuranReaderView(
                                 showTranslit = prefs.quranShowTranslit,
                                 mushafFont = mushafFont,
                                 fontSizeSp = prefs.quranFontSizeSp,
+                                mealFontSizeSp = mealFontSizeSp,
+                                translitFontSizeSp = translitFontSizeSp,
                                 frameBg = mushafFrameBg,
                                 cardBg = cardBg,
                                 goldColor = mushafGold,
@@ -2508,7 +2592,7 @@ private fun QuranReaderView(
                                 primaryText = primaryText,
                                 secondaryText = secondaryText,
                                 accentColor = cs.primary,
-                                activeWordBg = cursorAccent.copy(alpha = 0.30f),
+                                activeWordBg = cursorAccent.copy(alpha = 0.22f),
                                 cursorColor = cursorAccent,
                                 selectedAyahGlobal = selectedAyahGlobal,
                                 playingAyahGlobal = activePlayingGlobal,
@@ -2610,7 +2694,7 @@ private fun QuranReaderView(
                                             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)) {
                                                 Text(
                                                     text = "${ayah.numberInSurah}",
-                                                    fontSize = 11.sp,
+                                                    fontSize = (mealFontSizeSp * 0.78f).coerceIn(10.5f, 16f).sp,
                                                     fontFamily = FontFamily.Monospace,
                                                     fontWeight = FontWeight.Bold,
                                                     color = if (isBookmarked) Color.White else cs.primary
@@ -2624,13 +2708,14 @@ private fun QuranReaderView(
                                                 ayah = ayah,
                                                 primaryText = primaryText,
                                                 secondaryText = secondaryText,
+                                                mealFontSizeSp = mealFontSizeSp,
                                                 showSingleLabel = false
                                             )
                                             if (prefs.quranShowTranslit && ayah.transliteration.isNotBlank()) {
                                                 Text(
                                                     text = ayah.transliteration,
-                                                    fontSize = 12.sp,
-                                                    lineHeight = 17.sp,
+                                                    fontSize = translitFontSizeSp.sp,
+                                                    lineHeight = (translitFontSizeSp * 1.42f).sp,
                                                     color = extras.brass
                                                 )
                                             }
@@ -2650,7 +2735,6 @@ private fun QuranReaderView(
                                             allahRed = allahRed,
                                             isPlaying = isPlayingThis,
                                             playbackProgress = playbackProgress,
-                                            activeWordBg = cursorAccent.copy(alpha = 0.30f),
                                             cursorColor = cursorAccent
                                         )
                                         Row(
@@ -2740,7 +2824,6 @@ private fun QuranReaderView(
                                         primaryText = primaryText,
                                         secondaryText = secondaryText
                                     )
-                                    // Fâtiha dışındaki surelerde Besmele ayrı satırda üstte
                                     if (hasBism && ayah.surahNumber != 1) {
                                         StandaloneBismillahLine(
                                             mushafFont = mushafFont,
@@ -2756,7 +2839,7 @@ private fun QuranReaderView(
 
                             Surface(
                                 shape = RoundedCornerShape(15.dp),
-                                color = if (isPlayingThis) cs.primary.copy(alpha = 0.12f) else cardBg,
+                                color = if (isPlayingThis) cs.primary.copy(alpha = 0.09f) else cardBg,
                                 border = BorderStroke(
                                     if (isPlayingThis || isBookmarked) 1.5.dp else 1.dp,
                                     when {
@@ -2828,7 +2911,6 @@ private fun QuranReaderView(
                                         allahRed = allahRed,
                                         isPlaying = isPlayingThis,
                                         playbackProgress = playbackProgress,
-                                        activeWordBg = cursorAccent.copy(alpha = 0.30f),
                                         cursorColor = cursorAccent,
                                         centered = (ayah.surahNumber == 1 && ayah.numberInSurah == 1)
                                     )
@@ -2836,8 +2918,8 @@ private fun QuranReaderView(
                                     if (prefs.quranShowTranslit && ayah.transliteration.isNotBlank()) {
                                         Text(
                                             text = ayah.transliteration,
-                                            fontSize = 12.5.sp,
-                                            lineHeight = 18.sp,
+                                            fontSize = translitFontSizeSp.sp,
+                                            lineHeight = (translitFontSizeSp * 1.44f).sp,
                                             color = extras.brass
                                         )
                                     }
@@ -2849,6 +2931,7 @@ private fun QuranReaderView(
                                         ayah = ayah,
                                         primaryText = primaryText,
                                         secondaryText = secondaryText,
+                                        mealFontSizeSp = mealFontSizeSp,
                                         showSingleLabel = true
                                     )
 
@@ -2935,9 +3018,9 @@ private fun QuranReaderView(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MealBlock("Diyanet İşleri Başkanlığı", targetAyah.diyanet, cs.onSurface, cs.onSurfaceVariant)
-                    MealBlock("Elmalılı Hamdi Yazır", targetAyah.yazir, cs.onSurface, cs.onSurfaceVariant)
-                    MealBlock("Türkiye Diyanet Vakfı", targetAyah.vakfi, cs.onSurface, cs.onSurfaceVariant)
+                    MealBlock("Diyanet İşleri Başkanlığı", targetAyah.diyanet, cs.onSurface, cs.onSurfaceVariant, mealFontSizeSp)
+                    MealBlock("Elmalılı Hamdi Yazır", targetAyah.yazir, cs.onSurface, cs.onSurfaceVariant, mealFontSizeSp)
+                    MealBlock("Türkiye Diyanet Vakfı", targetAyah.vakfi, cs.onSurface, cs.onSurfaceVariant, mealFontSizeSp)
                     HorizontalDivider()
                     if (extraMealsLoading) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2948,7 +3031,7 @@ private fun QuranReaderView(
                         Text("Çevrimiçi ek mealler için internet bağlantısı gerekir.", fontSize = 11.5.sp, color = cs.onSurfaceVariant)
                     } else {
                         for ((author, txt) in extraMealsList) {
-                            MealBlock(author, txt, cs.onSurface, cs.onSurfaceVariant)
+                            MealBlock(author, txt, cs.onSurface, cs.onSurfaceVariant, mealFontSizeSp)
                         }
                     }
                 }
@@ -2992,6 +3075,27 @@ private fun SingleScreenMushafPage(
     val segments = remember(pageGroup.ayahs) { buildSurahSegments(pageGroup.ayahs, surahMap) }
     val hasBookmarkOnPage = pageGroup.ayahs.any { it.surahNumber == bookmarkedSurah && it.numberInSurah == bookmarkedAyah }
     val pageSurahLabel = segments.map { it.surahNameTr }.distinct().joinToString(" • ")
+
+    val scrollState = rememberScrollState()
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
+    var activeCursorYInContent by remember(pageGroup.pageNumber) { mutableFloatStateOf(-1f) }
+
+    // Sayfa değiştiğinde en üste sıfırla; hafız okudukça imleçle beraber sayfayı yumuşakça kaydır!
+    LaunchedEffect(activeCursorYInContent, playingAyahGlobal, viewportHeightPx) {
+        if (playingAyahGlobal != null && activeCursorYInContent >= 0f && viewportHeightPx > 0 && scrollState.maxValue > 0) {
+            val topMargin = viewportHeightPx * 0.25f
+            val bottomMargin = viewportHeightPx * 0.65f
+            val relY = activeCursorYInContent - scrollState.value
+            if (relY < topMargin || relY > bottomMargin) {
+                val targetScroll = (activeCursorYInContent - viewportHeightPx * 0.38f)
+                    .toInt()
+                    .coerceIn(0, scrollState.maxValue)
+                if (kotlin.math.abs(targetScroll - scrollState.value) > 16) {
+                    runCatching { scrollState.animateScrollTo(targetScroll) }
+                }
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -3081,33 +3185,41 @@ private fun SingleScreenMushafPage(
 
                     HorizontalDivider(color = goldColor.copy(alpha = 0.25f))
 
-                    // Mushaf Sayfa Gövdesi (Normal boyutta 1 ekrana sığar; A+ ile büyütünce pürüzsüz kayar)
-                    Column(
+                    // Mushaf Sayfa Gövdesi (Hafız okurken şeffaf imleçle birlikte otomatik kayar!)
+                    Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 11.dp, vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                            .onGloballyPositioned { coords -> viewportHeightPx = coords.size.height }
                     ) {
-                        MushafArabicSegmentsContent(
-                            segments = segments,
-                            mushafFont = mushafFont,
-                            fontSizeSp = fontSizeSp,
-                            goldColor = goldColor,
-                            allahRed = allahRed,
-                            primaryText = primaryText,
-                            secondaryText = secondaryText,
-                            highlightColor = highlightColor,
-                            activeWordBg = activeWordBg,
-                            cursorColor = cursorColor,
-                            selectedAyahGlobal = selectedAyahGlobal,
-                            playingAyahGlobal = playingAyahGlobal,
-                            playbackProgress = playbackProgress,
-                            bookmarkedSurah = bookmarkedSurah,
-                            bookmarkedAyah = bookmarkedAyah,
-                            onTapAyah = onTapAyah
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(scrollState)
+                                .padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            MushafArabicSegmentsContent(
+                                segments = segments,
+                                mushafFont = mushafFont,
+                                fontSizeSp = fontSizeSp,
+                                goldColor = goldColor,
+                                allahRed = allahRed,
+                                primaryText = primaryText,
+                                secondaryText = secondaryText,
+                                highlightColor = highlightColor,
+                                cursorColor = cursorColor,
+                                selectedAyahGlobal = selectedAyahGlobal,
+                                playingAyahGlobal = playingAyahGlobal,
+                                playbackProgress = playbackProgress,
+                                bookmarkedSurah = bookmarkedSurah,
+                                bookmarkedAyah = bookmarkedAyah,
+                                onTapAyah = onTapAyah,
+                                onActiveCursorY = { yInScrollContent ->
+                                    activeCursorYInContent = yInScrollContent
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -3126,6 +3238,8 @@ private fun MushafWithPageMealCard(
     showTranslit: Boolean,
     mushafFont: FontFamily,
     fontSizeSp: Int,
+    mealFontSizeSp: Float,
+    translitFontSizeSp: Float,
     frameBg: Color,
     cardBg: Color,
     goldColor: Color,
@@ -3193,8 +3307,7 @@ private fun MushafWithPageMealCard(
                     allahRed = allahRed,
                     primaryText = primaryText,
                     secondaryText = secondaryText,
-                    highlightColor = accentColor.copy(alpha = 0.14f),
-                    activeWordBg = activeWordBg,
+                    highlightColor = accentColor.copy(alpha = 0.10f),
                     cursorColor = cursorColor,
                     selectedAyahGlobal = selectedAyahGlobal,
                     playingAyahGlobal = playingAyahGlobal,
@@ -3237,7 +3350,7 @@ private fun MushafWithPageMealCard(
                         onClick = { onTapAyah(ayah.globalNumber) },
                         shape = RoundedCornerShape(10.dp),
                         color = when {
-                            isPlaying -> accentColor.copy(alpha = 0.14f)
+                            isPlaying -> accentColor.copy(alpha = 0.12f)
                             isSelected -> goldColor.copy(alpha = 0.12f)
                             else -> Color.Transparent
                         },
@@ -3255,7 +3368,7 @@ private fun MushafWithPageMealCard(
                             ) {
                                 Text(
                                     text = "${ayah.numberInSurah}.",
-                                    fontSize = 12.sp,
+                                    fontSize = (mealFontSizeSp * 0.85f).coerceIn(11f, 18f).sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isBookmarked) goldColor else accentColor,
@@ -3267,13 +3380,14 @@ private fun MushafWithPageMealCard(
                                         ayah = ayah,
                                         primaryText = primaryText,
                                         secondaryText = secondaryText,
+                                        mealFontSizeSp = mealFontSizeSp,
                                         showSingleLabel = false
                                     )
                                     if (showTranslit && ayah.transliteration.isNotBlank()) {
                                         Text(
                                             text = ayah.transliteration,
-                                            fontSize = 11.5.sp,
-                                            lineHeight = 16.sp,
+                                            fontSize = translitFontSizeSp.sp,
+                                            lineHeight = (translitFontSizeSp * 1.42f).sp,
                                             color = goldColor
                                         )
                                     }
@@ -3339,15 +3453,15 @@ private fun StandaloneBismillahLine(
     ayahNumberSuffix: Int? = null,
     isPlaying: Boolean = false,
     playbackProgress: Float = 0f,
-    activeWordBg: Color = Color.Transparent,
     cursorColor: Color = Color.Transparent,
     isSelectedOrBookmarkedBg: Color = Color.Transparent,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    onActiveCursorLocalY: ((Float) -> Unit)? = null
 ) {
     val words = remember { QuranRepository.BISMILLAH_DISPLAY.split(" ") }
     val activeWordIdx = if (isPlaying) computeActiveWordIndex(words, playbackProgress) else -1
 
-    val (annotated, activeWordRange) = remember(activeWordIdx, primaryText, allahRed, goldColor, ayahNumberSuffix, isSelectedOrBookmarkedBg, activeWordBg) {
+    val (annotated, activeWordRange) = remember(activeWordIdx, primaryText, allahRed, goldColor, ayahNumberSuffix, isSelectedOrBookmarkedBg) {
         var range: IntRange? = null
         val str = buildAnnotatedString {
             words.forEachIndexed { idx, w ->
@@ -3357,7 +3471,7 @@ private fun StandaloneBismillahLine(
                 withStyle(
                     SpanStyle(
                         color = if (isAllah) allahRed else primaryText,
-                        background = if (isWordActive) activeWordBg else isSelectedOrBookmarkedBg
+                        background = isSelectedOrBookmarkedBg
                     )
                 ) {
                     append(w)
@@ -3381,7 +3495,7 @@ private fun StandaloneBismillahLine(
         text = annotated,
         fontFamily = mushafFont,
         fontSize = (fontSizeSp - 1).coerceAtLeast(18).sp,
-        lineHeight = (fontSizeSp * 1.65f).sp,
+        lineHeight = (fontSizeSp * 1.72f).sp,
         textAlign = TextAlign.Center,
         style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
         onTextLayout = { layoutResult = it },
@@ -3389,51 +3503,86 @@ private fun StandaloneBismillahLine(
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 2.dp)
-            .drawWordCursor(layoutResult, activeWordRange, cursorColor)
+            .glidingTranslucentWordCursor(layoutResult, activeWordRange, cursorColor, onActiveCursorLocalY)
     )
 }
 
 /**
- * Aktif okunan kelimenin tam üstüne küçük takip üçgeni (▼) ve altına odak çizgisi çizer.
+ * Hafız okurken kelimeden kelimeye yumuşakça kayan YARI SAYDAM (ŞEFFAF) takip imleci.
+ * Aynı zamanda aktif kelimenin Y konumunu bildirerek sayfanın imleçle birlikte kaymasını sağlar.
  */
-private fun Modifier.drawWordCursor(
+private fun Modifier.glidingTranslucentWordCursor(
     layoutResult: TextLayoutResult?,
     activeWordRange: IntRange?,
-    cursorColor: Color
-): Modifier = this.drawWithContent {
-    drawContent()
-    val lr = layoutResult ?: return@drawWithContent
-    val range = activeWordRange ?: return@drawWithContent
-    val textLen = lr.layoutInput.text.length
-    if (range.first < 0 || range.last >= textLen) return@drawWithContent
-    val firstBox = runCatching { lr.getBoundingBox(range.first) }.getOrNull() ?: return@drawWithContent
-    val lastBox = runCatching { lr.getBoundingBox(range.last) }.getOrNull() ?: firstBox
-    val left = minOf(firstBox.left, lastBox.left)
-    val right = maxOf(firstBox.right, lastBox.right)
-    val cx = (left + right) / 2f
-    val triW = 5.5.dp.toPx()
-    val triH = 4.5.dp.toPx()
-    val topY = (firstBox.top + 1.dp.toPx()).coerceAtLeast(triH)
-
-    val path = Path().apply {
-        moveTo(cx, topY)
-        lineTo(cx - triW, topY - triH)
-        lineTo(cx + triW, topY - triH)
-        close()
+    cursorColor: Color,
+    onActiveCursorLocalY: ((Float) -> Unit)? = null
+): Modifier = composed {
+    val targetRect = remember(layoutResult, activeWordRange) {
+        val lr = layoutResult ?: return@remember null
+        val range = activeWordRange ?: return@remember null
+        val textLen = lr.layoutInput.text.length
+        if (range.first < 0 || range.last >= textLen) return@remember null
+        val firstBox = runCatching { lr.getBoundingBox(range.first) }.getOrNull() ?: return@remember null
+        val lastBox = runCatching { lr.getBoundingBox(range.last) }.getOrNull() ?: firstBox
+        val l = minOf(firstBox.left, lastBox.left)
+        val r = maxOf(firstBox.right, lastBox.right)
+        val t = minOf(firstBox.top, lastBox.top)
+        val b = maxOf(firstBox.bottom, lastBox.bottom)
+        androidx.compose.ui.geometry.Rect(l, t, r, b)
     }
-    drawPath(path = path, color = cursorColor)
 
-    val barW = (right - left).coerceAtLeast(14.dp.toPx())
-    drawRoundRect(
-        color = cursorColor,
-        topLeft = Offset(cx - barW / 2f, (firstBox.bottom - 2.dp.toPx()).coerceAtMost(size.height - 3.dp.toPx())),
-        size = Size(barW, 2.5.dp.toPx()),
-        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+    LaunchedEffect(targetRect?.top) {
+        val top = targetRect?.top ?: return@LaunchedEffect
+        onActiveCursorLocalY?.invoke(top)
+    }
+
+    var lastRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    if (targetRect != null) lastRect = targetRect
+    val ref = targetRect ?: lastRect
+
+    val animSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
+    val animLeft by animateFloatAsState(targetValue = ref?.left ?: 0f, animationSpec = animSpec, label = "cLeft")
+    val animTop by animateFloatAsState(targetValue = ref?.top ?: 0f, animationSpec = animSpec, label = "cTop")
+    val animWidth by animateFloatAsState(targetValue = (ref?.width ?: 0f).coerceAtLeast(18f), animationSpec = animSpec, label = "cW")
+    val animHeight by animateFloatAsState(targetValue = (ref?.height ?: 0f).coerceAtLeast(22f), animationSpec = animSpec, label = "cH")
+    val animAlpha by animateFloatAsState(
+        targetValue = if (targetRect != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "cAlpha"
     )
+
+    this.drawWithContent {
+        if (animAlpha > 0.01f && ref != null) {
+            val padX = 4.dp.toPx()
+            val padY = 1.5.dp.toPx()
+            val corner = CornerRadius(9.dp.toPx(), 9.dp.toPx())
+            val topLeft = Offset((animLeft - padX).coerceAtLeast(0f), (animTop - padY).coerceAtLeast(0f))
+            val boxSize = Size(
+                width = (animWidth + padX * 2f).coerceAtMost(size.width - topLeft.x),
+                height = (animHeight + padY * 2f).coerceAtMost(size.height - topLeft.y)
+            )
+            // Yarı saydam yumuşak dolgu (şeffaf takip ayracı)
+            drawRoundRect(
+                color = cursorColor.copy(alpha = 0.22f * animAlpha),
+                topLeft = topLeft,
+                size = boxSize,
+                cornerRadius = corner
+            )
+            // Zarif yarı saydam çerçeve
+            drawRoundRect(
+                color = cursorColor.copy(alpha = 0.56f * animAlpha),
+                topLeft = topLeft,
+                size = boxSize,
+                cornerRadius = corner,
+                style = Stroke(width = 1.3.dp.toPx())
+            )
+        }
+        drawContent()
+    }
 }
 
 /**
- * Tek ayetlik Arapça metin (Ayet Bazında ve Akıcı Meal için — Lafzatullah kırmızılı + canlı kelime imleçli).
+ * Tek ayetlik Arapça metin (Ayet Bazında ve Akıcı Meal için — Türkiye imlâsı + Lafzatullah kırmızılı + şeffaf imleç).
  */
 @Composable
 private fun SingleAyahTrackedArabicText(
@@ -3446,26 +3595,21 @@ private fun SingleAyahTrackedArabicText(
     allahRed: Color,
     isPlaying: Boolean,
     playbackProgress: Float,
-    activeWordBg: Color,
     cursorColor: Color,
     centered: Boolean = false
 ) {
-    val words = remember(cleanArabic) { cleanArabic.trim().split(Regex("\\s+")).filter { it.isNotEmpty() } }
+    val formatted = remember(cleanArabic) { QuranRepository.formatTurkishMushafArabic(cleanArabic) }
+    val words = remember(formatted) { formatted.trim().split(Regex("\\s+")).filter { it.isNotEmpty() } }
     val activeWordIdx = if (isPlaying) computeActiveWordIndex(words, playbackProgress) else -1
 
-    val (annotated, activeWordRange) = remember(words, activeWordIdx, primaryText, goldColor, allahRed, activeWordBg) {
+    val (annotated, activeWordRange) = remember(words, activeWordIdx, primaryText, goldColor, allahRed) {
         var range: IntRange? = null
         val str = buildAnnotatedString {
             words.forEachIndexed { idx, w ->
                 val isAllah = QuranRepository.isLafzatullahWord(w)
                 val isWordActive = idx == activeWordIdx
                 val start = length
-                withStyle(
-                    SpanStyle(
-                        color = if (isAllah) allahRed else primaryText,
-                        background = if (isWordActive) activeWordBg else Color.Unspecified
-                    )
-                ) {
+                withStyle(SpanStyle(color = if (isAllah) allahRed else primaryText)) {
                     append(w)
                 }
                 if (isWordActive && length > start) range = start until length
@@ -3484,19 +3628,19 @@ private fun SingleAyahTrackedArabicText(
         text = annotated,
         fontFamily = mushafFont,
         fontSize = fontSizeSp.sp,
-        lineHeight = (fontSizeSp * 1.88f).sp,
+        lineHeight = (fontSizeSp * 1.92f).sp,
         textAlign = if (centered) TextAlign.Center else TextAlign.End,
         style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
         onTextLayout = { layoutResult = it },
         modifier = Modifier
             .fillMaxWidth()
-            .drawWordCursor(layoutResult, activeWordRange, cursorColor)
+            .glidingTranslucentWordCursor(layoutResult, activeWordRange, cursorColor)
     )
 }
 
 /**
- * Mushaf sayfası içindeki sure başlıklarını, ÜSTTE TEK SATIR Besmeleyi,
- * Lafzatullah kırmızı vurgusunu ve canlı kelime takip imlecini (▼) çizer.
+ * Mushaf sayfası içindeki sure başlıklarını, ÜSTTE TEK SATIR Besmeleyi, Türkiye imlâsını,
+ * Lafzatullah kırmızı vurgusunu ve kayan şeffaf takip imlecini çizer.
  */
 @Composable
 private fun MushafArabicSegmentsContent(
@@ -3508,14 +3652,14 @@ private fun MushafArabicSegmentsContent(
     primaryText: Color,
     secondaryText: Color,
     highlightColor: Color,
-    activeWordBg: Color,
     cursorColor: Color,
     selectedAyahGlobal: Int?,
     playingAyahGlobal: Int?,
     playbackProgress: Float,
     bookmarkedSurah: Int,
     bookmarkedAyah: Int,
-    onTapAyah: (Int) -> Unit
+    onTapAyah: (Int) -> Unit,
+    onActiveCursorY: ((Float) -> Unit)? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.fillMaxWidth()) {
         segments.forEach { seg ->
@@ -3541,24 +3685,33 @@ private fun MushafArabicSegmentsContent(
                             val isPlayingBism = firstAyah.globalNumber == playingAyahGlobal
                             val isSelBism = firstAyah.globalNumber == selectedAyahGlobal
                             val isBmBism = bookmarkedSurah == 1 && bookmarkedAyah == 1
-                            StandaloneBismillahLine(
-                                mushafFont = mushafFont,
-                                fontSizeSp = fontSizeSp,
-                                primaryText = primaryText,
-                                allahRed = allahRed,
-                                goldColor = goldColor,
-                                ayahNumberSuffix = 1,
-                                isPlaying = isPlayingBism,
-                                playbackProgress = playbackProgress,
-                                activeWordBg = activeWordBg,
-                                cursorColor = cursorColor,
-                                isSelectedOrBookmarkedBg = when {
-                                    isPlayingBism || isSelBism -> highlightColor
-                                    isBmBism -> goldColor.copy(alpha = 0.16f)
-                                    else -> Color.Unspecified
-                                },
-                                onClick = { onTapAyah(firstAyah.globalNumber) }
-                            )
+                            var bismOffsetY by remember { mutableFloatStateOf(0f) }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onGloballyPositioned { bismOffsetY = it.positionInParent().y }
+                            ) {
+                                StandaloneBismillahLine(
+                                    mushafFont = mushafFont,
+                                    fontSizeSp = fontSizeSp,
+                                    primaryText = primaryText,
+                                    allahRed = allahRed,
+                                    goldColor = goldColor,
+                                    ayahNumberSuffix = 1,
+                                    isPlaying = isPlayingBism,
+                                    playbackProgress = playbackProgress,
+                                    cursorColor = cursorColor,
+                                    isSelectedOrBookmarkedBg = when {
+                                        isPlayingBism || isSelBism -> highlightColor
+                                        isBmBism -> goldColor.copy(alpha = 0.16f)
+                                        else -> Color.Unspecified
+                                    },
+                                    onClick = { onTapAyah(firstAyah.globalNumber) },
+                                    onActiveCursorLocalY = { localY ->
+                                        onActiveCursorY?.invoke(bismOffsetY + localY)
+                                    }
+                                )
+                            }
                             bodyAyahs = seg.ayahs.drop(1)
                         } else {
                             StandaloneBismillahLine(
@@ -3589,23 +3742,24 @@ private fun MushafArabicSegmentsContent(
                 primaryText,
                 goldColor,
                 allahRed,
-                highlightColor,
-                activeWordBg
+                highlightColor
             ) {
                 var range: IntRange? = null
                 val str = buildAnnotatedString {
                     bodyAyahs.forEachIndexed { idx, ayah ->
                         val (_, cleanText) = QuranRepository.stripLeadingBismillah(ayah.surahNumber, ayah.numberInSurah, ayah.arabic)
+                        val turkishText = QuranRepository.formatTurkishMushafArabic(cleanText)
                         val isPlayingThis = ayah.globalNumber == playingAyahGlobal
                         val isSelected = ayah.globalNumber == selectedAyahGlobal
                         val isBm = ayah.surahNumber == bookmarkedSurah && ayah.numberInSurah == bookmarkedAyah
                         val ayahBg = when {
-                            isPlayingThis || isSelected -> highlightColor
+                            isPlayingThis -> highlightColor.copy(alpha = 0.08f)
+                            isSelected -> highlightColor
                             isBm -> goldColor.copy(alpha = 0.17f)
                             else -> Color.Unspecified
                         }
 
-                        val words = cleanText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        val words = turkishText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
                         val activeWordIdx = if (isPlayingThis) computeActiveWordIndex(words, effectiveProgress.coerceAtLeast(0f)) else -1
 
                         pushStringAnnotation(tag = "AYAH", annotation = ayah.globalNumber.toString())
@@ -3616,7 +3770,7 @@ private fun MushafArabicSegmentsContent(
                             withStyle(
                                 SpanStyle(
                                     color = if (isAllah) allahRed else primaryText,
-                                    background = if (isWordActive) activeWordBg else ayahBg
+                                    background = ayahBg
                                 )
                             ) {
                                 append(w)
@@ -3639,18 +3793,27 @@ private fun MushafArabicSegmentsContent(
             }
 
             var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+            var segOffsetY by remember { mutableFloatStateOf(0f) }
 
             Text(
                 text = annotated,
                 fontFamily = mushafFont,
                 fontSize = fontSizeSp.sp,
-                lineHeight = (fontSizeSp * 1.72f).sp,
+                lineHeight = (fontSizeSp * 1.80f).sp,
                 textAlign = TextAlign.Justify,
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                 onTextLayout = { layoutResult = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .drawWordCursor(layoutResult, activeWordRange, cursorColor)
+                    .onGloballyPositioned { segOffsetY = it.positionInParent().y }
+                    .glidingTranslucentWordCursor(
+                        layoutResult = layoutResult,
+                        activeWordRange = activeWordRange,
+                        cursorColor = cursorColor,
+                        onActiveCursorLocalY = { localY ->
+                            onActiveCursorY?.invoke(segOffsetY + localY)
+                        }
+                    )
                     .pointerInput(annotated) {
                         detectTapGestures { pos ->
                             val lr = layoutResult ?: return@detectTapGestures
@@ -3710,7 +3873,7 @@ private fun SurahBannerHeader(
             }
             if (nameAr.isNotBlank()) {
                 Text(
-                    text = nameAr,
+                    text = QuranRepository.formatTurkishMushafArabic(nameAr),
                     fontFamily = mushafFont,
                     fontSize = 19.sp,
                     color = goldColor
@@ -3744,26 +3907,28 @@ private fun SelectedMealContent(
     ayah: QuranAyah,
     primaryText: Color,
     secondaryText: Color,
+    mealFontSizeSp: Float,
     showSingleLabel: Boolean
 ) {
+    val lineH = (mealFontSizeSp * 1.48f).sp
     when (mealSource) {
         MealSource.DIYANET -> {
-            if (showSingleLabel) MealBlock("Diyanet İşleri", ayah.diyanet, primaryText, secondaryText)
-            else Text(text = ayah.diyanet, fontSize = 13.5.sp, lineHeight = 21.sp, color = primaryText)
+            if (showSingleLabel) MealBlock("Diyanet İşleri", ayah.diyanet, primaryText, secondaryText, mealFontSizeSp)
+            else Text(text = ayah.diyanet, fontSize = mealFontSizeSp.sp, lineHeight = lineH, color = primaryText)
         }
         MealSource.YAZIR -> {
-            if (showSingleLabel) MealBlock("Elmalılı Hamdi Yazır", ayah.yazir, primaryText, secondaryText)
-            else Text(text = ayah.yazir, fontSize = 13.5.sp, lineHeight = 21.sp, color = primaryText)
+            if (showSingleLabel) MealBlock("Elmalılı Hamdi Yazır", ayah.yazir, primaryText, secondaryText, mealFontSizeSp)
+            else Text(text = ayah.yazir, fontSize = mealFontSizeSp.sp, lineHeight = lineH, color = primaryText)
         }
         MealSource.VAKFI -> {
-            if (showSingleLabel) MealBlock("Türkiye Diyanet Vakfı", ayah.vakfi, primaryText, secondaryText)
-            else Text(text = ayah.vakfi, fontSize = 13.5.sp, lineHeight = 21.sp, color = primaryText)
+            if (showSingleLabel) MealBlock("Türkiye Diyanet Vakfı", ayah.vakfi, primaryText, secondaryText, mealFontSizeSp)
+            else Text(text = ayah.vakfi, fontSize = mealFontSizeSp.sp, lineHeight = lineH, color = primaryText)
         }
         MealSource.ALL -> {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                MealBlock("Diyanet İşleri", ayah.diyanet, primaryText, secondaryText)
-                MealBlock("Elmalılı Hamdi Yazır", ayah.yazir, primaryText, secondaryText)
-                MealBlock("Türkiye Diyanet Vakfı", ayah.vakfi, primaryText, secondaryText)
+                MealBlock("Diyanet İşleri", ayah.diyanet, primaryText, secondaryText, mealFontSizeSp)
+                MealBlock("Elmalılı Hamdi Yazır", ayah.yazir, primaryText, secondaryText, mealFontSizeSp)
+                MealBlock("Türkiye Diyanet Vakfı", ayah.vakfi, primaryText, secondaryText, mealFontSizeSp)
             }
         }
     }
@@ -3803,10 +3968,26 @@ private fun buildSurahSegments(ayahs: List<QuranAyah>, surahMap: Map<Int, QuranS
 }
 
 @Composable
-private fun MealBlock(author: String, text: String, textColor: Color, subColor: Color) {
+private fun MealBlock(
+    author: String,
+    text: String,
+    textColor: Color,
+    subColor: Color,
+    mealFontSizeSp: Float = 13.5f
+) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(text = author, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = subColor)
-        Text(text = text, fontSize = 13.5.sp, lineHeight = 20.sp, color = textColor)
+        Text(
+            text = author,
+            fontSize = (mealFontSizeSp * 0.78f).coerceIn(10f, 16f).sp,
+            fontWeight = FontWeight.Bold,
+            color = subColor
+        )
+        Text(
+            text = text,
+            fontSize = mealFontSizeSp.sp,
+            lineHeight = (mealFontSizeSp * 1.48f).sp,
+            color = textColor
+        )
     }
 }
 

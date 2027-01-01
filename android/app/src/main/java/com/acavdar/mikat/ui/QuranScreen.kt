@@ -2952,6 +2952,46 @@ private fun SingleScreenMushafPage(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // Sol taraf: Oynat/Durdur (Play) + Meal
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Surface(
+                                        onClick = onTogglePlayback,
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isAudioActive) Color(0xFFC62828) else cursorColor,
+                                        modifier = Modifier.size(btnSize)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (isAudioActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                                contentDescription = if (isAudioActive) "Durdur" else "Dinle",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(23.dp)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = onToggleMeal,
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = accentColor.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.1.dp, accentColor.copy(alpha = 0.55f)),
+                                        modifier = Modifier.height(btnSize).widthIn(min = 52.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 9.dp)) {
+                                            Text(
+                                                text = "Meal",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = accentColor,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                                // Sağ taraf: A- / A+ + Ayraç + Küçült
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -2978,44 +3018,7 @@ private fun SingleScreenMushafPage(
                                             Text("A+", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
                                         }
                                     }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Surface(
-                                        onClick = onTogglePlayback,
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isAudioActive) Color(0xFFC62828) else cursorColor,
-                                        modifier = Modifier.size(btnSize)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (isAudioActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                                contentDescription = if (isAudioActive) "Durdur" else "Dinle",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(23.dp)
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        onClick = onToggleMeal,
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = accentColor.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.1.dp, accentColor.copy(alpha = 0.55f)),
-                                        modifier = Modifier.height(btnSize).widthIn(min = 50.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                                            Text(
-                                                text = IkraI18n.pick(lang, "Meal", "Meal"),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = accentColor,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
+                                    Spacer(Modifier.width(3.dp))
                                     Surface(
                                         onClick = onSingleBookmarkAction,
                                         shape = RoundedCornerShape(10.dp),
@@ -3304,6 +3307,45 @@ private fun SinglePageAyahByAyahMealView(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // Sol taraf: Oynat/Durdur (Play) + Meal ✕
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Surface(
+                                        onClick = onTogglePlayback,
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isAudioActive) Color(0xFFC62828) else cursorColor,
+                                        modifier = Modifier.size(btnSize)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (isAudioActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                                contentDescription = if (isAudioActive) "Durdur" else "Dinle",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(23.dp)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        onClick = onToggleMeal,
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = accentColor,
+                                        modifier = Modifier.height(btnSize).widthIn(min = 56.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 9.dp)) {
+                                            Text(
+                                                text = "Meal ✕",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                                // Sağ taraf: A- / A+ + Ayraç + Küçült
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -3330,43 +3372,7 @@ private fun SinglePageAyahByAyahMealView(
                                             Text("A+", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
                                         }
                                     }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Surface(
-                                        onClick = onTogglePlayback,
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isAudioActive) Color(0xFFC62828) else cursorColor,
-                                        modifier = Modifier.size(btnSize)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (isAudioActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                                contentDescription = if (isAudioActive) "Durdur" else "Dinle",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(23.dp)
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        onClick = onToggleMeal,
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = accentColor,
-                                        modifier = Modifier.height(btnSize).widthIn(min = 54.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                                            Text(
-                                                text = IkraI18n.pick(lang, "Meal ✕", "Hide"),
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = Color.White,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
-                                    }
+                                    Spacer(Modifier.width(3.dp))
                                     Surface(
                                         onClick = onSingleBookmarkAction,
                                         shape = RoundedCornerShape(10.dp),

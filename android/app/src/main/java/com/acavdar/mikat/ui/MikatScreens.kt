@@ -2143,64 +2143,36 @@ private fun SettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Dil / Language Seçici (Türkçe / English)
+                // Üst Çubukta Canlı Geri Sayım
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = cs.primary.copy(alpha = 0.08f),
                     border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Dil / Language",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = cs.primary
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            AppLanguage.entries.forEach { optionLang ->
-                                val selected = prefs.appLanguage == optionLang
-                                Surface(
-                                    onClick = { onUpdate(prefs.copy(appLanguage = optionLang)) },
-                                    shape = CircleShape,
-                                    color = if (selected) cs.primary else cs.surface,
-                                    border = BorderStroke(1.dp, if (selected) cs.primary else extras.border),
-                                    modifier = Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(vertical = 6.dp)) {
-                                        Text(
-                                            text = if (optionLang == AppLanguage.TR) "🇹🇷 Türkçe" else "🇬🇧 English",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (selected) Color.White else cs.onSurface
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = cs.primary.copy(alpha = 0.18f), modifier = Modifier.padding(top = 4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = IkraI18n.pick(lang, "Üst Çubukta Canlı Geri Sayım", "Status Bar Live Countdown"),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp
-                                )
-                                Text(
-                                    text = IkraI18n.pick(lang, "Kilit ekranı ve bildirim çubuğunda kalan süreyi gösterir", "Shows remaining time on lock screen & status bar"),
-                                    fontSize = 10.5.sp,
-                                    color = cs.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = prefs.ongoingCountdownNotification,
-                                onCheckedChange = { onUpdate(prefs.copy(ongoingCountdownNotification = it)) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Üst Çubukta Canlı Geri Sayım",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                            Text(
+                                text = "Kilit ekranı ve bildirim çubuğunda kalan süreyi gösterir",
+                                fontSize = 10.5.sp,
+                                color = cs.onSurfaceVariant
                             )
                         }
+                        Switch(
+                            checked = prefs.ongoingCountdownNotification,
+                            onCheckedChange = { onUpdate(prefs.copy(ongoingCountdownNotification = it)) }
+                        )
                     }
                 }
 

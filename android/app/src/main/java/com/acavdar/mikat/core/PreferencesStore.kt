@@ -223,9 +223,7 @@ class PreferencesStore(context: Context) {
 
         val hatimLists = parseHatimLists(prefs.getString("hatim_lists_json", null), hatimSet)
 
-        val appLang = runCatching {
-            AppLanguage.valueOf(prefs.getString("app_lang", AppLanguage.TR.name)!!)
-        }.getOrDefault(AppLanguage.TR)
+        val appLang = AppLanguage.TR
 
         return AppPreferences(
             location = location,

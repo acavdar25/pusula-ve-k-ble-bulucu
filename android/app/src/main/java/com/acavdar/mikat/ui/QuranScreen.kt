@@ -326,7 +326,7 @@ fun QuranTabScreen(
             initialMushafPage = initialMushafPage,
             jumpSurah = jumpSurah,
             jumpAyah = jumpAyah,
-            isJuzMode = target is ReaderTarget.Juz,
+            isJuzMode = target is ReaderTarget.Juz || target is ReaderTarget.Page,
             activeHatim = targetHatim,
             onToggleJuzInHatim = { juzNum ->
                 val updated = hatimLists.map { h ->
@@ -336,6 +336,14 @@ fun QuranTabScreen(
                     } else h
                 }
                 updateHatimLists(updated)
+            },
+            onMarkJuzCompleted = { juzNum ->
+                if (juzNum in 1..30 && juzNum !in targetHatim.completedJuz) {
+                    val updated = hatimLists.map { h ->
+                        if (h.id == targetHatim.id) h.copy(completedJuz = h.completedJuz + juzNum) else h
+                    }
+                    updateHatimLists(updated)
+                }
             },
             mushafFont = mushafFont,
             prefs = prefs,
@@ -832,7 +840,15 @@ fun QuranTabScreen(
                                 for (juz in rowItems) {
                                     val isDone = juz.juzNumber in primaryHatimDone
                                     Surface(
-                                        onClick = { openReader(ReaderTarget.Juz(juz.juzNumber)) },
+                                        onClick = {
+                                            if (!isDone) {
+                                                val primaryId = hatimLists.first().id
+                                                updateHatimLists(hatimLists.map { h ->
+                                                    if (h.id == primaryId) h.copy(completedJuz = h.completedJuz + juz.juzNumber) else h
+                                                })
+                                            }
+                                            openReader(ReaderTarget.Juz(juz.juzNumber))
+                                        },
                                         shape = RoundedCornerShape(14.dp),
                                         color = if (isDone) cs.primary.copy(alpha = 0.08f) else cs.surface,
                                         border = BorderStroke(1.dp, if (isDone) cs.primary.copy(alpha = 0.45f) else extras.border),
@@ -861,18 +877,31 @@ fun QuranTabScreen(
                                                         )
                                                     }
                                                 }
-                                                Text(
-                                                    text = "S. ${juz.startPage}",
-                                                    fontSize = 10.5.sp,
-                                                    fontFamily = FontFamily.Monospace,
-                                                    color = cs.onSurfaceVariant
-                                                )
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "S. ${juz.startPage}",
+                                                        fontSize = 10.5.sp,
+                                                        fontFamily = FontFamily.Monospace,
+                                                        color = if (isDone) cs.primary else cs.onSurfaceVariant
+                                                    )
+                                                    if (isDone) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.CheckCircle,
+                                                            contentDescription = "Tamamlandı",
+                                                            tint = cs.primary,
+                                                            modifier = Modifier.size(15.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                             Text(
                                                 text = "${juz.juzNumber}. Cüz",
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 14.sp,
-                                                color = cs.onSurface
+                                                color = if (isDone) cs.primary else cs.onSurface
                                             )
                                             Text(
                                                 text = "${juz.startSurahNameTr} ${juz.startAyah}",
@@ -899,7 +928,15 @@ fun QuranTabScreen(
                         itemsIndexed(juzList, key = { _, j -> j.juzNumber }) { _, juz ->
                             val isDone = juz.juzNumber in primaryHatimDone
                             Surface(
-                                onClick = { openReader(ReaderTarget.Juz(juz.juzNumber)) },
+                                onClick = {
+                                    if (!isDone) {
+                                        val primaryId = hatimLists.first().id
+                                        updateHatimLists(hatimLists.map { h ->
+                                            if (h.id == primaryId) h.copy(completedJuz = h.completedJuz + juz.juzNumber) else h
+                                        })
+                                    }
+                                    openReader(ReaderTarget.Juz(juz.juzNumber))
+                                },
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (isDone) cs.primary.copy(alpha = 0.08f) else cs.surface,
                                 border = BorderStroke(1.dp, if (isDone) cs.primary.copy(alpha = 0.45f) else extras.border),
@@ -932,7 +969,12 @@ fun QuranTabScreen(
                                             }
                                         }
                                         Column {
-                                            Text("${juz.juzNumber}. Cüz", fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+                                            Text(
+                                                text = "${juz.juzNumber}. Cüz",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.5.sp,
+                                                color = if (isDone) cs.primary else cs.onSurface
+                                            )
                                             Text(
                                                 text = "${juz.startSurahNameTr} ${juz.startAyah}. ayetten • Sayfa ${juz.startPage}",
                                                 fontSize = 11.5.sp,
@@ -1278,13 +1320,21 @@ fun QuranTabScreen(
     }
 
     if (showGoToPageDialog) {
+        val primaryHatim = hatimLists.first()
         GoToMushafPageDialog(
             initialText = goToPageText,
             allPagesMap = allPagesMap,
+            completedJuz = primaryHatim.completedJuz,
             lang = lang,
             onDismiss = { showGoToPageDialog = false },
             onConfirm = { p ->
                 showGoToPageDialog = false
+                val targetJuz = allPagesMap[p]?.juzNumber
+                if (targetJuz != null && targetJuz in 1..30 && targetJuz !in primaryHatim.completedJuz) {
+                    updateHatimLists(hatimLists.map { h ->
+                        if (h.id == primaryHatim.id) h.copy(completedJuz = h.completedJuz + targetJuz) else h
+                    })
+                }
                 openReader(ReaderTarget.Page(p))
             }
         )
@@ -1503,6 +1553,7 @@ private fun ThemeSymbolStrip(
 private fun GoToMushafPageDialog(
     initialText: String,
     allPagesMap: Map<Int, MushafPageGroup>,
+    completedJuz: Set<Int> = emptySet(),
     lang: AppLanguage,
     onDismiss: () -> Unit,
     onConfirm: (Int) -> Unit
@@ -1570,19 +1621,31 @@ private fun GoToMushafPageDialog(
                 ) {
                     (1..30).forEach { j ->
                         val isSel = j == selectedJuz
+                        val isDone = j in completedJuz
+                        val chipBg = when {
+                            isSel -> cs.primary
+                            isDone -> cs.primary.copy(alpha = 0.16f)
+                            else -> cs.surfaceVariant.copy(alpha = 0.6f)
+                        }
+                        val chipFg = when {
+                            isSel -> Color.White
+                            isDone -> cs.primary
+                            else -> cs.onSurface
+                        }
                         Surface(
                             onClick = {
                                 selectedJuz = j
                                 pagesByJuz[j]?.firstOrNull()?.let { text = it.toString() }
                             },
                             shape = CircleShape,
-                            color = if (isSel) cs.primary else cs.surfaceVariant.copy(alpha = 0.6f)
+                            color = chipBg,
+                            border = if (isDone && !isSel) BorderStroke(1.dp, cs.primary.copy(alpha = 0.5f)) else null
                         ) {
                             Text(
-                                text = "$j. Cüz",
+                                text = if (isDone) "$j. Cüz ✓" else "$j. Cüz",
                                 fontSize = 11.5.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSel) Color.White else cs.onSurface,
+                                fontWeight = if (isSel || isDone) FontWeight.Bold else FontWeight.Medium,
+                                color = chipFg,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
@@ -1668,6 +1731,7 @@ private fun QuranReaderView(
     isJuzMode: Boolean,
     activeHatim: HatimList,
     onToggleJuzInHatim: (Int) -> Unit,
+    onMarkJuzCompleted: (Int) -> Unit = {},
     mushafFont: FontFamily,
     prefs: AppPreferences,
     isFullscreen: Boolean,
@@ -2666,8 +2730,8 @@ private fun QuranReaderView(
                 }
             }
 
-            // Cüz modundaysa geçerli cüzü hızlıca Hatim listesine işaretleme rozeti
-            if (isJuzMode && !isFullscreen) {
+            // Geçerli cüzün Hatim / tamamlanma tik rozeti (Cüzle gidilince otomatik yeşil + ✓ yanar; dokunarak değiştirilebilir)
+            if (!isFullscreen) {
                 Spacer(Modifier.width(7.dp))
                 val done = currentJuzNum in activeHatim.completedJuz
                 Surface(
@@ -2676,7 +2740,8 @@ private fun QuranReaderView(
                         onToggleJuzInHatim(currentJuzNum)
                     },
                     shape = CircleShape,
-                    color = if (done) cs.primary else cs.primary.copy(alpha = 0.12f)
+                    color = if (done) cs.primary else cs.primary.copy(alpha = 0.12f),
+                    border = if (!done) BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)) else null
                 ) {
                     Text(
                         text = if (done) "$currentJuzNum. Cüz ✓" else "Cüz ✓",
@@ -2694,11 +2759,14 @@ private fun QuranReaderView(
         GoToMushafPageDialog(
             initialText = currentMushafPageNum.toString(),
             allPagesMap = allPagesMap,
+            completedJuz = activeHatim.completedJuz,
             lang = lang,
             onDismiss = { showGoToPageDialog = false },
             onConfirm = { pg ->
                 showGoToPageDialog = false
                 val safePg = pg.coerceIn(1, 604)
+                val targetJuz = allPagesMap[safePg]?.juzNumber ?: currentJuzNum
+                onMarkJuzCompleted(targetJuz)
                 scope.launch { mushafPagerState.scrollToPage((safePg - 1).coerceIn(0, 603)) }
             }
         )
@@ -4377,17 +4445,24 @@ private fun JustifiedMushafSegmentCanvas(
         }
         val activeLine = activeToken?.let { paragraph.lines.getOrNull(it.lineIndex) }
 
-        val targetRect = remember(activeToken, activeLine) {
+        val extraBottomPx = with(density) { 3.5.dp.toPx() }
+        fun lineVerticalBand(ln: MushafPlacedLine): Pair<Float, Float> {
+            val lineH = (ln.bottomPx - ln.topPx).coerceAtLeast(18f)
+            val top = (ln.topPx + lineH * 0.08f).coerceAtLeast(0f)
+            val maxTokBottom = ln.tokens.maxOfOrNull { it.bottomPx } ?: ln.bottomPx
+            val bottom = (maxOf(ln.bottomPx, maxTokBottom) + extraBottomPx).coerceAtLeast(top + 18f)
+            return top to bottom
+        }
+
+        val targetRect = remember(activeToken, activeLine, extraBottomPx) {
             val tok = activeToken ?: return@remember null
             val ln = activeLine ?: return@remember null
-            val lineH = (ln.bottomPx - ln.topPx).coerceAtLeast(18f)
-            val topTrim = lineH * 0.08f
-            val bottomEdge = maxOf(ln.bottomPx, tok.bottomPx)
+            val (bandTop, bandBottom) = lineVerticalBand(ln)
             androidx.compose.ui.geometry.Rect(
                 left = tok.leftPx,
-                top = ln.topPx + topTrim,
+                top = bandTop,
                 right = tok.rightPx.coerceAtLeast(tok.leftPx + 14f),
-                bottom = bottomEdge.coerceAtLeast(ln.topPx + 18f)
+                bottom = bandBottom
             )
         }
 
@@ -4411,7 +4486,7 @@ private fun JustifiedMushafSegmentCanvas(
             label = "mAlpha"
         )
 
-        val totalHeightDp = with(density) { paragraph.totalHeightPx.toDp() } + 5.dp
+        val totalHeightDp = with(density) { paragraph.totalHeightPx.toDp() } + 6.dp
 
         Canvas(
             modifier = Modifier
@@ -4423,14 +4498,13 @@ private fun JustifiedMushafSegmentCanvas(
                     }
                 }
         ) {
-            val bgPadX = 2.5.dp.toPx()
-            val bgCorner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+            val bgPadX = 3.dp.toPx()
+            val sharedCorner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
 
-            // 1) Kesintisiz ayet arka plan vurgusu (kelimeler ve boşluklar boyunca tek parça!)
+            // 1) Kesintisiz ayet arka plan vurgusu (üst ve alt sınırları takip imleciyle birebir örtüşür!)
             for (line in paragraph.lines) {
-                val lineVTrim = (line.bottomPx - line.topPx) * 0.08f
-                val bandTop = line.topPx + lineVTrim
-                val bandHeight = (line.bottomPx - line.topPx - lineVTrim * 1.4f).coerceAtLeast(16f)
+                val (bandTop, bandBottom) = lineVerticalBand(line)
+                val bandHeight = (bandBottom - bandTop).coerceAtMost((size.height - bandTop).coerceAtLeast(16f))
 
                 var i = 0
                 while (i < line.tokens.size) {
@@ -4453,7 +4527,7 @@ private fun JustifiedMushafSegmentCanvas(
                             color = bgColor,
                             topLeft = Offset(runLeft, bandTop),
                             size = Size((runRight - runLeft).coerceAtLeast(8f), bandHeight),
-                            cornerRadius = bgCorner
+                            cornerRadius = sharedCorner
                         )
                     }
                     i = j + 1
@@ -4462,16 +4536,14 @@ private fun JustifiedMushafSegmentCanvas(
 
             val showCursor = animAlpha > 0.01f && ref != null
             val cursorPadX = 3.dp.toPx()
-            val cursorPadTop = 1.dp.toPx()
-            val cursorPadBottom = 4.dp.toPx()
-            val cursorCorner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+            val cursorCorner = sharedCorner
             val cursorTopLeft = if (showCursor) {
-                Offset((animLeft - cursorPadX).coerceAtLeast(0f), (animTop - cursorPadTop).coerceAtLeast(0f))
+                Offset((animLeft - cursorPadX).coerceAtLeast(0f), animTop.coerceAtLeast(0f))
             } else Offset.Zero
             val cursorBoxSize = if (showCursor) {
                 Size(
                     width = (animWidth + cursorPadX * 2f).coerceAtMost((size.width - cursorTopLeft.x).coerceAtLeast(14f)),
-                    height = (animHeight + cursorPadTop + cursorPadBottom).coerceAtMost((size.height - cursorTopLeft.y).coerceAtLeast(16f))
+                    height = animHeight.coerceAtMost((size.height - cursorTopLeft.y).coerceAtLeast(16f))
                 )
             } else Size.Zero
 

@@ -135,9 +135,9 @@ data class RichHadith(
  */
 object QuranRepository {
 
-    const val SUBHANEKE_REFRAIN_AR = "سُبْحَانَكَ يَا اَللّٰهُ تَعَالَيْتَ يَا رَحْمٰنُ اَجِرْنَا مِنَ النَّارِ بِعَفْوِكَ يَا رَحْمٰنُ"
-    const val SUBHANEKE_REFRAIN_TR = "Sübhâneke yâ Allâh, teâleyte yâ Rahmân, ecirnâ mine'n-nâr bi-afvike yâ Rahmân."
-    const val SUBHANEKE_REFRAIN_MEAL = "Bütün kusurlardan münezzehsin ey Allah! Yücesin ey Rahmân! Affınla bizi Cehennem ateşinden koru ey Rahmân!"
+    const val SUBHANEKE_REFRAIN_AR = "سُبْحَانَكَ يَا لَٓا اِلٰهَ اِلَّٓا اَنْتَ الْاَمَانَ الْاَمَانَ خَلِّصْنَا مِنَ النَّارِ"
+    const val SUBHANEKE_REFRAIN_TR = "Sübhâneke yâ lâ ilâhe illâ ente'l-emâne'l-emâne hallisnâ mine'n-nâr."
+    const val SUBHANEKE_REFRAIN_MEAL = "Bütün kusurlardan münezzehsin, Senden başka ilâh yok! Emân ver bize, bizi Cehennem ateşinden kurtar."
 
     /** Günlük pratik okuma için Küçük Cevşen seçme bâbları (12 faziletli bâb + Hatim Duası) */
     val smallCevsenBabNumbers: List<Int> = listOf(1, 2, 10, 15, 25, 36, 47, 55, 70, 88, 99, 100, 101)
@@ -740,12 +740,72 @@ object QuranRepository {
         return cache[key] ?: cache["sabah"] ?: emptyList()
     }
 
+    @Volatile private var buyukCevsenCache: List<BuyukCevsenBookSection>? = null
+
+    @Synchronized
+    fun loadBuyukCevsen(context: Context): List<BuyukCevsenBookSection> {
+        buyukCevsenCache?.let { return it }
+        val arr = JSONArray(readJsonAsset(context, "data/buyuk_cevsen_full.json"))
+        val out = ArrayList<BuyukCevsenBookSection>(arr.length())
+        for (i in 0 until arr.length()) {
+            val so = arr.getJSONObject(i)
+            val pArr = so.getJSONArray("pages")
+            val pages = ArrayList<BuyukCevsenPage>(pArr.length())
+            for (j in 0 until pArr.length()) {
+                val po = pArr.getJSONObject(j)
+                val iArr = po.getJSONArray("items")
+                val rows = ArrayList<BuyukCevsenRow>(iArr.length())
+                for (k in 0 until iArr.length()) {
+                    val ro = iArr.getJSONObject(k)
+                    rows.add(
+                        BuyukCevsenRow(
+                            arabic = ro.optString("ar", ""),
+                            translit = ro.optString("tr", ""),
+                            meaning = ro.optString("me", ""),
+                            isHeader = ro.optInt("h", 0) == 1
+                        )
+                    )
+                }
+                pages.add(BuyukCevsenPage(pageNumber = po.optInt("p", j + 1), rows = rows))
+            }
+            out.add(
+                BuyukCevsenBookSection(
+                    id = so.optString("id", "sec_$i"),
+                    title = so.optString("title", ""),
+                    subtitle = so.optString("sub", ""),
+                    pages = pages
+                )
+            )
+        }
+        buyukCevsenCache = out
+        return out
+    }
+
     private fun jsonStrList(arr: JSONArray): List<String> {
         val list = ArrayList<String>(arr.length())
         for (i in 0 until arr.length()) list.add(arr.getString(i))
         return list
     }
 }
+
+data class BuyukCevsenRow(
+    val arabic: String,
+    val translit: String,
+    val meaning: String,
+    val isHeader: Boolean = false
+)
+
+data class BuyukCevsenPage(
+    val pageNumber: Int,
+    val rows: List<BuyukCevsenRow>
+)
+
+data class BuyukCevsenBookSection(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val pages: List<BuyukCevsenPage>
+)
 
 data class TesbihatEntry(
     val id: String,

@@ -5,6 +5,7 @@ import java.time.LocalDate
 
 enum class SoundCategory(val titleTr: String) {
     EZAN_UZUN("5 Vakit İstanbul Makamı (Uzun Ezanlar)"),
+    EZAN_HAFIZ_UZUN("Seçkin Hafızlar & Haremeyn (Uzun Ezanlar)"),
     EZAN_KISA("Kısa Ezanlar (Tekbir + Lâ ilâhe illallâh)"),
     CREATIVE_TONE("Yaratıcı & Duygusal Bildirim Sesleri"),
     SYSTEM("Sistem Modları")
@@ -13,7 +14,8 @@ enum class SoundCategory(val titleTr: String) {
 /**
  * Her vakit ve akıllı bildirimler için bağımsız olarak seçilebilen:
  * - 5 Vakit İstanbul Makamı Stüdyo Uzun Ezanları (Saba, Uşşak, Rast, Segâh, Hicaz)
- * - 3 Onaylı Kısa Ezan (İstanbul Segâh, Mişari el-Afasi, İslam Subhi)
+ * - 7 Seçkin Hafız & Haremeyn Uzun Ezanı (Mişari, Mişari Sabah, Nâsır el-Katâmî, Yâsir ed-Devserî, Mekke, Abdülbâsıt, Vedî el-Yemenî)
+ * - 8 Onaylı Kısa Ezan (İstanbul Segâh, Mişari, İslam Subhi, Katâmî, Devserî, Mekke, Abdülbâsıt, Vedî el-Yemenî)
  * - 9 Yaratıcı & Duygusal Bildirim Sesi + 3 Sistem Modu
  */
 enum class SoundOption(
@@ -30,12 +32,26 @@ enum class SoundOption(
     EZAN_IST_AKSAM_UZUN("İstanbul Akşam Ezanı (Segâh)", "İst. Segâh", "Akşam vakti Segâh makamı • Tam (2:24)", SoundCategory.EZAN_UZUN, "ezan_ist_aksam_uzun"),
     EZAN_IST_YATSI_UZUN("İstanbul Yatsı Ezanı (Hicaz)", "İst. Hicaz", "Gece vakti Hicaz makamı • Tam (4:54)", SoundCategory.EZAN_UZUN, "ezan_ist_yatsi_uzun"),
 
-    // 2) Kısa Ezanlar ("Allâhü Ekber Allâhü Ekber … Lâ ilâhe illallâh")
-    EZAN_KISA_SEGAH("İstanbul Segâh Kısa Ezan", "Kısa Segâh", "İstanbul makamı • 19 sn", SoundCategory.EZAN_KISA, "ezan_kisa_segah"),
-    EZAN_KISA_MISHARY("Mişari el-Afasi Kısa Ezan", "Kısa Mişari", "Duygusal stüdyo finali • 24 sn", SoundCategory.EZAN_KISA, "ezan_kisa_mishary"),
-    EZAN_KISA_SOBHI("Şeyh İslam Subhi Kısa Ezan", "Kısa İ. Subhi", "Çok içli ve sakin • 23 sn", SoundCategory.EZAN_KISA, "ezan_kisa_sobhi"),
+    // 2) Seçkin Hafızlar & Haremeyn Uzun Ezanlar
+    EZAN_MISHARY_UZUN("Mişari el-Afâsî (Uzun Ezan)", "Mişari Uzun", "Kuveyt • Çok içten ve duygulu tam ezan (4:13)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_mishary_uzun"),
+    EZAN_MISHARY_SABAH_UZUN("Mişari el-Afâsî Sabah (Uzun)", "Mişari Sabah", "Essalâtü hayrun mine'n-nevm • Tam (4:45)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_mishary_sabah_uzun"),
+    EZAN_QATAMI_UZUN("Nâsır el-Katâmî (Uzun Ezan)", "Katâmî Uzun", "İçli, yalın ve kalbe dokunan okuyuş (2:12)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_qatami_uzun"),
+    EZAN_DOSARI_UZUN("Yâsir ed-Devserî (Uzun Ezan)", "Devserî Uzun", "Kâbe imamı • Derin ve huşulu tam ezan (2:55)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_dosari_uzun"),
+    EZAN_MEKKE_UZUN("Mekke-i Mükerreme • Ali Molla", "Mekke Uzun", "Mescid-i Haram efsane müezzini • Tam (4:00)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_mekke_uzun"),
+    EZAN_ABDULBASIT_UZUN("Abdülbâsıt Abdüssamed (Uzun)", "Abdülbâsıt", "Mısır • Efsanevi içten ve berrak seda (3:07)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_abdulbasit_uzun"),
+    EZAN_WADI_UZUN("Vedî el-Yemenî (Uzun Ezan)", "V. Yemenî", "Huzur veren, içli ve yumuşak okuyuş (3:18)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_wadi_uzun"),
 
-    // 3) Yaratıcı & Duygusal Bildirim Sesleri
+    // 3) Kısa Ezanlar ("Allâhü Ekber Allâhü Ekber … Lâ ilâhe illallâh")
+    EZAN_KISA_MISHARY("Mişari el-Afâsî Kısa Ezan", "Kısa Mişari", "Duygusal stüdyo finali • 25 sn", SoundCategory.EZAN_KISA, "ezan_kisa_mishary"),
+    EZAN_KISA_SOBHI("Şeyh İslam Subhi Kısa Ezan", "Kısa İ. Subhi", "Çok içli ve sakin • 23 sn", SoundCategory.EZAN_KISA, "ezan_kisa_sobhi"),
+    EZAN_KISA_QATAMI("Nâsır el-Katâmî Kısa Ezan", "Kısa Katâmî", "İçten final tekbiri • 21 sn", SoundCategory.EZAN_KISA, "ezan_kisa_qatami"),
+    EZAN_KISA_DOSARI("Yâsir ed-Devserî Kısa Ezan", "Kısa Devserî", "Huşulu Kâbe finali • 33 sn", SoundCategory.EZAN_KISA, "ezan_kisa_dosari"),
+    EZAN_KISA_MEKKE("Mekke (Ali Molla) Kısa Ezan", "Kısa Mekke", "Mescid-i Haram finali • 28 sn", SoundCategory.EZAN_KISA, "ezan_kisa_mekke"),
+    EZAN_KISA_ABDULBASIT("Abdülbâsıt Kısa Ezan", "Kısa A.Bâsıt", "Efsanevi Mısır finali • 23 sn", SoundCategory.EZAN_KISA, "ezan_kisa_abdulbasit"),
+    EZAN_KISA_WADI("Vedî el-Yemenî Kısa Ezan", "Kısa Yemenî", "Sakin ve içli final • 31 sn", SoundCategory.EZAN_KISA, "ezan_kisa_wadi"),
+    EZAN_KISA_SEGAH("İstanbul Segâh Kısa Ezan", "Kısa Segâh", "İstanbul makamı • 20 sn", SoundCategory.EZAN_KISA, "ezan_kisa_segah"),
+
+    // 4) Yaratıcı & Duygusal Bildirim Sesleri
     TON_TEKBIR_MISHARY("Mişari Kısa Tekbir", "Mişari Tekbir", "Stüdyo “Allâhü Ekber” çağrısı • 5 sn", SoundCategory.CREATIVE_TONE, "ton_tekbir_mishary"),
     TON_TEKBIR_MEKKE("Kâbe Kısa Tekbir", "Kâbe Tekbir", "Mekke “Allâhü Ekber” çağrısı • 7 sn", SoundCategory.CREATIVE_TONE, "ton_tekbir_mekke"),
     TON_NEY_SABA("Gerçek Türk Neyi (Saba)", "Türk Neyi", "Duygusal stüdyo Saba Ney taksimi • 7 sn", SoundCategory.CREATIVE_TONE, "ton_ney_saba"),
@@ -46,12 +62,12 @@ enum class SoundOption(
     TON_SU_KASE("Su Damlası & Huzur Kâsesi", "Su & Kâse", "Sakin su damlası ve bakır kâse • 5 sn", SoundCategory.CREATIVE_TONE, "ton_su_kase"),
     TON_SADIRVAN_HUZUR("Avlu Şadırvanı & Kubbe Çanı", "Şadırvan", "Cami avlusu su şırıltısı ve kubbe akoru • 5 sn", SoundCategory.CREATIVE_TONE, "ton_sadirvan_huzur"),
 
-    // 4) Sistem Modları
+    // 5) Sistem Modları
     SYSTEM_DEFAULT("Telefon Bildirim Sesi", "Telefon Sesi", "Cihazın varsayılan bildirim tonu", SoundCategory.SYSTEM, null),
     VIBRATE_ONLY("Sadece Titreşim", "Titreşim", "Ses çalmadan güçlü titreşimle uyar", SoundCategory.SYSTEM, null),
     SILENT("Sessiz (Görsel Bildirim)", "Sessiz", "Ses ve titreşim olmadan sessiz bildirim", SoundCategory.SYSTEM, null);
 
-    val isLongAdhan: Boolean get() = category == SoundCategory.EZAN_UZUN
+    val isLongAdhan: Boolean get() = category == SoundCategory.EZAN_UZUN || category == SoundCategory.EZAN_HAFIZ_UZUN
     val usesMediaFile: Boolean get() = rawName != null
 
     companion object {
@@ -97,6 +113,10 @@ data class AppPreferences(
     ),
     val prayerSounds: Map<PrayerKey, SoundOption> = SoundOption.defaultPrayerSounds,
     val smartAlertSound: SoundOption = SoundOption.TON_UD_TAKSIM,
+    val preAlertSound: SoundOption = SoundOption.TON_UD_TAKSIM,
+    val kerahatExitSound: SoundOption = SoundOption.TON_NEY_SABA,
+    val fridayReminderSound: SoundOption = SoundOption.TON_KANUN_SEHER,
+    val volumeDownStopsEzan: Boolean = true,
     val preAlertMinutes: Int = 0,
     val kerahatExitAlertEnabled: Boolean = true,
     val fridayReminderEnabled: Boolean = true,
@@ -111,7 +131,7 @@ data class AppPreferences(
     val kazaDailyGoal: Int = 5,
     val kazaTodayDone: Int = 0,
     val kazaTodayDate: String = LocalDate.now().toString(),
-    // v3.0.0–v3.3.0 Kur'an, Hatim, Cevşen, Esmâ ve Sünnet Oruç tercihleri
+    // v3.0.0–v3.8.0 Kur'an, Hatim, Cevşen, Büyük Cevşen, Esmâ ve Sünnet Oruç tercihleri
     val quranBookmarkSurah: Int = 0,
     val quranBookmarkAyah: Int = 0,
     val quranReadMode: QuranReadMode = QuranReadMode.MUSHAF,
@@ -124,7 +144,10 @@ data class AppPreferences(
     val quranReciter: QuranReciter = QuranReciter.ALAFASY,
     val hatimCompletedJuz: Set<Int> = emptySet(),
     val hatimLists: List<HatimList> = listOf(HatimList(id = "default", name = "Benim Hatmim")),
-    val cevsenBookmarkBab: Int = 1,
+    val cevsenBookmarkBab: Int = 0,
+    val cevsenBabsPerPage: Int = 2,
+    val buyukCevsenBookmarkSection: String = "",
+    val buyukCevsenBookmarkPage: Int = 1,
     val sunnahFastReminder: Boolean = false,
     val ongoingCountdownNotification: Boolean = true,
     val customZikirArabic: String? = null,
@@ -176,6 +199,15 @@ class PreferencesStore(context: Context) {
         val smartAlertSound = runCatching {
             SoundOption.valueOf(prefs.getString("smart_alert_sound_v3", SoundOption.TON_UD_TAKSIM.name)!!)
         }.getOrDefault(SoundOption.TON_UD_TAKSIM)
+        val preAlertSound = runCatching {
+            SoundOption.valueOf(prefs.getString("pre_alert_sound_v3", smartAlertSound.name)!!)
+        }.getOrDefault(smartAlertSound)
+        val kerahatExitSound = runCatching {
+            SoundOption.valueOf(prefs.getString("kerahat_exit_sound_v3", SoundOption.TON_NEY_SABA.name)!!)
+        }.getOrDefault(SoundOption.TON_NEY_SABA)
+        val fridayReminderSound = runCatching {
+            SoundOption.valueOf(prefs.getString("friday_reminder_sound_v3", SoundOption.TON_KANUN_SEHER.name)!!)
+        }.getOrDefault(SoundOption.TON_KANUN_SEHER)
 
         val alarmStrings = prefs.getStringSet("alarms", null)
         val alarms = if (alarmStrings != null) {
@@ -237,6 +269,10 @@ class PreferencesStore(context: Context) {
             enabledAlarms = alarms,
             prayerSounds = prayerSounds,
             smartAlertSound = smartAlertSound,
+            preAlertSound = preAlertSound,
+            kerahatExitSound = kerahatExitSound,
+            fridayReminderSound = fridayReminderSound,
+            volumeDownStopsEzan = prefs.getBoolean("vol_down_stops_ezan", true),
             preAlertMinutes = prefs.getInt("pre_alert_min", 0),
             kerahatExitAlertEnabled = prefs.getBoolean("kerahat_exit_alert", true),
             fridayReminderEnabled = prefs.getBoolean("friday_reminder", true),
@@ -264,7 +300,10 @@ class PreferencesStore(context: Context) {
             quranReciter = reciter,
             hatimCompletedJuz = hatimLists.firstOrNull()?.completedJuz ?: hatimSet,
             hatimLists = hatimLists,
-            cevsenBookmarkBab = prefs.getInt("cevsen_bm_bab", 1).coerceIn(1, 101),
+            cevsenBookmarkBab = prefs.getInt("cevsen_bm_bab", 0).coerceIn(0, 101),
+            cevsenBabsPerPage = prefs.getInt("cevsen_babs_per_page", 2).let { if (it in listOf(1, 2, 3, 5)) it else 2 },
+            buyukCevsenBookmarkSection = prefs.getString("bc_bm_sec", "") ?: "",
+            buyukCevsenBookmarkPage = prefs.getInt("bc_bm_page", 1).coerceAtLeast(1),
             sunnahFastReminder = prefs.getBoolean("sunnah_fast_rem", false),
             ongoingCountdownNotification = prefs.getBoolean("ongoing_countdown", true),
             customZikirArabic = prefs.getString("custom_zikir_ar", null),
@@ -333,6 +372,10 @@ class PreferencesStore(context: Context) {
             .putString("app_lang", p.appLanguage.name)
             .putStringSet("alarms", p.enabledAlarms.map { it.name }.toSet())
             .putString("smart_alert_sound_v3", p.smartAlertSound.name)
+            .putString("pre_alert_sound_v3", p.preAlertSound.name)
+            .putString("kerahat_exit_sound_v3", p.kerahatExitSound.name)
+            .putString("friday_reminder_sound_v3", p.fridayReminderSound.name)
+            .putBoolean("vol_down_stops_ezan", p.volumeDownStopsEzan)
             .putInt("pre_alert_min", p.preAlertMinutes)
             .putBoolean("kerahat_exit_alert", p.kerahatExitAlertEnabled)
             .putBoolean("friday_reminder", p.fridayReminderEnabled)
@@ -359,6 +402,9 @@ class PreferencesStore(context: Context) {
             .putStringSet("hatim_juz", normalizedLists.first().completedJuz.map { it.toString() }.toSet())
             .putString("hatim_lists_json", serializeHatimLists(normalizedLists))
             .putInt("cevsen_bm_bab", p.cevsenBookmarkBab)
+            .putInt("cevsen_babs_per_page", p.cevsenBabsPerPage)
+            .putString("bc_bm_sec", p.buyukCevsenBookmarkSection)
+            .putInt("bc_bm_page", p.buyukCevsenBookmarkPage)
             .putBoolean("sunnah_fast_rem", p.sunnahFastReminder)
             .putBoolean("ongoing_countdown", p.ongoingCountdownNotification)
             .putString("custom_zikir_ar", p.customZikirArabic)

@@ -4,9 +4,12 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -15,10 +18,14 @@ import android.media.RingtoneManager
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import com.acavdar.mikat.MainActivity
 import com.acavdar.mikat.R
+import com.acavdar.mikat.core.PreferencesStore
 import com.acavdar.mikat.core.SoundOption
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,18 +40,22 @@ data class EzanLiveState(
 
 /**
  * Vakit ezanı ve bildirim tonlarını çalan ön-plan servisi.
- * Uygulamayı AÇMADAN doğrudan bildirim çubuğu ve kilit ekranından:
- *  - [🔉 Sesi Kıs]  (%100 -> %65 -> %35 -> %15)
- *  - [⏹ Kapat]     (Ezanı anında susturur)
- *  - [🔊 Sesi Aç]   (%15 -> %35 -> %65 -> %100)
+ * Uygulamayı AÇMADAN doğrudan bildirim çubuğu, kilit ekranı ve donanım tuşlarından:
+ *  - Telefonun Ses Kısma (-) tuşuna 1 kez basmak -> ezanı anında susturur ve ses seviyesini korur
+ *  - [🔉 Sesi Kıs] / [⏹ Ezanı Kapat] / [🔊 Sesi Aç] bildirim düğmeleri
  *  - Bildirimi sola/sağa kaydırarak silme (deleteIntent) -> Ezanı anında susturur
- *  - Donanım ses tuşları -> MediaSession & AudioFocus ile doğrudan çalan ezanın sesini ayarlar
  */
 class EzanPlayerService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
     private var mediaSession: MediaSession? = null
     private var audioFocusRequest: AudioFocusRequest? = null
+    private var volumeReceiver: BroadcastReceiver? = null
+    private var volumeObserver: ContentObserver? = null
+    private var trackedAlarmVol: Int = -1
+    private var trackedMusicVol: Int = -1
+    private var trackedRingVol: Int = -1
+    private var ignoreVolumeEventsUntilMs: Long = 0L
     private var currentTitle: String = "İkra Namaz — Ezan"
     private var currentBody: String = "Namaz vakti girdi."
     private var currentSoundLabel: String = ""
@@ -98,7 +109,77 @@ class EzanPlayerService : Service() {
         }
 
         startPlayback(rawId)
+        registerVolumeDownWatchers()
         return START_NOT_STICKY
+    }
+
+    private fun registerVolumeDownWatchers() {
+        unregisterVolumeDownWatchers()
+        val enabled = runCatching { PreferencesStore(this).load().volumeDownStopsEzan }.getOrDefault(true)
+        if (!enabled) return
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        trackedAlarmVol = am.getStreamVolume(AudioManager.STREAM_ALARM)
+        trackedMusicVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        trackedRingVol = am.getStreamVolume(AudioManager.STREAM_RING)
+        ignoreVolumeEventsUntilMs = System.currentTimeMillis() + 350L
+
+        val checkDownAndStop: () -> Unit = {
+            if (System.currentTimeMillis() >= ignoreVolumeEventsUntilMs && mediaPlayer != null) {
+                val curAlarm = am.getStreamVolume(AudioManager.STREAM_ALARM)
+                val curMusic = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+                val curRing = am.getStreamVolume(AudioManager.STREAM_RING)
+                val loweredStream = when {
+                    trackedAlarmVol >= 0 && curAlarm < trackedAlarmVol -> AudioManager.STREAM_ALARM to trackedAlarmVol
+                    trackedMusicVol >= 0 && curMusic < trackedMusicVol -> AudioManager.STREAM_MUSIC to trackedMusicVol
+                    trackedRingVol >= 0 && curRing < trackedRingVol -> AudioManager.STREAM_RING to trackedRingVol
+                    else -> null
+                }
+                if (loweredStream != null) {
+                    // Telefonun alarm/medya ses seviyesini bozmadan eski haline geri al ve ezanı anında sustur!
+                    ignoreVolumeEventsUntilMs = System.currentTimeMillis() + 800L
+                    runCatching { am.setStreamVolume(loweredStream.first, loweredStream.second, 0) }
+                    stopEzanAndSelf()
+                } else {
+                    // Ses açma (+) tuşuna basıldıysa yeni yüksek seviyeyi izle, ezan devam etsin
+                    trackedAlarmVol = curAlarm
+                    trackedMusicVol = curMusic
+                    trackedRingVol = curRing
+                }
+            }
+        }
+
+        runCatching {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    checkDownAndStop()
+                }
+            }
+            val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, filter)
+            }
+            volumeReceiver = receiver
+        }
+
+        runCatching {
+            val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    checkDownAndStop()
+                }
+            }
+            contentResolver.registerContentObserver(Settings.System.CONTENT_URI, true, obs)
+            volumeObserver = obs
+        }
+    }
+
+    private fun unregisterVolumeDownWatchers() {
+        volumeReceiver?.let { r -> runCatching { unregisterReceiver(r) } }
+        volumeReceiver = null
+        volumeObserver?.let { o -> runCatching { contentResolver.unregisterContentObserver(o) } }
+        volumeObserver = null
     }
 
     private fun setupMediaSession() {
@@ -137,11 +218,13 @@ class EzanPlayerService : Service() {
         val vol = VOLUME_STEPS[volumeStepIndex]
         runCatching { mp.setVolume(vol, vol) }
 
-        // Sistem alarm akış sesini de hafifçe senkronize et (isteğe bağlı donanım uyumu)
+        // Bildirim düğmesinden ses kısma yapılırken donanım tuşu susturucusunu tetikleme
+        ignoreVolumeEventsUntilMs = System.currentTimeMillis() + 600L
         runCatching {
             val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val dir = if (delta < 0) AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE
             am.adjustStreamVolume(AudioManager.STREAM_ALARM, dir, 0)
+            trackedAlarmVol = am.getStreamVolume(AudioManager.STREAM_ALARM)
         }
 
         _liveState.value = _liveState.value.copy(volumeLevel = vol)
@@ -294,6 +377,7 @@ class EzanPlayerService : Service() {
     }
 
     private fun stopEzanAndSelf() {
+        unregisterVolumeDownWatchers()
         releasePlayer()
         releaseMediaSession()
         _liveState.value = EzanLiveState(isPlaying = false)
@@ -302,6 +386,7 @@ class EzanPlayerService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterVolumeDownWatchers()
         releasePlayer()
         releaseMediaSession()
         _liveState.value = EzanLiveState(isPlaying = false)
@@ -337,9 +422,21 @@ class EzanPlayerService : Service() {
             SoundOption.EZAN_IST_IKINDI_UZUN -> R.raw.ezan_ist_ikindi_uzun
             SoundOption.EZAN_IST_AKSAM_UZUN -> R.raw.ezan_ist_aksam_uzun
             SoundOption.EZAN_IST_YATSI_UZUN -> R.raw.ezan_ist_yatsi_uzun
-            SoundOption.EZAN_KISA_SEGAH -> R.raw.ezan_kisa_segah
+            SoundOption.EZAN_MISHARY_UZUN -> R.raw.ezan_mishary_uzun
+            SoundOption.EZAN_MISHARY_SABAH_UZUN -> R.raw.ezan_mishary_sabah_uzun
+            SoundOption.EZAN_QATAMI_UZUN -> R.raw.ezan_qatami_uzun
+            SoundOption.EZAN_DOSARI_UZUN -> R.raw.ezan_dosari_uzun
+            SoundOption.EZAN_MEKKE_UZUN -> R.raw.ezan_mekke_uzun
+            SoundOption.EZAN_ABDULBASIT_UZUN -> R.raw.ezan_abdulbasit_uzun
+            SoundOption.EZAN_WADI_UZUN -> R.raw.ezan_wadi_uzun
             SoundOption.EZAN_KISA_MISHARY -> R.raw.ezan_kisa_mishary
             SoundOption.EZAN_KISA_SOBHI -> R.raw.ezan_kisa_sobhi
+            SoundOption.EZAN_KISA_QATAMI -> R.raw.ezan_kisa_qatami
+            SoundOption.EZAN_KISA_DOSARI -> R.raw.ezan_kisa_dosari
+            SoundOption.EZAN_KISA_MEKKE -> R.raw.ezan_kisa_mekke
+            SoundOption.EZAN_KISA_ABDULBASIT -> R.raw.ezan_kisa_abdulbasit
+            SoundOption.EZAN_KISA_WADI -> R.raw.ezan_kisa_wadi
+            SoundOption.EZAN_KISA_SEGAH -> R.raw.ezan_kisa_segah
             SoundOption.TON_TEKBIR_MISHARY -> R.raw.ton_tekbir_mishary
             SoundOption.TON_TEKBIR_MEKKE -> R.raw.ton_tekbir_mekke
             SoundOption.TON_NEY_SABA -> R.raw.ton_ney_saba

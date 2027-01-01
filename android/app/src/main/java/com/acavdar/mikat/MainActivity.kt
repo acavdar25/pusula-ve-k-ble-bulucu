@@ -268,6 +268,7 @@ class MainActivity : ComponentActivity() {
                     onUpdatePrefs = { updated ->
                         val alarmsChanged = updated.method != prefs.method ||
                             updated.asrSchool != prefs.asrSchool ||
+                            updated.enabledAlarms != prefs.enabledAlarms ||
                             updated.preAlertMinutes != prefs.preAlertMinutes ||
                             updated.kerahatExitAlertEnabled != prefs.kerahatExitAlertEnabled ||
                             updated.fridayReminderEnabled != prefs.fridayReminderEnabled ||
@@ -275,6 +276,9 @@ class MainActivity : ComponentActivity() {
                             updated.autoSilentPrayerMinutes != prefs.autoSilentPrayerMinutes ||
                             updated.prayerSounds != prefs.prayerSounds ||
                             updated.smartAlertSound != prefs.smartAlertSound ||
+                            updated.preAlertSound != prefs.preAlertSound ||
+                            updated.kerahatExitSound != prefs.kerahatExitSound ||
+                            updated.fridayReminderSound != prefs.fridayReminderSound ||
                             updated.ongoingCountdownNotification != prefs.ongoingCountdownNotification ||
                             updated.appLanguage != prefs.appLanguage
 
@@ -385,6 +389,21 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         compassManager.stop()
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN &&
+            event.action == android.view.KeyEvent.ACTION_DOWN &&
+            prefsFlow.value.volumeDownStopsEzan &&
+            com.acavdar.mikat.notifications.EzanPlayerService.liveState.value.isPlaying
+        ) {
+            com.acavdar.mikat.notifications.EzanPlayerService.sendControlAction(
+                this,
+                com.acavdar.mikat.notifications.EzanPlayerService.ACTION_STOP
+            )
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onDestroy() {

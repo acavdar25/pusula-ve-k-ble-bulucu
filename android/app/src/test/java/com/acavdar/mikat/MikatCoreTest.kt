@@ -105,7 +105,8 @@ class MikatCoreTest {
         val sounds = fivePrayers.map { SoundOption.defaultFor(it) }
         assertEquals(5, sounds.toSet().size)
         assertTrue(sounds.all { it.usesMediaFile && it.category == SoundCategory.EZAN_UZUN })
-        assertEquals(3, SoundOption.entries.count { it.category == SoundCategory.EZAN_KISA })
+        assertEquals(7, SoundOption.entries.count { it.category == SoundCategory.EZAN_HAFIZ_UZUN })
+        assertEquals(8, SoundOption.entries.count { it.category == SoundCategory.EZAN_KISA })
         assertEquals(9, SoundOption.entries.count { it.category == SoundCategory.CREATIVE_TONE })
         assertTrue(SoundOption.smartAlertChoices.size >= 12)
     }

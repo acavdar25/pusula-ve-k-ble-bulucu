@@ -170,7 +170,7 @@ object PrayerAlarmScheduler {
                             "${prefs.location.name} • Abdest ve hazırlık için hatırlatma ($prayerLabel: $displayTime).",
                             "${prefs.location.name} • Reminder to prepare for $prayerLabel ($displayTime)."
                         ),
-                        soundOption = prefs.smartAlertSound
+                        soundOption = prefs.preAlertSound
                     )
                 }
             } else {
@@ -211,7 +211,7 @@ object PrayerAlarmScheduler {
         val langGlobal = prefs.appLanguage
         val brandGlobal = IkraI18n.appName(langGlobal)
 
-        // 2) Vakit Çıkış / Kerahat Uyarısı (20 dk kala) — Akıllı Bildirim Sesi ile
+        // 2) Vakit Çıkış / Kerahat Uyarısı (20 dk kala) — Kendi seçili sesiyle
         val exitTargets = listOf(
             PrayerKey.GUNES to IkraI18n.pick(langGlobal, "Sabah namazı vaktinin çıkmasına", "Fajr prayer time ends in"),
             PrayerKey.IKINDI to IkraI18n.pick(langGlobal, "Öğle namazı vaktinin çıkmasına", "Dhuhr prayer time ends in"),
@@ -237,7 +237,7 @@ object PrayerAlarmScheduler {
                 triggerMillis = exitZdt.toInstant().toEpochMilli(),
                 title = IkraI18n.pick(langGlobal, "$brandGlobal — Vakit Çıkış Hatırlatıcısı", "$brandGlobal — Prayer Ending Reminder"),
                 body = IkraI18n.pick(langGlobal, "$label 20 dakika kaldı (${prefs.location.name}).", "$label 20 minutes (${prefs.location.name})."),
-                soundOption = prefs.smartAlertSound
+                soundOption = prefs.kerahatExitSound
             )
         }
 
@@ -281,7 +281,7 @@ object PrayerAlarmScheduler {
                     "${prefs.location.name} için Cuma namazı vaktine 45 dakika kaldı ($ogleStr).",
                     "45 minutes until Jumu'ah prayer in ${prefs.location.name} ($ogleStr)."
                 ),
-                soundOption = prefs.smartAlertSound
+                soundOption = prefs.fridayReminderSound
             )
         } else {
             cancelAlarm(context, alarmManager, fridayCode)

@@ -4,9 +4,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -362,7 +364,6 @@ fun MikatAppRoot(
                         onNextDay = onNextDay,
                         onToday = onToday,
                         onToggleAlarm = onToggleAlarm,
-                        onOpenLocationPicker = { showLocationDialog = true },
                         onOpenQibla = { currentTab = MainTab.KIBLE },
                         onOpenQuranVerse = { surah, ayah ->
                             quranJumpSurah = surah
@@ -373,7 +374,8 @@ fun MikatAppRoot(
                             ibadetSection = sec
                             currentTab = MainTab.IBADET
                         },
-                        onUpdatePrefs = onUpdatePrefs
+                        onUpdatePrefs = onUpdatePrefs,
+                        onHapticTick = onHapticTick
                     )
                     MainTab.KURAN -> QuranTabScreen(
                         prefs = prefs,
@@ -407,7 +409,12 @@ fun MikatAppRoot(
                         currentPrayer = liveStatus.current.key,
                         initialSection = ibadetSection,
                         onUpdatePrefs = onUpdatePrefs,
-                        onHapticTick = onHapticTick
+                        onHapticTick = onHapticTick,
+                        onOpenQuranSurah = { surah, ayah ->
+                            quranJumpSurah = surah
+                            quranJumpAyah = ayah
+                            currentTab = MainTab.KURAN
+                        }
                     )
                         MainTab.TAKVIM -> TakvimTab(prefs = prefs)
                     }
@@ -485,6 +492,7 @@ private data class ShareCardPayload(
  * - 4'lü hızlı İbadet kısayol şeridi (Tesbihat • Cevşen • Zikir • İmsakiye)
  * - Birleşik sekmeli Ayet | Hadis | Vaktin Duası kartı (Varsayılan Meal + Diğer Mealler + 🎨 Çerçeveli Kart Paylaş)
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PrayerTimesTab(
     prefs: AppPreferences,
@@ -497,11 +505,11 @@ private fun PrayerTimesTab(
     onNextDay: () -> Unit,
     onToday: () -> Unit,
     onToggleAlarm: (PrayerKey) -> Unit,
-    onOpenLocationPicker: () -> Unit,
     onOpenQibla: () -> Unit,
     onOpenQuranVerse: (Int, Int) -> Unit,
     onOpenIbadetSection: (IbadetSection) -> Unit,
-    onUpdatePrefs: (AppPreferences) -> Unit
+    onUpdatePrefs: (AppPreferences) -> Unit,
+    onHapticTick: (Boolean) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val extras = LocalMikatColors.current
@@ -518,6 +526,7 @@ private fun PrayerTimesTab(
     var feedTab by remember { mutableStateOf(DailyFeedTab.AYET) }
     var sharePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
     var otherMealsAyah by remember { mutableStateOf<QuranAyah?>(null) }
+    var quickPrayerSettingsKey by remember { mutableStateOf<PrayerKey?>(null) }
 
     // 6.236 Ayetlik tam Kur'an havuzundan Günün Ayeti + 500 Riyâzü's-Sâlihîn hadisinden Günün Hadisi
     var richVerse by remember { mutableStateOf<QuranAyah?>(null) }
@@ -627,7 +636,7 @@ private fun PrayerTimesTab(
             }
         }
 
-        // 2) ÇİFT GÜNEŞLİ HERO KARTI (Büyütülmüş Güneş & Ay + Tıklanabilir Şehir + Kıble Rozeti)
+        // 2) ÇİFT GÜNEŞLİ HERO KARTI (Aynı Hizada Saatler + Büyütülmüş Güneş & Ay + Kıble Rozeti)
         val heroColors = if (isDayNow) {
             listOf(extras.heroStart, extras.heroEnd)
         } else {
@@ -648,58 +657,26 @@ private fun PrayerTimesTab(
                 ) {
                     val curName = IkraI18n.prayerName(liveStatus.current.key, lang)
                     val nextName = IkraI18n.prayerName(liveStatus.next.key, lang)
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(horizontalAlignment = Alignment.Start) {
                         Text(
-                            text = IkraI18n.pick(lang, "ŞU AN: ${curName.uppercase(Locale("tr", "TR"))}", "NOW: ${curName.uppercase(Locale.US)}"),
+                            text = "ŞU AN: ${curName.uppercase(Locale("tr", "TR"))}",
                             fontSize = 10.sp,
                             letterSpacing = 0.8.sp,
                             color = Color.White.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 1
                         )
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = localClockStr,
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 23.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Surface(
-                                onClick = onOpenLocationPicker,
-                                shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.14f),
-                                modifier = Modifier.padding(bottom = 2.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = prefs.location.name,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White.copy(alpha = 0.94f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = "Şehir Değiştir",
-                                        tint = extras.heroAccent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
+                        Text(
+                            text = localClockStr,
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = IkraI18n.pick(lang, "${nextName.uppercase(Locale("tr", "TR"))} VAKTİNE KALAN", "UNTIL ${nextName.uppercase(Locale.US)}"),
+                            text = "${nextName.uppercase(Locale("tr", "TR"))} VAKTİNE KALAN",
                             fontSize = 10.sp,
                             letterSpacing = 0.7.sp,
                             color = extras.heroAccent,
@@ -708,9 +685,10 @@ private fun PrayerTimesTab(
                         Text(
                             text = PrayerCalculator.formatCountdown(liveStatus.remainingSeconds),
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 22.sp,
+                            fontSize = 23.sp,
                             fontWeight = FontWeight.Bold,
-                            color = extras.heroAccent
+                            color = extras.heroAccent,
+                            maxLines = 1
                         )
                     }
                 }
@@ -733,8 +711,8 @@ private fun PrayerTimesTab(
                     nextLabel = "${IkraI18n.prayerName(liveStatus.next.key, lang)} ${liveStatus.next.formatted}",
                     sunriseLabel = "☀ ${sunriseEntry?.formatted ?: "--:--"}",
                     sunsetLabel = "☽ ${sunsetEntry?.formatted ?: "--:--"}",
-                    dayWatermark = IkraI18n.pick(lang, "GÜNDÜZ", "DAY"),
-                    nightWatermark = IkraI18n.pick(lang, "GECE", "NIGHT"),
+                    dayWatermark = "GÜNDÜZ",
+                    nightWatermark = "GECE",
                     prayerTicks = prayerTicks,
                     accentColor = extras.heroAccent
                 )
@@ -747,11 +725,7 @@ private fun PrayerTimesTab(
                     val nowSymbol = if (isDayNow) "☀" else "☽"
                     val nextSymbol = if (isDayNext) "☀" else "☽"
                     Text(
-                        text = IkraI18n.pick(
-                            lang,
-                            "$nowSymbol ${if (isDayNow) "Gündüz" else "Gece"} → $nextSymbol ${liveStatus.next.key.titleTr} • ${schedule.methodName}",
-                            "$nowSymbol ${if (isDayNow) "Day" else "Night"} → $nextSymbol ${IkraI18n.prayerName(liveStatus.next.key, AppLanguage.EN)}"
-                        ),
+                        text = "$nowSymbol ${if (isDayNow) "Gündüz" else "Gece"} → $nextSymbol ${liveStatus.next.key.titleTr} • ${schedule.methodName}",
                         fontSize = 10.5.sp,
                         color = Color.White.copy(alpha = 0.85f),
                         maxLines = 1,
@@ -777,11 +751,7 @@ private fun PrayerTimesTab(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = IkraI18n.pick(
-                                    lang,
-                                    "Kıble ${qiblaBearing.roundToInt()}°",
-                                    "Qibla ${qiblaBearing.roundToInt()}°"
-                                ),
+                                text = "Kıble ${qiblaBearing.roundToInt()}°",
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -824,7 +794,7 @@ private fun PrayerTimesTab(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = IkraI18n.pick(lang, "Kur'an'da Kaldığım Yer", "Continue Qur'an Reading"),
+                            text = "Kur'an'da Kaldığım Yer",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = cs.primary,
@@ -840,7 +810,7 @@ private fun PrayerTimesTab(
                         )
                     }
                     Text(
-                        text = IkraI18n.pick(lang, "Devam →", "Resume →"),
+                        text = "Devam →",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary
@@ -869,7 +839,7 @@ private fun PrayerTimesTab(
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(IkraI18n.pick(lang, "İmsakiye →", "Schedule →"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.primary)
+                    Text("İmsakiye →", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.primary)
                 }
             }
         }
@@ -894,7 +864,7 @@ private fun PrayerTimesTab(
             }
         }
 
-        // 4) TÜM 6 VAKİT 3x2 KOMPAKT IZGARADA (Tek tıkla alarm aç/kapa)
+        // 4) TÜM 6 VAKİT 3x2 KOMPAKT IZGARADA (Kısa bas: alarm aç/kapa • Uzun bas: vakit ses & bildirim ayarı)
         val gridRows = PrayerKey.entries.chunked(3)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (rowKeys in gridRows) {
@@ -920,11 +890,19 @@ private fun PrayerTimesTab(
                         }
 
                         Surface(
-                            onClick = { onToggleAlarm(key) },
                             shape = RoundedCornerShape(14.dp),
                             color = bg,
                             border = BorderStroke(if (isCurrent || isNext) 1.5.dp else 1.dp, borderCol),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .combinedClickable(
+                                    onClick = { onToggleAlarm(key) },
+                                    onLongClick = {
+                                        onHapticTick(true)
+                                        quickPrayerSettingsKey = key
+                                    }
+                                )
                         ) {
                             Column(
                                 modifier = Modifier
@@ -939,7 +917,7 @@ private fun PrayerTimesTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = IkraI18n.prayerName(key, lang),
+                                        text = key.titleTr,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.sp,
                                         color = when {
@@ -975,8 +953,8 @@ private fun PrayerTimesTab(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     when {
-                                        isCurrent -> BadgePill(IkraI18n.pick(lang, "ŞU AN", "NOW"), cs.primary, cs.onPrimary)
-                                        isNext -> BadgePill(IkraI18n.pick(lang, "SIRADAKİ", "NEXT"), extras.brass, Color.White)
+                                        isCurrent -> BadgePill("ŞU AN", cs.primary, cs.onPrimary)
+                                        isNext -> BadgePill("SIRADAKİ", extras.brass, Color.White)
                                         else -> {
                                             val snd = prefs.prayerSounds[key] ?: SoundOption.defaultFor(key)
                                             Text(
@@ -1274,6 +1252,153 @@ private fun PrayerTimesTab(
             currentDefault = prefs.quranMealSource,
             onSelectDefault = { ms -> onUpdatePrefs(prefs.copy(quranMealSource = ms)) },
             onDismiss = { otherMealsAyah = null }
+        )
+    }
+
+    // Vakit kartına uzun basılınca açılan o vakte özel hızlı bildirim & ses ayar penceresi
+    quickPrayerSettingsKey?.let { targetKey ->
+        PrayerQuickSettingsDialog(
+            prayerKey = targetKey,
+            prayerTimeFormatted = schedule.times[targetKey]?.formatted ?: "--:--",
+            prefs = prefs,
+            onUpdatePrefs = onUpdatePrefs,
+            onDismiss = { quickPrayerSettingsKey = null }
+        )
+    }
+}
+
+@Composable
+private fun PrayerQuickSettingsDialog(
+    prayerKey: PrayerKey,
+    prayerTimeFormatted: String,
+    prefs: AppPreferences,
+    onUpdatePrefs: (AppPreferences) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalMikatColors.current
+    val alarmEnabled = prayerKey in prefs.enabledAlarms
+    val assignedSound = prefs.prayerSounds[prayerKey] ?: SoundOption.defaultFor(prayerKey)
+    var isPlaying by remember { mutableStateOf(false) }
+    var showSoundPicker by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose { com.acavdar.mikat.notifications.EzanPlayerService.stopPreview() }
+    }
+
+    AlertDialog(
+        onDismissRequest = {
+            com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+            onDismiss()
+        },
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (alarmEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
+                    contentDescription = null,
+                    tint = if (alarmEnabled) extras.brass else cs.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column {
+                    Text("${prayerKey.titleTr} Vakti Bildirimi", fontFamily = FontFamily.Serif, fontSize = 18.sp)
+                    Text(
+                        text = "Bugünkü vakit: $prayerTimeFormatted",
+                        fontSize = 11.5.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (alarmEnabled) cs.primary.copy(alpha = 0.08f) else extras.subtleSurface,
+                    border = BorderStroke(1.dp, if (alarmEnabled) cs.primary.copy(alpha = 0.3f) else extras.border)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Bildirim / Ezan Açık", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(
+                                text = if (alarmEnabled) "${prayerKey.titleTr} vakti girince haber verilir" else "Bu vakit için bildirim kapalı",
+                                fontSize = 11.sp,
+                                color = cs.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = alarmEnabled,
+                            onCheckedChange = { enabled ->
+                                val next = prefs.enabledAlarms.toMutableSet().apply {
+                                    if (enabled) add(prayerKey) else remove(prayerKey)
+                                }
+                                onUpdatePrefs(prefs.copy(enabledAlarms = next))
+                            }
+                        )
+                    }
+                }
+
+                SoundSettingRow(
+                    label = "${prayerKey.titleTr} Sesi",
+                    selectedOption = assignedSound,
+                    isPlaying = isPlaying,
+                    onTogglePlay = {
+                        if (isPlaying) {
+                            com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                            isPlaying = false
+                        } else {
+                            isPlaying = assignedSound.usesMediaFile
+                            com.acavdar.mikat.notifications.EzanPlayerService.playPreview(context, assignedSound) {
+                                isPlaying = false
+                            }
+                        }
+                    },
+                    onOpenPicker = {
+                        com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                        isPlaying = false
+                        showSoundPicker = true
+                    }
+                )
+
+                Text(
+                    text = "İpucu: Ana sayfadaki vakit kutusuna kısa dokunarak alarmı açıp kapatabilir, uzun basarak sesini değiştirebilirsiniz.",
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.5.sp,
+                    color = cs.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                onDismiss()
+            }) {
+                Text("Tamam")
+            }
+        }
+    )
+
+    if (showSoundPicker) {
+        SoundPickerDialog(
+            title = "${prayerKey.titleTr} Vakti Sesi",
+            options = SoundOption.entries,
+            selected = assignedSound,
+            onSelect = { chosen ->
+                val nextMap = prefs.prayerSounds.toMutableMap().apply { put(prayerKey, chosen) }
+                onUpdatePrefs(prefs.copy(prayerSounds = nextMap))
+                showSoundPicker = false
+            },
+            onDismiss = { showSoundPicker = false }
         )
     }
 }
@@ -2121,7 +2246,9 @@ private fun SettingsDialog(
     val lang = prefs.appLanguage
     var playingTag by remember { mutableStateOf<String?>(null) }
     var pickerTargetPrayer by remember { mutableStateOf<PrayerKey?>(null) }
-    var showSmartAlertPicker by remember { mutableStateOf(false) }
+    var smartPickerTarget by remember { mutableStateOf<String?>(null) } // "pre", "kerahat", "friday"
+    var methodMenuExpanded by remember { mutableStateOf(false) }
+    var asrMenuExpanded by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose { com.acavdar.mikat.notifications.EzanPlayerService.stopPreview() }
@@ -2143,98 +2270,63 @@ private fun SettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Üst Çubukta Canlı Geri Sayım
+                // Üst Çubukta Canlı Geri Sayım & Ses Kısma Tuşuyla Susturma
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = cs.primary.copy(alpha = 0.08f),
                     border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 10.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Üst Çubukta Canlı Geri Sayım",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp
-                            )
-                            Text(
-                                text = "Kilit ekranı ve bildirim çubuğunda kalan süreyi gösterir",
-                                fontSize = 10.5.sp,
-                                color = cs.onSurfaceVariant
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Üst Çubukta Canlı Geri Sayım",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = "Kilit ekranı ve bildirim çubuğunda kalan süreyi gösterir",
+                                    fontSize = 10.5.sp,
+                                    color = cs.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = prefs.ongoingCountdownNotification,
+                                onCheckedChange = { onUpdate(prefs.copy(ongoingCountdownNotification = it)) }
                             )
                         }
-                        Switch(
-                            checked = prefs.ongoingCountdownNotification,
-                            onCheckedChange = { onUpdate(prefs.copy(ongoingCountdownNotification = it)) }
-                        )
-                    }
-                }
-
-                // Varsayılan Kur'an Meali Seçici (Hem Kur'an'da hem Ana Sayfada geçerli olur)
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = extras.brassSoft.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = IkraI18n.pick(lang, "Varsayılan Kur'an Meali", "Default Qur'an Translation"),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            color = extras.brass
-                        )
-                        Text(
-                            text = IkraI18n.pick(
-                                lang,
-                                "Seçtiğiniz meal Kur'an sayfasında, Günün Ayetinde ve paylaşım kartlarında varsayılan olarak gelir.",
-                                "Your selected translation is used by default across the Qur'an reader, Verse of the Day, and share cards."
-                            ),
-                            fontSize = 10.5.sp,
-                            lineHeight = 14.5.sp,
-                            color = cs.onSurfaceVariant
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            MealSource.entries.forEach { ms ->
-                                val selected = prefs.quranMealSource == ms
-                                Surface(
-                                    onClick = { onUpdate(prefs.copy(quranMealSource = ms)) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) cs.primary else cs.surface,
-                                    border = BorderStroke(1.dp, if (selected) cs.primary else extras.border),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = ms.titleTr,
-                                            fontSize = 12.sp,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (selected) Color.White else cs.onSurface,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (selected) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.CheckCircle,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
+                        HorizontalDivider(color = cs.primary.copy(alpha = 0.16f))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Ses Kısma Tuşuyla Ezanı Sustur",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp
+                                )
+                                Text(
+                                    text = "Ezan veya uyarı çalarken ses kısma tuşuna tek basışta anında kapatır",
+                                    fontSize = 10.5.sp,
+                                    color = cs.onSurfaceVariant
+                                )
                             }
+                            Switch(
+                                checked = prefs.volumeDownStopsEzan,
+                                onCheckedChange = { onUpdate(prefs.copy(volumeDownStopsEzan = it)) }
+                            )
                         }
                     }
                 }
@@ -2351,7 +2443,7 @@ private fun SettingsDialog(
                             onClick = {
                                 com.acavdar.mikat.notifications.PrayerAlarmScheduler.scheduleTestAlarmInSeconds(
                                     context = context,
-                                    soundOption = prefs.smartAlertSound,
+                                    soundOption = prefs.preAlertSound,
                                     delaySeconds = 5
                                 )
                                 android.widget.Toast.makeText(
@@ -2376,21 +2468,25 @@ private fun SettingsDialog(
                     color = cs.onSurfaceVariant
                 )
 
-                // Hızlı Kısa / 5 Vakit İstanbul Uzun Ezan geçiş çipleri
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                // Hızlı Ezan Paket Seçenekleri (Mişari Uzun • İstanbul 5 Vakit • Kısa Ezan)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                     FilledTonalButton(
                         onClick = {
                             com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
                             playingTag = null
                             val nextMap = prefs.prayerSounds.mapValues { (k, v) ->
-                                if (k == PrayerKey.GUNES) v else SoundOption.EZAN_KISA_SEGAH
+                                when (k) {
+                                    PrayerKey.GUNES -> v
+                                    PrayerKey.IMSAK -> SoundOption.EZAN_MISHARY_SABAH_UZUN
+                                    else -> SoundOption.EZAN_MISHARY_UZUN
+                                }
                             }
                             onUpdate(prefs.copy(prayerSounds = nextMap))
                         },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
                     ) {
-                        Text("Tümü Kısa Ezan", fontSize = 11.sp)
+                        Text("Mişari Uzun", fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     FilledTonalButton(
                         onClick = {
@@ -2401,10 +2497,24 @@ private fun SettingsDialog(
                             }
                             onUpdate(prefs.copy(prayerSounds = nextMap))
                         },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
                     ) {
-                        Text("5 Vakit İstanbul (Uzun)", fontSize = 11.sp)
+                        Text("İstanbul 5 Vakit", fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    FilledTonalButton(
+                        onClick = {
+                            com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                            playingTag = null
+                            val nextMap = prefs.prayerSounds.mapValues { (k, v) ->
+                                if (k == PrayerKey.GUNES) v else SoundOption.EZAN_KISA_MISHARY
+                            }
+                            onUpdate(prefs.copy(prayerSounds = nextMap))
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 36.dp)
+                    ) {
+                        Text("Kısa Ezan", fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
@@ -2448,64 +2558,148 @@ private fun SettingsDialog(
                 HorizontalDivider()
                 Text("Akıllı Bildirimler & Sessiz Mod", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
 
-                // Akıllı bildirimler için bağımsız bildirim sesi seçici
-                SoundSettingRow(
-                    label = "Akıllı Bildirim Sesi",
-                    subtitlePrefix = "Ön uyarı • Vakit çıkış • Cuma: ",
-                    selectedOption = prefs.smartAlertSound,
-                    isPlaying = playingTag == "smart_alert",
-                    onTogglePlay = {
-                        if (playingTag == "smart_alert") {
-                            com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
-                            playingTag = null
-                        } else {
-                            playingTag = if (prefs.smartAlertSound.usesMediaFile) "smart_alert" else null
-                            com.acavdar.mikat.notifications.EzanPlayerService.playPreview(
-                                context,
-                                prefs.smartAlertSound
-                            ) { playingTag = null }
+                // 1) Vakit Öncesi Ön Uyarı + Bağımsız Bildirim Sesi
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = extras.subtleSurface,
+                    border = BorderStroke(1.dp, extras.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text("Vakit Öncesi Ön Uyarı", fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            for ((lbl, min) in listOf("Kapalı" to 0, "10 dk" to 10, "15 dk" to 15, "30 dk" to 30)) {
+                                val active = prefs.preAlertMinutes == min
+                                Surface(
+                                    onClick = { onUpdate(prefs.copy(preAlertMinutes = min)) },
+                                    shape = CircleShape,
+                                    color = if (active) cs.primary else cs.surface,
+                                    border = BorderStroke(1.dp, if (active) cs.primary else extras.border),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = lbl,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (active) cs.onPrimary else cs.onSurface,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(vertical = 6.dp)
+                                    )
+                                }
+                            }
                         }
-                    },
-                    onOpenPicker = {
-                        com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
-                        playingTag = null
-                        showSmartAlertPicker = true
-                    }
-                )
-
-                Text("Vakit Öncesi Ön Uyarı", fontWeight = FontWeight.Medium, fontSize = 12.sp, color = cs.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    for ((lbl, min) in listOf("Kapalı" to 0, "10 dk" to 10, "15 dk" to 15, "30 dk" to 30)) {
-                        val active = prefs.preAlertMinutes == min
-                        Surface(
-                            onClick = { onUpdate(prefs.copy(preAlertMinutes = min)) },
-                            shape = CircleShape,
-                            color = if (active) cs.primary else extras.subtleSurface,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = lbl,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (active) cs.onPrimary else cs.onSurface,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(vertical = 7.dp)
+                        if (prefs.preAlertMinutes > 0) {
+                            SmartAlertSoundCompactRow(
+                                label = "Ön Uyarı Sesi",
+                                selectedOption = prefs.preAlertSound,
+                                isPlaying = playingTag == "smart_pre",
+                                onTogglePlay = {
+                                    if (playingTag == "smart_pre") {
+                                        com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                                        playingTag = null
+                                    } else {
+                                        playingTag = if (prefs.preAlertSound.usesMediaFile) "smart_pre" else null
+                                        com.acavdar.mikat.notifications.EzanPlayerService.playPreview(
+                                            context, prefs.preAlertSound
+                                        ) { playingTag = null }
+                                    }
+                                },
+                                onOpenPicker = {
+                                    com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                                    playingTag = null
+                                    smartPickerTarget = "pre"
+                                }
                             )
                         }
                     }
                 }
 
-                SettingSwitchRow(
-                    title = "Vakit Çıkış (Kerahat) Uyarısı",
-                    subtitle = "Vaktin çıkmasına 20 dakika kala hatırlatır",
-                    checked = prefs.kerahatExitAlertEnabled
-                ) { onUpdate(prefs.copy(kerahatExitAlertEnabled = it)) }
+                // 2) Vakit Çıkış (Kerahat) Uyarısı + Bağımsız Bildirim Sesi
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = extras.subtleSurface,
+                    border = BorderStroke(1.dp, extras.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SettingSwitchRow(
+                            title = "Vakit Çıkış (Kerahat) Uyarısı",
+                            subtitle = "Vaktin çıkmasına 20 dakika kala hatırlatır",
+                            checked = prefs.kerahatExitAlertEnabled
+                        ) { onUpdate(prefs.copy(kerahatExitAlertEnabled = it)) }
+                        if (prefs.kerahatExitAlertEnabled) {
+                            SmartAlertSoundCompactRow(
+                                label = "Kerahat Uyarı Sesi",
+                                selectedOption = prefs.kerahatExitSound,
+                                isPlaying = playingTag == "smart_kerahat",
+                                onTogglePlay = {
+                                    if (playingTag == "smart_kerahat") {
+                                        com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                                        playingTag = null
+                                    } else {
+                                        playingTag = if (prefs.kerahatExitSound.usesMediaFile) "smart_kerahat" else null
+                                        com.acavdar.mikat.notifications.EzanPlayerService.playPreview(
+                                            context, prefs.kerahatExitSound
+                                        ) { playingTag = null }
+                                    }
+                                },
+                                onOpenPicker = {
+                                    com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                                    playingTag = null
+                                    smartPickerTarget = "kerahat"
+                                }
+                            )
+                        }
+                    }
+                }
 
-                SettingSwitchRow(
-                    title = "Cuma Namazı Hatırlatıcısı",
-                    subtitle = "Cuma günleri Öğleden 45 dk önce hatırlatır",
-                    checked = prefs.fridayReminderEnabled
-                ) { onUpdate(prefs.copy(fridayReminderEnabled = it)) }
+                // 3) Cuma Namazı Hatırlatıcısı + Bağımsız Bildirim Sesi
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = extras.subtleSurface,
+                    border = BorderStroke(1.dp, extras.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SettingSwitchRow(
+                            title = "Cuma Namazı Hatırlatıcısı",
+                            subtitle = "Cuma günleri Öğleden 45 dk önce hatırlatır",
+                            checked = prefs.fridayReminderEnabled
+                        ) { onUpdate(prefs.copy(fridayReminderEnabled = it)) }
+                        if (prefs.fridayReminderEnabled) {
+                            SmartAlertSoundCompactRow(
+                                label = "Cuma Hatırlatma Sesi",
+                                selectedOption = prefs.fridayReminderSound,
+                                isPlaying = playingTag == "smart_friday",
+                                onTogglePlay = {
+                                    if (playingTag == "smart_friday") {
+                                        com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                                        playingTag = null
+                                    } else {
+                                        playingTag = if (prefs.fridayReminderSound.usesMediaFile) "smart_friday" else null
+                                        com.acavdar.mikat.notifications.EzanPlayerService.playPreview(
+                                            context, prefs.fridayReminderSound
+                                        ) { playingTag = null }
+                                    }
+                                },
+                                onOpenPicker = {
+                                    com.acavdar.mikat.notifications.EzanPlayerService.stopPreview()
+                                    playingTag = null
+                                    smartPickerTarget = "friday"
+                                }
+                            )
+                        }
+                    }
+                }
 
                 val hasDnd = com.acavdar.mikat.notifications.SilentModeManager.hasDndPermission(context)
 
@@ -2574,38 +2768,125 @@ private fun SettingsDialog(
                 }
 
                 HorizontalDivider()
+                // Hesaplama Yöntemi — Kompakt Açılır Seçim Çubuğu (Varsayılan: Diyanet)
                 Text("Hesaplama Yöntemi", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                for (method in CalculationMethod.entries) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdate(prefs.copy(method = method)) }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        onClick = { methodMenuExpanded = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = extras.subtleSurface,
+                        border = BorderStroke(1.dp, extras.border),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        RadioButton(
-                            selected = prefs.method == method,
-                            onClick = { onUpdate(prefs.copy(method = method)) }
-                        )
-                        Text(method.displayName, fontSize = 12.5.sp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = prefs.method.displayName,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Seç",
+                                tint = cs.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = methodMenuExpanded,
+                        onDismissRequest = { methodMenuExpanded = false }
+                    ) {
+                        CalculationMethod.entries.forEach { method ->
+                            val selected = prefs.method == method
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = method.displayName,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) cs.primary else cs.onSurface
+                                    )
+                                },
+                                trailingIcon = if (selected) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, tint = cs.primary, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                onClick = {
+                                    onUpdate(prefs.copy(method = method))
+                                    methodMenuExpanded = false
+                                }
+                            )
+                        }
                     }
                 }
 
-                HorizontalDivider()
+                // İkindi Mezhep Hesabı — Kompakt Açılır Seçim Çubuğu
                 Text("İkindi Mezhep Hesabı", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                for (asr in AsrSchool.entries) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onUpdate(prefs.copy(asrSchool = asr)) }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        onClick = { asrMenuExpanded = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = extras.subtleSurface,
+                        border = BorderStroke(1.dp, extras.border),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        RadioButton(
-                            selected = prefs.asrSchool == asr,
-                            onClick = { onUpdate(prefs.copy(asrSchool = asr)) }
-                        )
-                        Text(asr.displayName, fontSize = 12.5.sp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = prefs.asrSchool.displayName,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = cs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Seç",
+                                tint = cs.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    DropdownMenu(
+                        expanded = asrMenuExpanded,
+                        onDismissRequest = { asrMenuExpanded = false }
+                    ) {
+                        AsrSchool.entries.forEach { asr ->
+                            val selected = prefs.asrSchool == asr
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = asr.displayName,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (selected) cs.primary else cs.onSurface
+                                    )
+                                },
+                                trailingIcon = if (selected) {
+                                    { Icon(Icons.Rounded.Check, contentDescription = null, tint = cs.primary, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                onClick = {
+                                    onUpdate(prefs.copy(asrSchool = asr))
+                                    asrMenuExpanded = false
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -2668,18 +2949,81 @@ private fun SettingsDialog(
         )
     }
 
-    // Akıllı bildirimler (ön uyarı, vakit çıkış, Cuma hatırlatıcısı) ses seçici
-    if (showSmartAlertPicker) {
+    // Her akıllı bildirim için bağımsız çoklu ses seçici (Ön uyarı / Kerahat / Cuma)
+    smartPickerTarget?.let { target ->
+        val (title, currentOpt) = when (target) {
+            "pre" -> "Vakit Öncesi Ön Uyarı Sesi" to prefs.preAlertSound
+            "kerahat" -> "Vakit Çıkış (Kerahat) Uyarı Sesi" to prefs.kerahatExitSound
+            else -> "Cuma Namazı Hatırlatma Sesi" to prefs.fridayReminderSound
+        }
         SoundPickerDialog(
-            title = "Akıllı Bildirim Sesi",
+            title = title,
             options = SoundOption.smartAlertChoices,
-            selected = prefs.smartAlertSound,
+            selected = currentOpt,
             onSelect = { chosen ->
-                onUpdate(prefs.copy(smartAlertSound = chosen))
-                showSmartAlertPicker = false
+                val updated = when (target) {
+                    "pre" -> prefs.copy(preAlertSound = chosen)
+                    "kerahat" -> prefs.copy(kerahatExitSound = chosen)
+                    else -> prefs.copy(fridayReminderSound = chosen)
+                }
+                onUpdate(updated)
+                smartPickerTarget = null
             },
-            onDismiss = { showSmartAlertPicker = false }
+            onDismiss = { smartPickerTarget = null }
         )
+    }
+}
+
+@Composable
+private fun SmartAlertSoundCompactRow(
+    label: String,
+    selectedOption: SoundOption,
+    isPlaying: Boolean,
+    onTogglePlay: () -> Unit,
+    onOpenPicker: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalMikatColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(cs.surface)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = extras.brass, modifier = Modifier.size(15.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, fontSize = 10.sp, color = cs.onSurfaceVariant)
+            Text(
+                text = selectedOption.titleTr,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        FilledTonalIconButton(
+            onClick = onTogglePlay,
+            modifier = Modifier.size(28.dp)
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                contentDescription = if (isPlaying) "Durdur" else "Dinle",
+                tint = if (isPlaying) extras.warn else cs.primary,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        OutlinedButton(
+            onClick = onOpenPicker,
+            shape = CircleShape,
+            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+            modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+        ) {
+            Text("Seç ▾", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 

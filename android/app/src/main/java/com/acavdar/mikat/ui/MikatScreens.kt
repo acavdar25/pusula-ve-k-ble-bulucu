@@ -26,10 +26,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +48,7 @@ import com.acavdar.mikat.ui.components.SolarArcCanvas
 import com.acavdar.mikat.ui.theme.LocalMikatColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
@@ -354,10 +357,13 @@ fun MikatAppRoot(
                         schedule = schedule,
                         liveStatus = liveStatus,
                         localClockStr = localClockStr,
+                        qiblaBearing = qiblaBearing,
                         onPrevDay = onPrevDay,
                         onNextDay = onNextDay,
                         onToday = onToday,
                         onToggleAlarm = onToggleAlarm,
+                        onOpenLocationPicker = { showLocationDialog = true },
+                        onOpenQibla = { currentTab = MainTab.KIBLE },
                         onOpenQuranVerse = { surah, ayah ->
                             quranJumpSurah = surah
                             quranJumpAyah = ayah
@@ -366,7 +372,8 @@ fun MikatAppRoot(
                         onOpenIbadetSection = { sec ->
                             ibadetSection = sec
                             currentTab = MainTab.IBADET
-                        }
+                        },
+                        onUpdatePrefs = onUpdatePrefs
                     )
                     MainTab.KURAN -> QuranTabScreen(
                         prefs = prefs,
@@ -460,12 +467,23 @@ fun MikatAppRoot(
     }
 }
 
+private enum class DailyFeedTab { AYET, HADIS, DUA }
+
+private data class ShareCardPayload(
+    val badge: String,
+    val arabic: String?,
+    val quote: String,
+    val source: String
+)
+
 /**
- * Tek ekrana sığan kompakt Namaz Vakitleri görünümü:
+ * Yenilenmiş kompakt & işlevsel İkra Namaz Ana Ekranı:
  * - İnce tarih şeridi (Miladî + Hicrî)
- * - Sıradaki vakit geri sayımı + Güneş yayı
- * - Tüm 6 vakit 3x2 kompakt ızgarada bir arada (kaydırma gerektirmeden)
- * - Günün Ayeti / Hadisi kartı
+ * - Hero kartı: Büyütülmüş Güneş & Ay gök kubbesi, tıklanabilir şehir adı ve Kıble kısayol rozeti
+ * - 📖 Kur'an'da Kaldığım Yer devam şeridi (ayraç varsa tek tıkla tam o ayete gider)
+ * - 6 vakit 3×2 kompakt ızgara (tek tıkla alarm aç/kapa)
+ * - 4'lü hızlı İbadet kısayol şeridi (Tesbihat • Cevşen • Zikir • İmsakiye)
+ * - Birleşik sekmeli Ayet | Hadis | Vaktin Duası kartı (Varsayılan Meal + Diğer Mealler + 🎨 Çerçeveli Kart Paylaş)
  */
 @Composable
 private fun PrayerTimesTab(
@@ -474,16 +492,21 @@ private fun PrayerTimesTab(
     schedule: DailyPrayerSchedule,
     liveStatus: LivePrayerStatus,
     localClockStr: String,
+    qiblaBearing: Double,
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
     onToday: () -> Unit,
     onToggleAlarm: (PrayerKey) -> Unit,
+    onOpenLocationPicker: () -> Unit,
+    onOpenQibla: () -> Unit,
     onOpenQuranVerse: (Int, Int) -> Unit,
-    onOpenIbadetSection: (IbadetSection) -> Unit
+    onOpenIbadetSection: (IbadetSection) -> Unit,
+    onUpdatePrefs: (AppPreferences) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
+    val lang = prefs.appLanguage
     val zoneId = remember(prefs.location.timeZoneId) {
         runCatching { ZoneId.of(prefs.location.timeZoneId) }.getOrDefault(ZoneId.systemDefault())
     }
@@ -492,10 +515,14 @@ private fun PrayerTimesTab(
 
     var verseOffset by remember { mutableIntStateOf(0) }
     var hadithOffset by remember { mutableIntStateOf(0) }
+    var feedTab by remember { mutableStateOf(DailyFeedTab.AYET) }
+    var sharePayload by remember { mutableStateOf<ShareCardPayload?>(null) }
+    var otherMealsAyah by remember { mutableStateOf<QuranAyah?>(null) }
 
     // 6.236 Ayetlik tam Kur'an havuzundan Günün Ayeti + 500 Riyâzü's-Sâlihîn hadisinden Günün Hadisi
     var richVerse by remember { mutableStateOf<QuranAyah?>(null) }
     var richHadith by remember { mutableStateOf<RichHadith?>(null) }
+    var bookmarkSummary by remember { mutableStateOf<Triple<String, Int, Int>?>(null) } // (sureAdı, ayet, sayfa)
 
     LaunchedEffect(selectedDate, verseOffset) {
         richVerse = withContext(Dispatchers.IO) {
@@ -505,6 +532,20 @@ private fun PrayerTimesTab(
     LaunchedEffect(selectedDate, hadithOffset) {
         richHadith = withContext(Dispatchers.IO) {
             QuranRepository.dailyHadithFor(context, selectedDate, hadithOffset)
+        }
+    }
+    LaunchedEffect(prefs.quranBookmarkSurah, prefs.quranBookmarkAyah) {
+        if (prefs.quranBookmarkSurah in 1..114 && prefs.quranBookmarkAyah >= 1) {
+            bookmarkSummary = withContext(Dispatchers.IO) {
+                runCatching {
+                    val (surahs, _) = QuranRepository.loadQuran(context)
+                    val s = surahs.firstOrNull { it.number == prefs.quranBookmarkSurah }
+                    val a = s?.ayahs?.firstOrNull { it.numberInSurah == prefs.quranBookmarkAyah }
+                    if (s != null && a != null) Triple(s.nameTr, a.numberInSurah, a.page) else null
+                }.getOrNull()
+            }
+        } else {
+            bookmarkSummary = null
         }
     }
 
@@ -548,7 +589,7 @@ private fun PrayerTimesTab(
             .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // İnce Tarih Şeridi
+        // 1) İnce Tarih Şeridi
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = cs.surface,
@@ -586,7 +627,7 @@ private fun PrayerTimesTab(
             }
         }
 
-        // ÇİFT GÜNEŞLİ HERO KARTI (Şu Anki Saat + Kalan Süre + 2 Güneş Konumu)
+        // 2) ÇİFT GÜNEŞLİ HERO KARTI (Büyütülmüş Güneş & Ay + Tıklanabilir Şehir + Kıble Rozeti)
         val heroColors = if (isDayNow) {
             listOf(extras.heroStart, extras.heroEnd)
         } else {
@@ -605,7 +646,6 @@ private fun PrayerTimesTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    val lang = prefs.appLanguage
                     val curName = IkraI18n.prayerName(liveStatus.current.key, lang)
                     val nextName = IkraI18n.prayerName(liveStatus.next.key, lang)
                     Column(modifier = Modifier.weight(1f)) {
@@ -617,7 +657,10 @@ private fun PrayerTimesTab(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Text(
                                 text = localClockStr,
                                 fontFamily = FontFamily.Monospace,
@@ -625,14 +668,33 @@ private fun PrayerTimesTab(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
                             )
-                            Text(
-                                text = prefs.location.name,
-                                fontSize = 11.5.sp,
-                                color = Color.White.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(bottom = 3.dp)
-                            )
+                            Surface(
+                                onClick = onOpenLocationPicker,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.14f),
+                                modifier = Modifier.padding(bottom = 2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = prefs.location.name,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White.copy(alpha = 0.94f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "Şehir Değiştir",
+                                        tint = extras.heroAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                     Column(horizontalAlignment = Alignment.End) {
@@ -668,11 +730,11 @@ private fun PrayerTimesTab(
                     isDayNow = isDayNow,
                     isDayNext = isDayNext,
                     nowLabel = "${if (isDayNow) "☀" else "☽"} $localClockStr",
-                    nextLabel = "${IkraI18n.prayerName(liveStatus.next.key, prefs.appLanguage)} ${liveStatus.next.formatted}",
+                    nextLabel = "${IkraI18n.prayerName(liveStatus.next.key, lang)} ${liveStatus.next.formatted}",
                     sunriseLabel = "☀ ${sunriseEntry?.formatted ?: "--:--"}",
                     sunsetLabel = "☽ ${sunsetEntry?.formatted ?: "--:--"}",
-                    dayWatermark = IkraI18n.pick(prefs.appLanguage, "GÜNDÜZ", "DAY"),
-                    nightWatermark = IkraI18n.pick(prefs.appLanguage, "GECE", "NIGHT"),
+                    dayWatermark = IkraI18n.pick(lang, "GÜNDÜZ", "DAY"),
+                    nightWatermark = IkraI18n.pick(lang, "GECE", "NIGHT"),
                     prayerTicks = prayerTicks,
                     accentColor = extras.heroAccent
                 )
@@ -686,28 +748,103 @@ private fun PrayerTimesTab(
                     val nextSymbol = if (isDayNext) "☀" else "☽"
                     Text(
                         text = IkraI18n.pick(
-                            prefs.appLanguage,
-                            "$nowSymbol ${if (isDayNow) "Şu an (Gündüz)" else "Şu an (Gece)"}  →  $nextSymbol ${liveStatus.next.key.titleTr}",
-                            "$nowSymbol ${if (isDayNow) "Now (Day)" else "Now (Night)"}  →  $nextSymbol ${IkraI18n.prayerName(liveStatus.next.key, AppLanguage.EN)}"
+                            lang,
+                            "$nowSymbol ${if (isDayNow) "Gündüz" else "Gece"} → $nextSymbol ${liveStatus.next.key.titleTr} • ${schedule.methodName}",
+                            "$nowSymbol ${if (isDayNow) "Day" else "Night"} → $nextSymbol ${IkraI18n.prayerName(liveStatus.next.key, AppLanguage.EN)}"
                         ),
                         fontSize = 10.5.sp,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = Color.White.copy(alpha = 0.85f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
+                    Spacer(Modifier.width(6.dp))
+                    Surface(
+                        onClick = onOpenQibla,
+                        shape = CircleShape,
+                        color = extras.heroAccent.copy(alpha = 0.20f),
+                        border = BorderStroke(1.dp, extras.heroAccent.copy(alpha = 0.55f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Explore,
+                                contentDescription = null,
+                                tint = extras.heroAccent,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = IkraI18n.pick(
+                                    lang,
+                                    "Kıble ${qiblaBearing.roundToInt()}°",
+                                    "Qibla ${qiblaBearing.roundToInt()}°"
+                                ),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3) Kur'an'da Kaldığım Yer İnce Devam Şeridi (Ayraç kayıtlıysa tek tıkla açar)
+        bookmarkSummary?.let { (surahName, ayahNum, pageNum) ->
+            Surface(
+                onClick = { onOpenQuranVerse(prefs.quranBookmarkSurah, prefs.quranBookmarkAyah) },
+                shape = RoundedCornerShape(13.dp),
+                color = cs.primary.copy(alpha = 0.08f),
+                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.28f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
                     Surface(
                         shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.16f)
+                        color = cs.primary.copy(alpha = 0.16f),
+                        modifier = Modifier.size(30.dp)
                     ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bookmark,
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (schedule.isOnlineSynced) "${schedule.methodName} API" else "${schedule.methodName}",
+                            text = IkraI18n.pick(lang, "Kur'an'da Kaldığım Yer", "Continue Qur'an Reading"),
                             fontSize = 10.sp,
-                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.primary,
+                            letterSpacing = 0.4.sp
+                        )
+                        Text(
+                            text = "$surahName Suresi • $ayahNum. Ayet (Sayfa $pageNum)",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
                             maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                    Text(
+                        text = IkraI18n.pick(lang, "Devam →", "Resume →"),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary
+                    )
                 }
             }
         }
@@ -732,7 +869,7 @@ private fun PrayerTimesTab(
                         color = cs.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(IkraI18n.pick(prefs.appLanguage, "İmsakiye →", "Schedule →"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.primary)
+                    Text(IkraI18n.pick(lang, "İmsakiye →", "Schedule →"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.primary)
                 }
             }
         }
@@ -757,7 +894,7 @@ private fun PrayerTimesTab(
             }
         }
 
-        // TÜM 6 VAKİT 3x2 KOMPAKT IZGARADA (ŞU AN & SIRADAKİ ROZETLERİ ASLA KESİLMEZ!)
+        // 4) TÜM 6 VAKİT 3x2 KOMPAKT IZGARADA (Tek tıkla alarm aç/kapa)
         val gridRows = PrayerKey.entries.chunked(3)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (rowKeys in gridRows) {
@@ -802,7 +939,7 @@ private fun PrayerTimesTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = IkraI18n.prayerName(key, prefs.appLanguage),
+                                        text = IkraI18n.prayerName(key, lang),
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 12.sp,
                                         color = when {
@@ -838,8 +975,8 @@ private fun PrayerTimesTab(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     when {
-                                        isCurrent -> BadgePill(IkraI18n.pick(prefs.appLanguage, "ŞU AN", "NOW"), cs.primary, cs.onPrimary)
-                                        isNext -> BadgePill(IkraI18n.pick(prefs.appLanguage, "SIRADAKİ", "NEXT"), extras.brass, Color.White)
+                                        isCurrent -> BadgePill(IkraI18n.pick(lang, "ŞU AN", "NOW"), cs.primary, cs.onPrimary)
+                                        isNext -> BadgePill(IkraI18n.pick(lang, "SIRADAKİ", "NEXT"), extras.brass, Color.White)
                                         else -> {
                                             val snd = prefs.prayerSounds[key] ?: SoundOption.defaultFor(key)
                                             Text(
@@ -859,92 +996,166 @@ private fun PrayerTimesTab(
             }
         }
 
-        // Hızlı İbadet Erişim Şeridi (Tesbihat • Cevşen • İmsakiye)
+        // 5) 4'lü Hızlı İbadet Erişim Şeridi (Tesbihat • Cevşen • Zikir • İmsakiye)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            QuickActionPill(IkraI18n.pick(prefs.appLanguage, "Tesbihat", "Tasbihat"), Icons.Rounded.AutoAwesome, Modifier.weight(1f)) {
+            QuickActionPill(IkraI18n.pick(lang, "Tesbihat", "Tasbihat"), Icons.Rounded.AutoAwesome, Modifier.weight(1f)) {
                 onOpenIbadetSection(IbadetSection.TESBIHAT)
             }
-            QuickActionPill(IkraI18n.pick(prefs.appLanguage, "Cevşen", "Jawshan"), Icons.Rounded.MenuBook, Modifier.weight(1f)) {
+            QuickActionPill(IkraI18n.pick(lang, "Cevşen", "Jawshan"), Icons.Rounded.MenuBook, Modifier.weight(1f)) {
                 onOpenIbadetSection(IbadetSection.CEVSEN)
             }
-            QuickActionPill(IkraI18n.pick(prefs.appLanguage, "İmsakiye", "Schedule"), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) {
+            QuickActionPill(IkraI18n.pick(lang, "Zikir", "Dhikr"), Icons.Rounded.TouchApp, Modifier.weight(1f)) {
+                onOpenIbadetSection(IbadetSection.ZIKIR)
+            }
+            QuickActionPill(IkraI18n.pick(lang, "İmsakiye", "Schedule"), Icons.Rounded.CalendarMonth, Modifier.weight(1f)) {
                 onOpenIbadetSection(IbadetSection.IMSAKIYE)
             }
         }
 
-        // Vakte Göre Akıllı Dua Kartı (Hisnü'l-Müslim)
-        Surface(
-            onClick = { onOpenIbadetSection(IbadetSection.DUA_ILMIHAL) },
-            shape = RoundedCornerShape(14.dp),
-            color = cs.surface,
-            border = BorderStroke(1.dp, extras.border)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "VAKTİN DUASI • ${contextualDua.category.uppercase(Locale("tr", "TR"))}",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.7.sp,
-                        color = cs.primary
-                    )
-                    Text("Tümü →", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = extras.brass)
-                }
-                Text(text = contextualDua.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = cs.onSurface)
-                Text(
-                    text = contextualDua.meaning,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+        // 6) BİRLEŞİK SEKMELİ "AYET | HADİS | VAKTİN DUASI" KARTI (+ Yenile + Çerçeveli Kart Paylaş + Diğer Mealler)
+        val (selectedVerseText, selectedMealLabel) = remember(richVerse, prefs.quranMealSource, fallbackVerse) {
+            val rv = richVerse
+            if (rv != null) {
+                QuranRepository.mealTextFor(rv, prefs.quranMealSource)
+            } else {
+                fallbackVerse.text to "Diyanet İşleri"
             }
         }
+        val verseSourceLabel = richVerse?.let {
+            "${it.surahNameTr}, ${it.numberInSurah} ($selectedMealLabel)"
+        } ?: fallbackVerse.source
+        val hadithText = richHadith?.text ?: fallbackHadith.text
+        val hadithSource = richHadith?.source ?: fallbackHadith.source
 
-        // Günün Ayeti (6.236 Ayetlik Tam Kur'an) & Günün Hadisi (500 Riyâzü's-Sâlihîn)
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             color = cs.surface,
             border = BorderStroke(1.dp, extras.border)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
+                // Üst Sekme + Yenile & Paylaş Çubuğu
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    val tabs = listOf(
+                        DailyFeedTab.AYET to IkraI18n.pick(lang, "Ayet", "Verse"),
+                        DailyFeedTab.HADIS to IkraI18n.pick(lang, "Hadis", "Hadith"),
+                        DailyFeedTab.DUA to IkraI18n.pick(lang, "Dua", "Dua")
+                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        tabs.forEach { (tab, title) ->
+                            val active = feedTab == tab
+                            Surface(
+                                onClick = { feedTab = tab },
+                                shape = CircleShape,
+                                color = if (active) cs.primary else cs.primary.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, if (active) cs.primary else extras.border)
+                            ) {
+                                Text(
+                                    text = title,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) Color.White else cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    if (feedTab != DailyFeedTab.DUA) {
+                        Surface(
+                            onClick = {
+                                if (feedTab == DailyFeedTab.AYET) verseOffset++ else hadithOffset++
+                            },
+                            shape = CircleShape,
+                            color = cs.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = "Yenile",
+                                    tint = cs.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            sharePayload = when (feedTab) {
+                                DailyFeedTab.AYET -> ShareCardPayload(
+                                    badge = IkraI18n.pick(lang, "Günün Ayeti", "Verse of the Day"),
+                                    arabic = richVerse?.let {
+                                        QuranRepository.stripLeadingBismillah(it.surahNumber, it.numberInSurah, it.arabic).second
+                                    },
+                                    quote = selectedVerseText,
+                                    source = verseSourceLabel
+                                )
+                                DailyFeedTab.HADIS -> ShareCardPayload(
+                                    badge = IkraI18n.pick(lang, "Günün Hadis-i Şerifi", "Hadith of the Day"),
+                                    arabic = null,
+                                    quote = hadithText,
+                                    source = hadithSource
+                                )
+                                DailyFeedTab.DUA -> ShareCardPayload(
+                                    badge = "${IkraI18n.pick(lang, "Vaktin Duası", "Prayer of the Hour")} • ${contextualDua.category}",
+                                    arabic = contextualDua.arabic.takeIf { it.isNotBlank() },
+                                    quote = contextualDua.meaning,
+                                    source = contextualDua.title
+                                )
+                            }
+                        },
+                        shape = CircleShape,
+                        color = extras.brassSoft,
+                        border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.45f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Kart Paylaş",
+                                tint = extras.brass,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = IkraI18n.pick(lang, "Paylaş", "Share"),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = extras.brass,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // Sekme İçeriği
+                when (feedTab) {
+                    DailyFeedTab.AYET -> {
                         Text(
-                            text = "GÜNÜN AYETİ (6.236 AYETTEN)",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = extras.brass
-                        )
-                        val vText = richVerse?.diyanet ?: fallbackVerse.text
-                        val vSource = richVerse?.let { "${it.surahNameTr}, ${it.numberInSurah} (Diyanet Meali)" } ?: fallbackVerse.source
-                        Text(
-                            text = "“$vText”",
+                            text = "“$selectedVerseText”",
                             fontFamily = FontFamily.Serif,
                             fontStyle = FontStyle.Italic,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                            fontSize = 13.5.sp,
+                            lineHeight = 19.sp,
                             color = cs.onSurface
                         )
                         Row(
@@ -953,15 +1164,30 @@ private fun PrayerTimesTab(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "— $vSource",
+                                text = "— $verseSourceLabel",
                                 fontSize = 10.5.sp,
                                 color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
-                            richVerse?.let { rv ->
+                        }
+                        richVerse?.let { rv ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Text(
-                                    text = "Kur'an'da Oku →",
-                                    fontSize = 10.5.sp,
+                                    text = IkraI18n.pick(lang, "Diğer Mealler ▾", "Other Meals ▾"),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = extras.brass,
+                                    modifier = Modifier.clickable { otherMealsAyah = rv }
+                                )
+                                Text(
+                                    text = IkraI18n.pick(lang, "Kur'an'da Oku →", "Read in Qur'an →"),
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = cs.primary,
                                     modifier = Modifier.clickable { onOpenQuranVerse(rv.surahNumber, rv.numberInSurah) }
@@ -969,56 +1195,86 @@ private fun PrayerTimesTab(
                             }
                         }
                     }
-                    IconButton(onClick = { verseOffset++ }, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Başka ayet",
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = extras.border)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    DailyFeedTab.HADIS -> {
                         Text(
-                            text = "GÜNÜN HADİS-İ ŞERİFİ (RİYÂZÜ'S-SÂLİHÎN)",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = cs.primary
-                        )
-                        Text(
-                            text = "“${richHadith?.text ?: fallbackHadith.text}”",
+                            text = "“$hadithText”",
                             fontFamily = FontFamily.Serif,
                             fontStyle = FontStyle.Italic,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                            fontSize = 13.5.sp,
+                            lineHeight = 19.sp,
                             color = cs.onSurface
                         )
                         Text(
-                            text = "— ${richHadith?.source ?: fallbackHadith.source}",
+                            text = "— $hadithSource",
                             fontSize = 10.5.sp,
                             color = cs.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { hadithOffset++ }, modifier = Modifier.size(30.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Başka hadis",
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(17.dp)
+                    DailyFeedTab.DUA -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${contextualDua.title} • ${contextualDua.category}",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = IkraI18n.pick(lang, "Tümü →", "All →"),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = extras.brass,
+                                modifier = Modifier.clickable { onOpenIbadetSection(IbadetSection.DUA_ILMIHAL) }
+                            )
+                        }
+                        if (contextualDua.arabic.isNotBlank()) {
+                            Text(
+                                text = contextualDua.arabic,
+                                fontSize = 17.sp,
+                                lineHeight = 27.sp,
+                                textAlign = TextAlign.Right,
+                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                color = cs.onSurface,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        Text(
+                            text = contextualDua.meaning,
+                            fontFamily = FontFamily.Serif,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 13.sp,
+                            lineHeight = 18.5.sp,
+                            color = cs.onSurfaceVariant
                         )
                     }
                 }
             }
         }
+    }
+
+    // Çerçeveli Kart Paylaşım Penceresi (3 Tezhip Tema + 1080x1350 PNG + Metin Paylaş)
+    sharePayload?.let { payload ->
+        ShareCardDialog(
+            payload = payload,
+            lang = lang,
+            onDismiss = { sharePayload = null }
+        )
+    }
+
+    // Günün Ayeti için "Diğer Hocalar / Mealler" + "Varsayılan Yap" Penceresi
+    otherMealsAyah?.let { targetAyah ->
+        HomeOtherMealsDialog(
+            ayah = targetAyah,
+            currentDefault = prefs.quranMealSource,
+            onSelectDefault = { ms -> onUpdatePrefs(prefs.copy(quranMealSource = ms)) },
+            onDismiss = { otherMealsAyah = null }
+        )
     }
 }
 
@@ -1033,21 +1289,376 @@ private fun QuickActionPill(
     val extras = LocalMikatColors.current
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(13.dp),
         color = cs.surface,
         border = BorderStroke(1.dp, extras.border),
-        modifier = modifier.defaultMinSize(minHeight = 38.dp)
+        modifier = modifier.defaultMinSize(minHeight = 52.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.width(5.dp))
-            Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Icon(icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(17.dp))
+            Text(
+                text = label,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
+}
+
+/**
+ * 3 Tezhip Çerçeveli Tema ile Canlı Kart Önizlemesi & 1080×1350 HD PNG Paylaşım Diyaloğu.
+ */
+@Composable
+private fun ShareCardDialog(
+    payload: ShareCardPayload,
+    lang: AppLanguage,
+    onDismiss: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mushafFont = remember { FontFamily(Font(R.font.mushaf_diyanet_abay)) }
+    var selectedTheme by remember { mutableStateOf(ShareCardTheme.EMERALD_GOLD) }
+    var sharing by remember { mutableStateOf(false) }
+
+    val bgCenter = Color(selectedTheme.bgCenter)
+    val bgEdge = Color(selectedTheme.bgEdge)
+    val borderPrimary = Color(selectedTheme.borderPrimary)
+    val borderInner = Color(selectedTheme.borderInner)
+    val textPrimary = Color(selectedTheme.textPrimary)
+    val textArabic = Color(selectedTheme.textArabic)
+    val textMuted = Color(selectedTheme.textMuted)
+    val badgeBg = Color(selectedTheme.badgeBg)
+    val badgeText = Color(selectedTheme.badgeText)
+    val brandTitle = IkraI18n.pick(lang, "İKRA NAMAZ", "IQRA SALAH")
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = IkraI18n.pick(lang, "Çerçeveli Kart Paylaş", "Share Framed Card"),
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 3 Tema Seçici
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ShareCardTheme.entries.forEach { theme ->
+                        val active = selectedTheme == theme
+                        Surface(
+                            onClick = { selectedTheme = theme },
+                            shape = CircleShape,
+                            color = if (active) Color(theme.bgCenter) else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                if (active) 1.6.dp else 1.dp,
+                                if (active) Color(theme.borderPrimary) else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = if (lang == AppLanguage.TR) theme.titleTr else theme.titleEn,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) Color(theme.textPrimary) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Canlı Çift Altın Çerçeveli Kart Önizlemesi
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.radialGradient(listOf(bgCenter, bgEdge)))
+                        .padding(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color.Transparent,
+                        border = BorderStroke(1.8.dp, borderPrimary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(modifier = Modifier.padding(5.dp)) {
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = Color.Transparent,
+                                border = BorderStroke(1.dp, borderInner),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 16.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = badgeBg,
+                                        border = BorderStroke(1.dp, borderInner)
+                                    ) {
+                                        Text(
+                                            text = payload.badge.uppercase(Locale("tr", "TR")),
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp,
+                                            color = badgeText,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp)
+                                        )
+                                    }
+
+                                    if (!payload.arabic.isNullOrBlank()) {
+                                        Text(
+                                            text = QuranRepository.formatTurkishMushafArabic(payload.arabic),
+                                            fontFamily = mushafFont,
+                                            fontSize = 19.sp,
+                                            lineHeight = 32.sp,
+                                            color = textArabic,
+                                            textAlign = TextAlign.Center,
+                                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        Text(
+                                            text = "─── ✦ ───",
+                                            fontSize = 10.sp,
+                                            color = borderPrimary.copy(alpha = 0.7f)
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "“${payload.quote.trim()}”",
+                                        fontFamily = FontFamily.Serif,
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 20.sp,
+                                        color = textPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+
+                                    Text(
+                                        text = "— ${payload.source}",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textMuted,
+                                        textAlign = TextAlign.Center
+                                    )
+
+                                    Text(
+                                        text = "✦  $brandTitle  ✦",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.4.sp,
+                                        color = textMuted.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Ana Paylaşım Butonu (1080x1350 HD Görsel PNG)
+                Button(
+                    onClick = {
+                        if (sharing) return@Button
+                        sharing = true
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                ShareCardGenerator.renderAndShareCard(
+                                    context = context,
+                                    theme = selectedTheme,
+                                    badge = payload.badge,
+                                    arabic = payload.arabic,
+                                    quote = payload.quote,
+                                    source = payload.source,
+                                    footerBrand = brandTitle
+                                )
+                            }
+                            sharing = false
+                            onDismiss()
+                        }
+                    },
+                    enabled = !sharing,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (sharing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = IkraI18n.pick(lang, "Görsel Kart Olarak Paylaş", "Share as Framed Image"),
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        ShareCardGenerator.sharePlainText(
+                            context = context,
+                            badge = payload.badge,
+                            arabic = payload.arabic,
+                            quote = payload.quote,
+                            source = payload.source,
+                            footerBrand = IkraI18n.appName(lang)
+                        )
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.TextSnippet, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = IkraI18n.pick(lang, "Metin Olarak Paylaş", "Share as Text"),
+                        fontSize = 12.5.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(IkraI18n.pick(lang, "Kapat", "Close")) }
+        }
+    )
+}
+
+@Composable
+private fun HomeOtherMealsDialog(
+    ayah: QuranAyah,
+    currentDefault: MealSource,
+    onSelectDefault: (MealSource) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    var loading by remember(ayah.globalNumber) { mutableStateOf(true) }
+    var extraMeals by remember(ayah.globalNumber) { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+
+    LaunchedEffect(ayah.globalNumber) {
+        loading = true
+        extraMeals = withContext(Dispatchers.IO) {
+            QuranRepository.fetchExtraMealsOnline(ayah.surahNumber, ayah.numberInSurah)
+        }
+        loading = false
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "${ayah.surahNameTr} ${ayah.numberInSurah}. Ayet — Diğer Mealler",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp
+                )
+                Text(
+                    text = "Varsayılan: ${currentDefault.titleTr}",
+                    fontSize = 11.sp,
+                    color = cs.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val offlineMeals = listOf(
+                    Triple(MealSource.DIYANET, "Diyanet İşleri Başkanlığı", ayah.diyanet),
+                    Triple(MealSource.YAZIR, "Elmalılı Hamdi Yazır", ayah.yazir),
+                    Triple(MealSource.VAKFI, "Türkiye Diyanet Vakfı", ayah.vakfi)
+                )
+                offlineMeals.forEach { (source, author, txt) ->
+                    val isDef = currentDefault == source
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = author,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDef) cs.primary else cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                onClick = { onSelectDefault(source) },
+                                shape = CircleShape,
+                                color = if (isDef) cs.primary else cs.primary.copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, cs.primary.copy(alpha = if (isDef) 1f else 0.35f))
+                            ) {
+                                Text(
+                                    text = if (isDef) "✓ Varsayılan" else "Varsayılan Yap",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDef) Color.White else cs.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = txt,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp,
+                            color = cs.onSurface
+                        )
+                    }
+                }
+                HorizontalDivider()
+                Text(
+                    text = "Diğer Hocalar (Çevrimiçi)",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurfaceVariant
+                )
+                if (loading) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text("Çevrimiçi mealler getiriliyor…", fontSize = 12.sp)
+                    }
+                } else if (extraMeals.isEmpty()) {
+                    Text("Çevrimiçi ek mealler için internet bağlantısı gerekir.", fontSize = 11.5.sp, color = cs.onSurfaceVariant)
+                } else {
+                    for ((author, txt) in extraMeals) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(author, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+                            Text(txt, fontSize = 13.sp, lineHeight = 19.sp, color = cs.onSurface)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Kapat") }
+        }
+    )
 }
 
 @Composable
@@ -1589,6 +2200,69 @@ private fun SettingsDialog(
                                 checked = prefs.ongoingCountdownNotification,
                                 onCheckedChange = { onUpdate(prefs.copy(ongoingCountdownNotification = it)) }
                             )
+                        }
+                    }
+                }
+
+                // Varsayılan Kur'an Meali Seçici (Hem Kur'an'da hem Ana Sayfada geçerli olur)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = extras.brassSoft.copy(alpha = 0.55f),
+                    border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = IkraI18n.pick(lang, "Varsayılan Kur'an Meali", "Default Qur'an Translation"),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            color = extras.brass
+                        )
+                        Text(
+                            text = IkraI18n.pick(
+                                lang,
+                                "Seçtiğiniz meal Kur'an sayfasında, Günün Ayetinde ve paylaşım kartlarında varsayılan olarak gelir.",
+                                "Your selected translation is used by default across the Qur'an reader, Verse of the Day, and share cards."
+                            ),
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.5.sp,
+                            color = cs.onSurfaceVariant
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            MealSource.entries.forEach { ms ->
+                                val selected = prefs.quranMealSource == ms
+                                Surface(
+                                    onClick = { onUpdate(prefs.copy(quranMealSource = ms)) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) cs.primary else cs.surface,
+                                    border = BorderStroke(1.dp, if (selected) cs.primary else extras.border),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = ms.titleTr,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) Color.White else cs.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -49,15 +49,15 @@ fun SolarArcCanvas(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(114.dp)
+            .height(124.dp)
     ) {
         val density = this.density
-        val padX = 16f * density / 2f + 12f
+        val padX = 18f * density / 2f + 14f
         val cx = size.width / 2f
         val horizonY = size.height * 0.50f
         val rx = (size.width / 2f - padX).coerceAtLeast(40f)
-        val ryDay = (horizonY - 12f * density / 1.5f).coerceAtLeast(24f)
-        val ryNight = (size.height - horizonY - 12f * density / 1.5f).coerceAtLeast(24f)
+        val ryDay = (horizonY - 15f * density / 1.5f).coerceAtLeast(24f)
+        val ryNight = (size.height - horizonY - 15f * density / 1.5f).coerceAtLeast(24f)
 
         fun orbitPhase(frac: Float, isDay: Boolean): Float =
             if (isDay) frac.coerceIn(0f, 1f) else 1f + frac.coerceIn(0f, 1f)
@@ -209,45 +209,45 @@ fun SolarArcCanvas(
 
         // 8) Sıradaki Vakit Gök Cismi (Kesikli halka + mini güneş/hilâl)
         val nextTint = if (isDayNext) accentColor else Color(0xFF9ED0FF)
-        drawCircle(color = nextTint.copy(alpha = 0.16f), radius = 12.5f * bodyScale, center = pNext)
+        drawCircle(color = nextTint.copy(alpha = 0.18f), radius = 14.5f * bodyScale, center = pNext)
         drawCircle(
             color = nextTint,
-            radius = 10.5f * bodyScale,
+            radius = 12.2f * bodyScale,
             center = pNext,
-            style = Stroke(width = 2.2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f)))
+            style = Stroke(width = 2.4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.5f, 4f)))
         )
         if (isDayNext) {
-            drawCircle(color = nextTint.copy(alpha = 0.92f), radius = 4.2f * bodyScale, center = pNext)
+            drawCircle(color = nextTint.copy(alpha = 0.94f), radius = 5.4f * bodyScale, center = pNext)
         } else {
-            drawCrescentIcon(center = pNext, radius = 5.6f * bodyScale, color = nextTint, cutoutColor = Color(0xFF10243B))
+            drawCrescentIcon(center = pNext, radius = 6.8f * bodyScale, color = nextTint, cutoutColor = Color(0xFF10243B))
         }
 
         // 9) Şu Anki Canlı Gök Cismi (Gündüz ışınlı Güneş, gece parlayan Hilâl)
         if (isDayNow) {
-            drawSunIcon(center = pNow, radius = 8.8f * bodyScale, coreColor = Color(0xFFFFF5C8), glowColor = accentColor)
+            drawSunIcon(center = pNow, radius = 10.6f * bodyScale, coreColor = Color(0xFFFFF5C8), glowColor = accentColor)
         } else {
-            drawCircle(color = Color(0xFF9AC5FF).copy(alpha = 0.32f), radius = 18.5f * bodyScale, center = pNow)
-            drawCrescentIcon(center = pNow, radius = 9.8f * bodyScale, color = Color(0xFFFFF3C7), cutoutColor = Color(0xFF0E2138))
+            drawCircle(color = Color(0xFF9AC5FF).copy(alpha = 0.34f), radius = 21.5f * bodyScale, center = pNow)
+            drawCrescentIcon(center = pNow, radius = 11.6f * bodyScale, color = Color(0xFFFFF3C7), cutoutColor = Color(0xFF0E2138))
         }
     }
 }
 
 private fun DrawScope.drawSunIcon(center: Offset, radius: Float, coreColor: Color, glowColor: Color) {
-    drawCircle(color = glowColor.copy(alpha = 0.30f), radius = radius * 2.15f, center = center)
+    drawCircle(color = glowColor.copy(alpha = 0.32f), radius = radius * 2.10f, center = center)
     for (i in 0 until 8) {
         val a = (i * 45.0) * PI / 180.0
-        val inner = radius * 1.25f
-        val outer = radius * 1.68f
+        val inner = radius * 1.24f
+        val outer = radius * 1.66f
         drawLine(
-            color = glowColor.copy(alpha = 0.92f),
+            color = glowColor.copy(alpha = 0.94f),
             start = Offset(center.x + (cos(a) * inner).toFloat(), center.y + (sin(a) * inner).toFloat()),
             end = Offset(center.x + (cos(a) * outer).toFloat(), center.y + (sin(a) * outer).toFloat()),
-            strokeWidth = 2.2f,
+            strokeWidth = 2.6f,
             cap = StrokeCap.Round
         )
     }
     drawCircle(color = coreColor, radius = radius, center = center)
-    drawCircle(color = glowColor, radius = radius, center = center, style = Stroke(width = 1.8f))
+    drawCircle(color = glowColor, radius = radius, center = center, style = Stroke(width = 2.0f))
 }
 
 private fun DrawScope.drawCrescentIcon(center: Offset, radius: Float, color: Color, cutoutColor: Color) {

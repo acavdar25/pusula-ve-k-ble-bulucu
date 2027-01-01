@@ -293,5 +293,51 @@ class MikatCoreTest {
             }
         }
     }
+
+    @Test
+    fun muaiqlyOfflineTimingsParseBothFlatAndBreathRepeatFormats() {
+        val v1 = QuranRepository.buildMuaiqlyVerseTiming(
+            surahNumber = 1,
+            ayahNumber = 1,
+            starts = listOf(1 to 180L, 2 to 680L, 3 to 1480L, 4 to 2480L)
+        )
+        assertEquals(1, QuranRepository.findActiveWordInVerse(v1, 200L))
+        assertEquals(2, QuranRepository.findActiveWordInVerse(v1, 900L))
+        assertEquals(4, QuranRepository.findActiveWordInVerse(v1, 2600L))
+
+        val v2 = QuranRepository.buildMuaiqlyVerseTiming(
+            surahNumber = 8,
+            ayahNumber = 2,
+            starts = listOf(1 to 60L, 2 to 1100L, 3 to 2100L, 2 to 3200L, 3 to 4100L)
+        )
+        assertEquals(1, QuranRepository.findActiveWordInVerse(v2, 100L))
+        assertEquals(3, QuranRepository.findActiveWordInVerse(v2, 2300L))
+        // Breath repeat goes back to word 2 then 3
+        assertEquals(2, QuranRepository.findActiveWordInVerse(v2, 3400L))
+        assertEquals(3, QuranRepository.findActiveWordInVerse(v2, 4300L))
+
+        assertTrue(QuranReciter.MUAIQLY.hasWordTimings)
+    }
+
+    @Test
+    fun mealTextForRespectsUserDefaultSelection() {
+        val ayah = QuranAyah(
+            globalNumber = 1,
+            numberInSurah = 1,
+            surahNumber = 1,
+            surahNameTr = "Fâtiha",
+            juz = 1,
+            page = 1,
+            arabic = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+            diyanet = "Diyanet metni",
+            yazir = "Elmalılı metni",
+            vakfi = "Vakıf metni",
+            transliteration = "Bismillah"
+        )
+        assertEquals("Diyanet metni" to "Diyanet İşleri", QuranRepository.mealTextFor(ayah, MealSource.DIYANET))
+        assertEquals("Elmalılı metni" to "Elmalılı Hamdi Yazır", QuranRepository.mealTextFor(ayah, MealSource.YAZIR))
+        assertEquals("Vakıf metni" to "Türkiye Diyanet Vakfı", QuranRepository.mealTextFor(ayah, MealSource.VAKFI))
+    }
 }
+
 

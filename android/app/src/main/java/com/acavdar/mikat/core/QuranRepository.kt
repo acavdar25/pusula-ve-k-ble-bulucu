@@ -88,7 +88,9 @@ enum class QuranReciter(
     MINSHAWI("ar.minshawi", 128, "Muhammed Sıddîk el-Minşâvî", "Minşâvî", qdcReciterId = 9),
     ABDULBASIT("ar.abdulbasitmurattal", 192, "Abdülbâsıt Abdüssamed", "Abdülbâsıt", qdcReciterId = 2),
     SHAATREE("ar.shaatree", 128, "Ebû Bekir eş-Şâtırî", "Şâtırî", qdcReciterId = 4),
-    MUAIQLY("ar.mahermuaiqly", 128, "Mahir el-Muaykli (Kâbe)", "Muaykli", qdcReciterId = null)
+    MUAIQLY("ar.mahermuaiqly", 128, "Mahir el-Muaykli (Kâbe)", "Muaykli", qdcReciterId = null);
+
+    val hasWordTimings: Boolean get() = qdcReciterId != null || this == MUAIQLY
 }
 
 data class WordTimingSegment(
@@ -299,30 +301,55 @@ object QuranRepository {
         return pool[idx]
     }
 
+    fun mealTextFor(ayah: QuranAyah, source: MealSource): Pair<String, String> = when (source) {
+        MealSource.DIYANET -> ayah.diyanet to "Diyanet İşleri"
+        MealSource.YAZIR -> ayah.yazir to "Elmalılı Hamdi Yazır"
+        MealSource.VAKFI -> ayah.vakfi to "Türkiye Diyanet Vakfı"
+        MealSource.ALL -> ayah.diyanet to "Diyanet İşleri"
+    }
+
     fun audioUrlForAyah(reciter: QuranReciter, globalAyahNumber: Int): String =
         "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyahNumber.mp3"
 
-    fun audioUrlForAyah(reciter: QuranReciter, ayah: QuranAyah): String =
-        if (reciter == QuranReciter.DOSARI) {
-            String.format(
-                java.util.Locale.US,
-                "https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/%03d%03d.mp3",
-                ayah.surahNumber,
-                ayah.numberInSurah
-            )
-        } else {
-            audioUrlForAyah(reciter, ayah.globalNumber)
-        }
+    fun audioUrlForAyah(reciter: QuranReciter, ayah: QuranAyah): String = when (reciter) {
+        QuranReciter.DOSARI -> String.format(
+            java.util.Locale.US,
+            "https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/%03d%03d.mp3",
+            ayah.surahNumber,
+            ayah.numberInSurah
+        )
+        QuranReciter.MUAIQLY -> String.format(
+            java.util.Locale.US,
+            "https://everyayah.com/data/MaherAlMuaiqly128kbps/%03d%03d.mp3",
+            ayah.surahNumber,
+            ayah.numberInSurah
+        )
+        else -> audioUrlForAyah(reciter, ayah.globalNumber)
+    }
 
     private val chapterTimingCache = ConcurrentHashMap<Pair<Int, Int>, ChapterAudioTiming>()
+    @Volatile private var muaiqlyRootCache: JSONArray? = null
+
+    private const val MUAIQLY_LOCAL_RECITER_ID = -102
 
     /**
-     * Quran.com QDC API üzerinden seçili hafız + sure için GERÇEK milisaniye bazlı
-     * kelime-kelime ses zamanlama (segments) verisini getirir (sure bazında önbelleklenir).
+     * Seçili hafız + sure için GERÇEK milisaniye bazlı kelime-kelime ses zamanlama (segments)
+     * verisini getirir:
+     * - Mahir el-Muaykli: Yerel sıkıştırılmış assets/data/timings_muaiqly.json.gz (114 sure, 6.236 ayet,
+     *   EveryAyah MaherAlMuaiqly128kbps MP3'leriyle milisaniye hizalı + nefes tekrarlı, çevrimdışı).
+     * - Diğer 8 hafız: Quran.com QDC API üzerinden sure bazında önbellekli stüdyo segmentleri.
      */
-    fun fetchChapterAudioTiming(reciter: QuranReciter, surahNumber: Int): ChapterAudioTiming? {
-        val qdcId = reciter.qdcReciterId ?: return null
+    fun fetchChapterAudioTiming(
+        reciter: QuranReciter,
+        surahNumber: Int,
+        context: Context? = null
+    ): ChapterAudioTiming? {
         if (surahNumber !in 1..114) return null
+        if (reciter == QuranReciter.MUAIQLY) {
+            val ctx = context ?: return null
+            return loadMuaiqlyChapterTiming(ctx, surahNumber)
+        }
+        val qdcId = reciter.qdcReciterId ?: return null
         val cacheKey = qdcId to surahNumber
         chapterTimingCache[cacheKey]?.let { return it }
 
@@ -345,6 +372,77 @@ object QuranRepository {
                 conn.disconnect()
             }
         }.getOrNull()
+    }
+
+    @Synchronized
+    private fun loadMuaiqlyChapterTiming(context: Context, surahNumber: Int): ChapterAudioTiming? {
+        val cacheKey = MUAIQLY_LOCAL_RECITER_ID to surahNumber
+        chapterTimingCache[cacheKey]?.let { return it }
+        return runCatching {
+            val root = muaiqlyRootCache ?: JSONArray(readJsonAsset(context, "data/timings_muaiqly.json")).also {
+                muaiqlyRootCache = it
+            }
+            val surahArr = root.optJSONArray(surahNumber - 1) ?: return@runCatching null
+            parseMuaiqlySurahArray(surahNumber, surahArr)?.also { parsed ->
+                chapterTimingCache[cacheKey] = parsed
+            }
+        }.getOrNull()
+    }
+
+    internal fun parseMuaiqlySurahArray(surahNumber: Int, surahArr: JSONArray): ChapterAudioTiming? {
+        val verses = ArrayList<VerseTiming>(surahArr.length())
+        for (aIdx in 0 until surahArr.length()) {
+            val ayArr = surahArr.optJSONArray(aIdx) ?: continue
+            val count = ayArr.length()
+            if (count == 0) continue
+            val starts = ArrayList<Pair<Int, Long>>(count)
+            val firstElem = ayArr.opt(0)
+            if (firstElem is JSONArray) {
+                for (k in 0 until count) {
+                    val pair = ayArr.optJSONArray(k) ?: continue
+                    if (pair.length() < 2) continue
+                    val wIdx = pair.optInt(0, -1)
+                    val sMs = pair.optLong(1, -1L)
+                    if (wIdx >= 1 && sMs >= 0L) starts.add(wIdx to sMs)
+                }
+            } else {
+                for (k in 0 until count) {
+                    val sMs = ayArr.optLong(k, -1L)
+                    if (sMs >= 0L) starts.add((k + 1) to sMs)
+                }
+            }
+            if (starts.isEmpty()) continue
+            verses.add(buildMuaiqlyVerseTiming(surahNumber, aIdx + 1, starts))
+        }
+        if (verses.isEmpty()) return null
+        return ChapterAudioTiming(
+            reciterId = MUAIQLY_LOCAL_RECITER_ID,
+            surahNumber = surahNumber,
+            audioUrl = "everyayah://MaherAlMuaiqly128kbps",
+            verses = verses
+        )
+    }
+
+    internal fun buildMuaiqlyVerseTiming(
+        surahNumber: Int,
+        ayahNumber: Int,
+        starts: List<Pair<Int, Long>>
+    ): VerseTiming {
+        val segments = ArrayList<WordTimingSegment>(starts.size)
+        for (k in starts.indices) {
+            val (wIdx, sMs) = starts[k]
+            val nextStart = starts.getOrNull(k + 1)?.second
+            val eMs = if (nextStart != null && nextStart > sMs) nextStart else (sMs + 15_000L)
+            segments.add(WordTimingSegment(wIdx, sMs, eMs))
+        }
+        val toMs = segments.lastOrNull()?.endMs ?: 0L
+        return VerseTiming(
+            surahNumber = surahNumber,
+            ayahNumber = ayahNumber,
+            timestampFromMs = 0L,
+            timestampToMs = toMs,
+            segments = segments
+        )
     }
 
     internal fun parseChapterAudioTiming(reciterId: Int, surahNumber: Int, jsonBody: String): ChapterAudioTiming? {

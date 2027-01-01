@@ -1465,43 +1465,6 @@ private fun ThemeSymbolStrip(
     }
 }
 
-/**
- * Yaşlı dostu, her an ulaşılabilir A- / A+ yazı boyutu butonları.
- */
-@Composable
-private fun FontSizeQuickButtons(
-    fontSizeSp: Int,
-    bgColor: Color,
-    borderColor: Color,
-    textColor: Color,
-    onChange: (Int) -> Unit
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Surface(
-            onClick = { onChange((fontSizeSp - 2).coerceAtLeast(16)) },
-            shape = RoundedCornerShape(10.dp),
-            color = bgColor,
-            border = BorderStroke(1.2.dp, borderColor),
-            modifier = Modifier.height(40.dp).widthIn(min = 42.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text("A-", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = textColor)
-            }
-        }
-        Surface(
-            onClick = { onChange((fontSizeSp + 2).coerceAtMost(40)) },
-            shape = RoundedCornerShape(10.dp),
-            color = bgColor,
-            border = BorderStroke(1.2.dp, borderColor),
-            modifier = Modifier.height(40.dp).widthIn(min = 42.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
-                Text("A+", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = textColor)
-            }
-        }
-    }
-}
-
 @Composable
 private fun GoToMushafPageDialog(
     initialText: String,
@@ -1954,56 +1917,15 @@ private fun QuranReaderView(
                             }
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            // Tek Tıkla "Meali Göster" <-> "Meali Kapat" (Aynı sayfada, ses kesilmeden!)
-                            Surface(
-                                onClick = {
-                                    onHapticTick(false)
-                                    showMeal = !showMeal
-                                },
-                                shape = CircleShape,
-                                color = if (showMeal) cs.primary else cs.primary.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, cs.primary.copy(alpha = if (showMeal) 1f else 0.45f))
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (showMeal) Icons.Rounded.MenuBook else Icons.Rounded.Translate,
-                                        contentDescription = null,
-                                        tint = if (showMeal) Color.White else cs.primary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = if (showMeal) {
-                                            IkraI18n.pick(lang, "Meali Kapat", "Hide Meal")
-                                        } else {
-                                            IkraI18n.pick(lang, "Meali Göster", "Show Meal")
-                                        },
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (showMeal) Color.White else cs.primary,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
+                        // ☀️ Beyaz • 📜 Mushaf • 🌙 Gece
+                        ThemeSymbolStrip(
+                            current = prefs.quranThemeMode,
+                            accentColor = cs.primary,
+                            onSelect = { mode ->
+                                onHapticTick(false)
+                                onUpdatePrefs(prefs.copy(quranThemeMode = mode))
                             }
-
-                            // ☀️ Beyaz • 📜 Mushaf • 🌙 Gece
-                            ThemeSymbolStrip(
-                                current = prefs.quranThemeMode,
-                                accentColor = cs.primary,
-                                onSelect = { mode ->
-                                    onHapticTick(false)
-                                    onUpdatePrefs(prefs.copy(quranThemeMode = mode))
-                                }
-                            )
-                        }
+                        )
                     }
 
                     // SATIR 2: TEK VE ŞIK [ ▶ | Hafız ▾ ] + [ Hat ▾ / Meal ▾ ] + BÜYÜK [ A- ][ A+ ]
@@ -2231,17 +2153,42 @@ private fun QuranReaderView(
                             }
                         }
 
-                        // BÜYÜK VE SÜREKLİ GÖRÜNÜR A- / A+ FONT BÜYÜTME/KÜÇÜLTME
-                        FontSizeQuickButtons(
-                            fontSizeSp = prefs.quranFontSizeSp,
-                            bgColor = pageBg,
-                            borderColor = borderCol,
-                            textColor = primaryText,
-                            onChange = { nextSize ->
+                        // Tek Tıkla "Meali Göster" <-> "Meali Kapat" (Aynı sayfada, ses kesilmeden!)
+                        Surface(
+                            onClick = {
                                 onHapticTick(false)
-                                onUpdatePrefs(prefs.copy(quranFontSizeSp = nextSize))
+                                showMeal = !showMeal
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (showMeal) cs.primary else cs.primary.copy(alpha = 0.12f),
+                            border = BorderStroke(1.2.dp, cs.primary.copy(alpha = if (showMeal) 1f else 0.50f)),
+                            modifier = Modifier.height(40.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 9.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (showMeal) Icons.Rounded.MenuBook else Icons.Rounded.Translate,
+                                    contentDescription = null,
+                                    tint = if (showMeal) Color.White else cs.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (showMeal) {
+                                        IkraI18n.pick(lang, "Meali Kapat", "Hide Meal")
+                                    } else {
+                                        IkraI18n.pick(lang, "Meali Göster", "Show Meal")
+                                    },
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (showMeal) Color.White else cs.primary,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
-                        )
+                        }
                     }
                 }
             }
@@ -2286,6 +2233,7 @@ private fun QuranReaderView(
                         surahMap = surahMap,
                         mushafFont = mushafFont,
                         fontSizeSp = prefs.quranFontSizeSp,
+                        lang = lang,
                         isFullscreen = isFullscreen,
                         isAudioActive = playback.activeKey != null,
                         frameBg = mushafFrameBg,
@@ -2293,6 +2241,7 @@ private fun QuranReaderView(
                         allahRed = allahRed,
                         primaryText = primaryText,
                         secondaryText = secondaryText,
+                        accentColor = cs.primary,
                         highlightColor = cursorAccent.copy(alpha = 0.16f),
                         cursorColor = cursorAccent,
                         selectedAyahGlobal = selectedAyahGlobal,
@@ -2308,6 +2257,10 @@ private fun QuranReaderView(
                             } else {
                                 selectedAyahGlobal = if (selectedAyahGlobal == globalNum) null else globalNum
                             }
+                        },
+                        onToggleMeal = {
+                            onHapticTick(false)
+                            showMeal = true
                         },
                         onSingleBookmarkAction = {
                             val selOnThisPage = selectedAyah?.takeIf { it.page == pgGroup.pageNumber }
@@ -2338,6 +2291,7 @@ private fun QuranReaderView(
                         fontSizeSp = prefs.quranFontSizeSp,
                         mealFontSizeSp = mealFontSizeSp,
                         translitFontSizeSp = translitFontSizeSp,
+                        lang = lang,
                         isFullscreen = isFullscreen,
                         isAudioActive = playback.activeKey != null,
                         frameBg = mushafFrameBg,
@@ -2364,6 +2318,10 @@ private fun QuranReaderView(
                             } else {
                                 selectedAyahGlobal = if (selectedAyahGlobal == globalNum) null else globalNum
                             }
+                        },
+                        onToggleMeal = {
+                            onHapticTick(false)
+                            showMeal = false
                         },
                         onPlayOrStopAyah = { ayah ->
                             onHapticTick(false)
@@ -2736,6 +2694,7 @@ private fun SingleScreenMushafPage(
     surahMap: Map<Int, QuranSurah>,
     mushafFont: FontFamily,
     fontSizeSp: Int,
+    lang: AppLanguage,
     isFullscreen: Boolean,
     isAudioActive: Boolean,
     frameBg: Color,
@@ -2743,6 +2702,7 @@ private fun SingleScreenMushafPage(
     allahRed: Color,
     primaryText: Color,
     secondaryText: Color,
+    accentColor: Color,
     highlightColor: Color,
     cursorColor: Color,
     selectedAyahGlobal: Int?,
@@ -2751,6 +2711,7 @@ private fun SingleScreenMushafPage(
     bookmarkedSurah: Int,
     bookmarkedAyah: Int,
     onTapAyah: (Int) -> Unit,
+    onToggleMeal: () -> Unit,
     onSingleBookmarkAction: () -> Unit,
     onTogglePlayback: () -> Unit,
     onToggleFullscreen: () -> Unit,
@@ -2799,7 +2760,7 @@ private fun SingleScreenMushafPage(
                 modifier = Modifier.fillMaxSize().padding(4.dp)
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Sayfa İçi Üst Şerit: Cüz & Sure • BÜYÜK Tek Ayraç • BÜYÜK Tam Ekran (Tam Ekranda Büyük A-/A+ & ▶/⏹)
+                    // Sayfa İçi Üst Şerit: Cüz & Sure • Meali Gör • BÜYÜK Ayraç • BÜYÜK Tam Ekran
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2816,34 +2777,39 @@ private fun SingleScreenMushafPage(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(end = 6.dp)
                         )
-                        val btnSize = if (isFullscreen) 42.dp else 40.dp
+                        val btnSize = if (isFullscreen) 38.dp else 40.dp
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            // Hem normal hem tam ekranda Ayraç hizasında A- / A+
+                            Surface(
+                                onClick = { onFontChange((fontSizeSp - 2).coerceAtLeast(16)) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = goldColor.copy(alpha = 0.14f),
+                                border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(btnSize)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("A-", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
+                                }
+                            }
+                            Surface(
+                                onClick = { onFontChange((fontSizeSp + 2).coerceAtMost(40)) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = goldColor.copy(alpha = 0.14f),
+                                border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(btnSize)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("A+", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
+                                }
+                            }
+
+                            // A-/A+ ile diğer butonlar arasında belirgin boşluk
+                            Spacer(Modifier.width(if (isFullscreen) 4.dp else 8.dp))
+
                             if (isFullscreen) {
-                                Surface(
-                                    onClick = { onFontChange((fontSizeSp - 2).coerceAtLeast(16)) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = goldColor.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
-                                    modifier = Modifier.size(btnSize)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("A-", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
-                                    }
-                                }
-                                Surface(
-                                    onClick = { onFontChange((fontSizeSp + 2).coerceAtMost(40)) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = goldColor.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
-                                    modifier = Modifier.size(btnSize)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("A+", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
-                                    }
-                                }
                                 // Tam ekranda tekil Dinle / Durdur butonu
                                 Surface(
                                     onClick = onTogglePlayback,
@@ -2856,7 +2822,26 @@ private fun SingleScreenMushafPage(
                                             imageVector = if (isAudioActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                             contentDescription = if (isAudioActive) "Durdur" else "Dinle",
                                             tint = Color.White,
-                                            modifier = Modifier.size(25.dp)
+                                            modifier = Modifier.size(23.dp)
+                                        )
+                                    }
+                                }
+                                // Tam ekranda anlaşılır "Meal" butonu
+                                Surface(
+                                    onClick = onToggleMeal,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = accentColor.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.1.dp, accentColor.copy(alpha = 0.55f)),
+                                    modifier = Modifier.height(btnSize).widthIn(min = 44.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                        Text(
+                                            text = IkraI18n.pick(lang, "Meal", "Meal"),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = accentColor,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -2958,6 +2943,7 @@ private fun SinglePageAyahByAyahMealView(
     fontSizeSp: Int,
     mealFontSizeSp: Float,
     translitFontSizeSp: Float,
+    lang: AppLanguage,
     isFullscreen: Boolean,
     isAudioActive: Boolean,
     frameBg: Color,
@@ -2977,6 +2963,7 @@ private fun SinglePageAyahByAyahMealView(
     bookmarkedSurah: Int,
     bookmarkedAyah: Int,
     onTapAyah: (Int) -> Unit,
+    onToggleMeal: () -> Unit,
     onPlayOrStopAyah: (QuranAyah) -> Unit,
     onBookmarkAyah: (QuranAyah) -> Unit,
     onSingleBookmarkAction: () -> Unit,
@@ -3031,7 +3018,7 @@ private fun SinglePageAyahByAyahMealView(
                 modifier = Modifier.fillMaxSize().padding(4.dp)
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Sayfa İçi Üst Şerit (Mushaf ile birebir uyumlu, büyük Ayraç & Tam Ekran simgeleri)
+                    // Sayfa İçi Üst Şerit: Cüz & Sure • Meali Kapat • BÜYÜK Ayraç • BÜYÜK Tam Ekran
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3048,34 +3035,39 @@ private fun SinglePageAyahByAyahMealView(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(end = 6.dp)
                         )
-                        val btnSize = if (isFullscreen) 42.dp else 40.dp
+                        val btnSize = if (isFullscreen) 38.dp else 40.dp
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            // Hem normal hem tam ekranda Ayraç hizasında A- / A+
+                            Surface(
+                                onClick = { onFontChange((fontSizeSp - 2).coerceAtLeast(16)) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = goldColor.copy(alpha = 0.14f),
+                                border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(btnSize)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("A-", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
+                                }
+                            }
+                            Surface(
+                                onClick = { onFontChange((fontSizeSp + 2).coerceAtMost(40)) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = goldColor.copy(alpha = 0.14f),
+                                border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(btnSize)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("A+", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
+                                }
+                            }
+
+                            // A-/A+ ile diğer butonlar arasında belirgin boşluk
+                            Spacer(Modifier.width(if (isFullscreen) 4.dp else 8.dp))
+
                             if (isFullscreen) {
-                                Surface(
-                                    onClick = { onFontChange((fontSizeSp - 2).coerceAtLeast(16)) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = goldColor.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
-                                    modifier = Modifier.size(btnSize)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("A-", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
-                                    }
-                                }
-                                Surface(
-                                    onClick = { onFontChange((fontSizeSp + 2).coerceAtMost(40)) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = goldColor.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
-                                    modifier = Modifier.size(btnSize)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("A+", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
-                                    }
-                                }
                                 Surface(
                                     onClick = onTogglePlayback,
                                     shape = RoundedCornerShape(10.dp),
@@ -3087,7 +3079,25 @@ private fun SinglePageAyahByAyahMealView(
                                             imageVector = if (isAudioActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                             contentDescription = if (isAudioActive) "Durdur" else "Dinle",
                                             tint = Color.White,
-                                            modifier = Modifier.size(25.dp)
+                                            modifier = Modifier.size(23.dp)
+                                        )
+                                    }
+                                }
+                                // Tam ekranda anlaşılır "Meal ✕" (Meali Kapat) butonu
+                                Surface(
+                                    onClick = onToggleMeal,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = accentColor,
+                                    modifier = Modifier.height(btnSize).widthIn(min = 48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                        Text(
+                                            text = IkraI18n.pick(lang, "Meal ✕", "Hide"),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -3696,7 +3706,7 @@ private fun SingleAyahTrackedArabicText(
         fontFamily = mushafFont,
         fontSize = fontSizeSp.sp,
         lineHeight = (fontSizeSp * 1.92f).sp,
-        textAlign = if (centered) TextAlign.Center else TextAlign.End,
+        textAlign = if (centered) TextAlign.Center else TextAlign.Right,
         style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
         onTextLayout = { layoutResult = it },
         modifier = Modifier
@@ -3883,7 +3893,7 @@ private fun MushafArabicSegmentsContent(
                 fontFamily = mushafFont,
                 fontSize = fontSizeSp.sp,
                 lineHeight = (fontSizeSp * 1.80f).sp,
-                textAlign = TextAlign.End,
+                textAlign = TextAlign.Right,
                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                 onTextLayout = { layoutResult = it },
                 modifier = Modifier

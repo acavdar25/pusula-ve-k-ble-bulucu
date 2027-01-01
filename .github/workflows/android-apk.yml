@@ -49,29 +49,28 @@ jobs:
       - name: Clean up temporary keystore & verify APK signature
         run: |
           rm -f "$RUNNER_TEMP/ikra-release.jks"
-          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.7.0.apk
-          keytool -printcert -jarfile ikra-v3.7.0.apk | grep -E "Owner:|SHA256:"
+          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.7.1.apk
+          keytool -printcert -jarfile ikra-v3.7.1.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v3.7.0-apk
-          path: ikra-v3.7.0.apk
+          name: ikra-v3.7.1-apk
+          path: ikra-v3.7.1.apk
 
-      - name: Publish APK to v3.7.0 Release
+      - name: Publish APK to v3.7.1 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v3.7.0 >/dev/null 2>&1; then
-            gh release upload v3.7.0 ikra-v3.7.0.apk --clobber
+          if gh release view v3.7.1 >/dev/null 2>&1; then
+            gh release upload v3.7.1 ikra-v3.7.1.apk --clobber
           else
             NOTES="$(printf '%s\n' \
-              'İkra Namaz / Iqra Salah v3.7.0:' \
-              '• Birleşik 604 Sayfalık Kur’an Okuyucu: Ana ekrandaki kafa karıştıran Mealsiz/Mealli ayrımı kaldırıldı; Kur’an her açılışta temiz Mushaf olarak başlar. Üstteki tek "Meali Göster / Meali Kapat" butonuyla aynı sayfada ve ses kesilmeden Ayet Bazında (Arapça + Altında Meal) görünümüne geçilir; sayfa ilerledikçe otomatik döner.' \
-              '• Mushaf’ta Tek Ayet Hızlı "Mealini Gör": Mushaf okurken herhangi bir ayete dokunup "Mealini Gör" butonuna basarak sayfadan ayrılmadan o ayetin mealini (Diyanet, Elmalılı, TDV ve Diğer Hocalar) görebilir, doğrudan oradan dinlemeye başlayabilirsiniz.' \
-              '• Sıfır Kaymalı Ayet Başlangıcı & Kelime İmleci: Seçilen her ayet tam 0.000s başından okunur; Mushaf ve Meal görünümlerinde şeffaf kelime takip imleci Arapça kelimelere birebir oturur.' \
-              '• Sezgisel Başlangıç İşaretleme & Doğrudan Cüz/Sayfa Seçimi: Besmele veya herhangi bir ayete dokunarak başlangıç belirleyebilir, hem ana ekrandan hem okuyucu alt çubuğundan 1–30. Cüz ve 1–604. Sayfa seçimine doğrudan gidebilirsiniz.')"
-            gh release create v3.7.0 ikra-v3.7.0.apk \
-              --title "İkra Namaz / Iqra Salah v3.7.0" \
+              'İkra Namaz / Iqra Salah v3.7.1:' \
+              '• Sağa Yaslı Arapça & Korunan Kelime Senkronizasyonu: Mushaf, Ayet Bazında Meal, Cevşen ve Tesbihat Arapça metinleri kesin sağa yaslı (TextAlign.Right) hale getirildi; kelime takip imleci ve 0ms ayet başlangıcı Android 15+ dahil tüm cihazlarda birebir senkron kalır.' \
+              '• Ferah ve Dengeli Kontrol Düzeni: Üst 2. satırda "Meali Göster / Meali Kapat" butonu yer alır; A- / A+ butonları ise sayfa içi başlıkta Ayraç ve Tam Ekran simgeleriyle aynı hizada, arada boşlukla konumlandırıldı.' \
+              '• Tam Ekranda da Meal Geçişi: Tam ekran okuma modundan çıkmadan tek dokunuşla "Meal / Meal ✕" açılıp kapatılabilir.')"
+            gh release create v3.7.1 ikra-v3.7.1.apk \
+              --title "İkra Namaz / Iqra Salah v3.7.1" \
               --notes "$NOTES"
           fi

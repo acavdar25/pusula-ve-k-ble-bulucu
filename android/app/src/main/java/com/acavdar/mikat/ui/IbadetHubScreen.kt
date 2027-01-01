@@ -843,7 +843,7 @@ private fun CevsenReaderView(
                                 fontSize = prefs.quranFontSizeSp.sp,
                                 lineHeight = (prefs.quranFontSizeSp * 1.95f).sp,
                                 color = primaryText,
-                                textAlign = TextAlign.End,
+                                textAlign = TextAlign.Right,
                                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -854,7 +854,7 @@ private fun CevsenReaderView(
                                 fontSize = prefs.quranFontSizeSp.sp,
                                 lineHeight = (prefs.quranFontSizeSp * 1.95f).sp,
                                 color = primaryText,
-                                textAlign = TextAlign.End,
+                                textAlign = TextAlign.Right,
                                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -874,7 +874,7 @@ private fun CevsenReaderView(
                                         fontSize = (prefs.quranFontSizeSp - 2).coerceAtLeast(18).sp,
                                         lineHeight = ((prefs.quranFontSizeSp - 2).coerceAtLeast(18) * 1.9f).sp,
                                         color = cs.primary,
-                                        textAlign = TextAlign.End,
+                                        textAlign = TextAlign.Right,
                                         style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -1244,7 +1244,7 @@ private fun TesbihatSection(
                                 fontSize = prefs.quranFontSizeSp.sp,
                                 lineHeight = (prefs.quranFontSizeSp * 1.95f).sp,
                                 color = primaryText,
-                                textAlign = TextAlign.End,
+                                textAlign = TextAlign.Right,
                                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -1449,7 +1449,7 @@ private fun DuaAndIlmihalSection(mushafFont: FontFamily) {
                                 fontFamily = mushafFont,
                                 fontSize = 21.sp,
                                 lineHeight = 38.sp,
-                                textAlign = TextAlign.End,
+                                textAlign = TextAlign.Right,
                                 style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                 modifier = Modifier.fillMaxWidth()
                             )

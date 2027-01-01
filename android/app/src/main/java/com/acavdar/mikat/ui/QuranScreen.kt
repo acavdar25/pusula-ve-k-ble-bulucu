@@ -450,28 +450,56 @@ fun QuranTabScreen(
             }
         } else {
             Surface(
+                onClick = {
+                    onHapticTick(false)
+                    openReader(ReaderTarget.Surah(1, 1))
+                },
                 shape = RoundedCornerShape(14.dp),
-                color = cs.surface,
-                border = BorderStroke(1.dp, extras.border),
+                color = extras.brassSoft.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.40f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f)
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = extras.brass.copy(alpha = 0.16f),
+                        border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.45f)),
+                        modifier = Modifier.size(36.dp)
                     ) {
-                        Icon(Icons.Rounded.BookmarkBorder, contentDescription = null, tint = extras.brass, modifier = Modifier.size(18.dp))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.BookmarkBorder,
+                                contentDescription = null,
+                                tint = extras.brass,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
-                            text = IkraI18n.pick(lang, "Ayraç için okurken sayfa köşesindeki Ayraç simgesine dokunun", "Tap the bookmark icon in the page corner while reading"),
+                            text = IkraI18n.pick(lang, "Kaldığınız Yeri İşaretleyin (Ayraç)", "Save Your Place (Bookmark)"),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface
+                        )
+                        Text(
+                            text = IkraI18n.pick(
+                                lang,
+                                "Kur'an okurken sağ üstteki Ayraç simgesine dokunarak kaldığınız ayeti kaydedin; buradan tek dokunuşla devam edin.",
+                                "Tap the Bookmark icon in the top-right corner while reading to save your verse and resume here with one tap."
+                            ),
                             fontSize = 11.5.sp,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            lineHeight = 16.sp,
+                            color = cs.onSurfaceVariant
                         )
                     }
                 }

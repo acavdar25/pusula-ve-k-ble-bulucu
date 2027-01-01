@@ -462,30 +462,34 @@ fun QuranTabScreen(
                             )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            onClick = {
+                                onHapticTick(false)
+                                onUpdatePrefs(prefs.copy(quranBookmarkSurah = 0, quranBookmarkAyah = 0))
+                            },
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.20f)
+                        ) {
+                            Text(
+                                text = IkraI18n.pick(lang, "Kaldır", "Clear"),
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                         Surface(shape = CircleShape, color = extras.heroAccent) {
                             Text(
                                 text = IkraI18n.pick(lang, "Devam Et", "Resume"),
                                 color = Color(0xFF1A221F),
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                onHapticTick(false)
-                                onUpdatePrefs(prefs.copy(quranBookmarkSurah = 0, quranBookmarkAyah = 0))
-                            },
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BookmarkRemove,
-                                contentDescription = "Ayracı Kaldır",
-                                tint = Color.White.copy(alpha = 0.9f),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                             )
                         }
                     }
@@ -510,7 +514,7 @@ fun QuranTabScreen(
                     ) {
                         Icon(Icons.Rounded.BookmarkBorder, contentDescription = null, tint = extras.brass, modifier = Modifier.size(18.dp))
                         Text(
-                            text = IkraI18n.pick(lang, "Ayraç eklemek için okurken bir ayete dokunun", "Tap any ayah while reading to place a bookmark"),
+                            text = IkraI18n.pick(lang, "Ayraç için okurken sayfa köşesindeki Ayraç simgesine dokunun", "Tap the bookmark icon in the page corner while reading"),
                             fontSize = 11.5.sp,
                             color = cs.onSurfaceVariant,
                             maxLines = 1,
@@ -652,9 +656,8 @@ fun QuranTabScreen(
                             Surface(
                                 onClick = {
                                     keyboard?.hide()
-                                    // Ayraç bu surededirse doğrudan kaldığı ayete dallan!
-                                    val targetAyah = if (isBookmarkedSurah) safeBookmarkAyah else 1
-                                    openReader(ReaderTarget.Surah(surah.number, targetAyah))
+                                    // Sureye dokununca her zaman 1. ayetten (Baştan) açılır!
+                                    openReader(ReaderTarget.Surah(surah.number, 1))
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (isBookmarkedSurah) cs.primary.copy(alpha = 0.06f) else cs.surface,
@@ -703,15 +706,19 @@ fun QuranTabScreen(
                                                 )
                                                 if (isBookmarkedSurah) {
                                                     Surface(
+                                                        onClick = {
+                                                            keyboard?.hide()
+                                                            openReader(ReaderTarget.Surah(surah.number, safeBookmarkAyah))
+                                                        },
                                                         shape = CircleShape,
-                                                        color = extras.brass.copy(alpha = 0.16f)
+                                                        color = extras.brass.copy(alpha = 0.18f)
                                                     ) {
                                                         Text(
                                                             text = "Ayraç: $safeBookmarkAyah. ayet",
-                                                            fontSize = 9.5.sp,
+                                                            fontSize = 10.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = extras.brass,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                                         )
                                                     }
                                                 }
@@ -1556,27 +1563,27 @@ private fun FontSizeQuickButtons(
     textColor: Color,
     onChange: (Int) -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(
             onClick = { onChange((fontSizeSp - 2).coerceAtLeast(16)) },
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(10.dp),
             color = bgColor,
-            border = BorderStroke(1.dp, borderColor),
-            modifier = Modifier.height(32.dp).widthIn(min = 34.dp)
+            border = BorderStroke(1.2.dp, borderColor),
+            modifier = Modifier.height(40.dp).widthIn(min = 42.dp)
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-                Text("A-", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = textColor)
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text("A-", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = textColor)
             }
         }
         Surface(
             onClick = { onChange((fontSizeSp + 2).coerceAtMost(40)) },
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(10.dp),
             color = bgColor,
-            border = BorderStroke(1.dp, borderColor),
-            modifier = Modifier.height(32.dp).widthIn(min = 34.dp)
+            border = BorderStroke(1.2.dp, borderColor),
+            modifier = Modifier.height(40.dp).widthIn(min = 42.dp)
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
-                Text("A+", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = textColor)
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text("A+", fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = textColor)
             }
         }
     }
@@ -1684,16 +1691,27 @@ private fun QuranReaderView(
     var extraMealsLoading by remember { mutableStateOf(false) }
     var extraMealsList by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
-    // Canlı ses ilerleme oranı (0f..1f) — kelime takip imleci (▼) için
+    // Canlı ses ilerleme oranı (0f..1f) — hareket eden şeffaf takip imleci için 50ms akıcı güncelleme
     var playbackProgress by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(playback.activeKey, playback.isPlaying) {
-        if (playback.activeKey != null && playback.isPlaying) {
-            while (true) {
-                playbackProgress = StreamAudioPlayer.currentProgress()
-                delay(85L)
-            }
-        } else if (playback.activeKey == null) {
+    val activeKeyNow = playback.activeKey
+    LaunchedEffect(activeKeyNow, playback.isPlaying, playback.isLoading) {
+        if (activeKeyNow == null || playback.isLoading) {
             playbackProgress = 0f
+        }
+        if (activeKeyNow != null && playback.isPlaying) {
+            val gNum = activeKeyNow.removePrefix("quran_").toIntOrNull()
+            val activeObj = gNum?.let { n ->
+                allPagesMap.values.firstNotNullOfOrNull { pg -> pg.ayahs.firstOrNull { it.globalNumber == n } }
+            }
+            val estWords = activeObj?.let { a ->
+                val (_, c) = QuranRepository.stripLeadingBismillah(a.surahNumber, a.numberInSurah, a.arabic)
+                c.trim().split(Regex("\\s+")).size
+            } ?: 8
+            val estDurMs = (estWords * 580L).coerceAtLeast(2200L)
+            while (true) {
+                playbackProgress = StreamAudioPlayer.currentProgress(estDurMs)
+                delay(50L)
+            }
         }
     }
 
@@ -1906,6 +1924,33 @@ private fun QuranReaderView(
         "${currentMushafPageGroup.juzNumber}. Cüz • S.$currentMushafPageNum"
     } else subtitle
 
+    fun restartSurahFromBeginning() {
+        onHapticTick(false)
+        selectedAyahGlobal = null
+        val curSurahNum = if (prefs.quranReadMode == QuranReadMode.MUSHAF && currentMushafPageGroup != null) {
+            currentMushafPageGroup.ayahs.firstOrNull()?.surahNumber ?: jumpSurah
+        } else {
+            ayahs.firstOrNull()?.surahNumber ?: jumpSurah
+        }
+        val targetSurah = surahMap[curSurahNum] ?: return
+        val firstAyah = targetSurah.ayahs.firstOrNull() ?: return
+        if (prefs.quranReadMode == QuranReadMode.MUSHAF) {
+            scope.launch {
+                mushafPagerState.animateScrollToPage((firstAyah.page - 1).coerceIn(0, 603))
+            }
+            if (playback.activeKey != null) {
+                playMushafFromGlobal(firstAyah.globalNumber)
+            }
+        } else {
+            scope.launch {
+                mealliListState.animateScrollToItem(0)
+            }
+            if (playback.activeKey != null) {
+                playMealliFromIndex(0)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1917,10 +1962,10 @@ private fun QuranReaderView(
         if (!isFullscreen) {
             Surface(color = cardBg, border = BorderStroke(0.75.dp, borderCol)) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // SATIR 1: Geri • Başlık • Mealsiz/Mealli Anahtarı • ☀️ 📜 🌙 Tema Simgeleri
+                    // SATIR 1: Geri • Başlık • Başa Dön • Mealsiz/Mealli • ☀️ 📜 🌙 Tema Simgeleri
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1930,22 +1975,22 @@ private fun QuranReaderView(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.weight(1f)
                         ) {
-                            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Rounded.ArrowBack, contentDescription = "Geri", tint = primaryText, modifier = Modifier.size(20.dp))
+                            IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.ArrowBack, contentDescription = "Geri", tint = primaryText, modifier = Modifier.size(22.dp))
                             }
                             Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
                                 Text(
                                     text = liveHeaderTitle,
                                     fontFamily = FontFamily.Serif,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
+                                    fontSize = 14.5.sp,
                                     color = primaryText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = liveHeaderSub,
-                                    fontSize = 10.sp,
+                                    fontSize = 10.5.sp,
                                     color = secondaryText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -1957,6 +2002,24 @@ private fun QuranReaderView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
+                            // Sureyi Tek Tıkla Baştan Başlat (1. Ayet)
+                            Surface(
+                                onClick = { restartSurahFromBeginning() },
+                                shape = CircleShape,
+                                color = cs.primary.copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.40f)),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Replay,
+                                        contentDescription = "Sureyi Baştan Başlat",
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
                             // Kompakt Mealsiz / Mealli Geçiş Çipi
                             Surface(
                                 onClick = {
@@ -1971,10 +2034,10 @@ private fun QuranReaderView(
                             ) {
                                 Text(
                                     text = if (prefs.quranReadMode == QuranReadMode.MUSHAF) "Mealli" else "Mushaf",
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = cs.primary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                 )
                             }
 
@@ -1990,45 +2053,54 @@ private fun QuranReaderView(
                         }
                     }
 
-                    // SATIR 2: BİRLEŞİK [ ▶ | Hafız ▾ ] + (Mealli ise [ Meal ▾ ]) + SÜREKLİ [ A- ][ A+ ]
+                    // SATIR 2: TEK VE ŞIK [ ▶ | Hafız ▾ ] + [ Hat / Meal ▾ ] + BÜYÜK [ A- ][ A+ ]
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        // BİRLEŞİK YAŞLI DOSTU DİNLEME + HAFIZ SEÇİM KUTUSU
-                        Box(modifier = Modifier.weight(1f)) {
+                        // TEKİL YAŞLI DOSTU DİNLEME + HAFIZ SEÇİM KUTUSU (40dp ferah yükseklik)
+                        Box(modifier = Modifier.weight(1.1f)) {
+                            val isActiveAudio = playback.activeKey != null
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = pageBg,
-                                border = BorderStroke(1.dp, if (reciterMenuExpanded || playback.activeKey != null) cs.primary else borderCol),
-                                modifier = Modifier.fillMaxWidth().height(34.dp)
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isActiveAudio) cs.primary.copy(alpha = 0.10f) else pageBg,
+                                border = BorderStroke(1.3.dp, if (reciterMenuExpanded || isActiveAudio) cs.primary else borderCol),
+                                modifier = Modifier.fillMaxWidth().height(40.dp)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxSize(),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    // Play / Stop Butonu — Hafızın Hemen Yanında!
+                                    // TEK Oynat / Durdur Butonu — Büyük, Net ve Şık!
                                     Surface(
                                         onClick = {
                                             onHapticTick(false)
                                             startOrStopPlayback()
                                         },
-                                        color = cs.primary,
-                                        shape = RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp),
-                                        modifier = Modifier.fillMaxHeight().width(36.dp)
+                                        color = if (isActiveAudio) Color(0xFFC62828) else cs.primary,
+                                        shape = RoundedCornerShape(topStart = 11.dp, bottomStart = 11.dp),
+                                        modifier = Modifier.fillMaxHeight().width(44.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = if (playback.activeKey != null) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
-                                                contentDescription = if (playback.activeKey != null) "Durdur" else "Dinle",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(20.dp)
-                                            )
+                                            if (playback.isLoading) {
+                                                CircularProgressIndicator(
+                                                    color = Color.White,
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = if (isActiveAudio) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                                    contentDescription = if (isActiveAudio) "Durdur" else "Dinle",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(25.dp)
+                                                )
+                                            }
                                         }
                                     }
 
-                                    // Hafız Açılır Seçicisi
+                                    // Hafız Açılır Seçicisi (çalarken canlı ayet bilgisini gösterir)
                                     Row(
                                         modifier = Modifier
                                             .weight(1f)
@@ -2038,20 +2110,30 @@ private fun QuranReaderView(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Text(
-                                            text = prefs.quranReciter.shortTr,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = primaryText,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = prefs.quranReciter.shortTr,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isActiveAudio) cs.primary else primaryText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (isActiveAudio && playback.label.isNotBlank()) {
+                                                Text(
+                                                    text = playback.label.substringBefore(" •"),
+                                                    fontSize = 9.5.sp,
+                                                    color = secondaryText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                         Icon(
                                             imageVector = if (reciterMenuExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                             contentDescription = "Hafız Seç",
                                             tint = secondaryText,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -2086,16 +2168,15 @@ private fun QuranReaderView(
                             }
                         }
 
-                        // Mealli Modda: Hemen Yanında Meal Açılır Seçicisi (+ Hat Seçimi içinde)
-                        // Mealsiz (Mushaf) Modda: Hemen Yanında Türkiye Mushaf Hattı Seçicisi (Abay / Hamdullah / Şehrazat)
+                        // Mealli Modda: Meal Seçicisi (+ Hat) | Mealsiz Modda: Türkiye Hat Seçicisi (40dp yükseklik)
                         if (prefs.quranReadMode == QuranReadMode.MEALLI) {
-                            Box(modifier = Modifier.weight(0.95f)) {
+                            Box(modifier = Modifier.weight(0.9f)) {
                                 Surface(
                                     onClick = { mealMenuExpanded = !mealMenuExpanded },
                                     shape = RoundedCornerShape(10.dp),
                                     color = pageBg,
-                                    border = BorderStroke(1.dp, if (mealMenuExpanded) extras.brass else borderCol),
-                                    modifier = Modifier.fillMaxWidth().height(34.dp)
+                                    border = BorderStroke(1.2.dp, if (mealMenuExpanded) extras.brass else borderCol),
+                                    modifier = Modifier.fillMaxWidth().height(40.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -2104,7 +2185,7 @@ private fun QuranReaderView(
                                     ) {
                                         Text(
                                             text = prefs.quranMealSource.shortTr,
-                                            fontSize = 12.sp,
+                                            fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = primaryText,
                                             maxLines = 1,
@@ -2115,7 +2196,7 @@ private fun QuranReaderView(
                                             imageVector = if (mealMenuExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                             contentDescription = "Meal Seç",
                                             tint = secondaryText,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -2162,13 +2243,13 @@ private fun QuranReaderView(
                                 }
                             }
                         } else {
-                            Box(modifier = Modifier.weight(0.82f)) {
+                            Box(modifier = Modifier.weight(0.78f)) {
                                 Surface(
                                     onClick = { fontMenuExpanded = !fontMenuExpanded },
                                     shape = RoundedCornerShape(10.dp),
                                     color = pageBg,
-                                    border = BorderStroke(1.dp, if (fontMenuExpanded) mushafGold else borderCol),
-                                    modifier = Modifier.fillMaxWidth().height(34.dp)
+                                    border = BorderStroke(1.2.dp, if (fontMenuExpanded) mushafGold else borderCol),
+                                    modifier = Modifier.fillMaxWidth().height(40.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
@@ -2177,7 +2258,7 @@ private fun QuranReaderView(
                                     ) {
                                         Text(
                                             text = prefs.quranFontStyle.shortTr,
-                                            fontSize = 12.sp,
+                                            fontSize = 12.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = primaryText,
                                             maxLines = 1,
@@ -2188,7 +2269,7 @@ private fun QuranReaderView(
                                             imageVector = if (fontMenuExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                             contentDescription = "Hat Seç",
                                             tint = secondaryText,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -2213,7 +2294,7 @@ private fun QuranReaderView(
                             }
                         }
 
-                        // SÜREKLİ GÖRÜNÜR A- / A+ FONT BÜYÜTME/KÜÇÜLTME
+                        // BÜYÜK VE SÜREKLİ GÖRÜNÜR A- / A+ FONT BÜYÜTME/KÜÇÜLTME
                         FontSizeQuickButtons(
                             fontSizeSp = prefs.quranFontSizeSp,
                             bgColor = pageBg,
@@ -2226,7 +2307,7 @@ private fun QuranReaderView(
                         )
                     }
 
-                    // SATIR 3 (Sadece MEALLİ Modda): 3 Farklı Meal Görünümü + Tam Ekran İkonu
+                    // SATIR 3 (Sadece MEALLİ Modda): 3 Farklı Meal Görünümü + Büyük Tam Ekran İkonu
                     if (prefs.quranReadMode == QuranReadMode.MEALLI) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2244,12 +2325,12 @@ private fun QuranReaderView(
                                     shape = CircleShape,
                                     color = if (isSel) cs.primary.copy(alpha = 0.14f) else pageBg,
                                     border = BorderStroke(1.dp, if (isSel) cs.primary else borderCol),
-                                    modifier = Modifier.weight(1f).height(28.dp)
+                                    modifier = Modifier.weight(1f).height(34.dp)
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
                                         Text(
                                             text = IkraI18n.pick(lang, layout.shortTr, layout.titleEn),
-                                            fontSize = 11.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isSel) cs.primary else secondaryText,
                                             maxLines = 1,
@@ -2261,17 +2342,17 @@ private fun QuranReaderView(
                             }
                             Surface(
                                 onClick = onToggleFullscreen,
-                                shape = CircleShape,
+                                shape = RoundedCornerShape(10.dp),
                                 color = pageBg,
-                                border = BorderStroke(1.dp, borderCol),
-                                modifier = Modifier.size(28.dp)
+                                border = BorderStroke(1.2.dp, borderCol),
+                                modifier = Modifier.size(40.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Rounded.Fullscreen,
                                         contentDescription = "Tam Ekran",
                                         tint = primaryText,
-                                        modifier = Modifier.size(17.dp)
+                                        modifier = Modifier.size(25.dp)
                                     )
                                 }
                             }
@@ -2281,36 +2362,24 @@ private fun QuranReaderView(
             }
         }
 
-        // Aktif Sesli Tilavet İnce Şeridi (Tam ekran değilken ya da hata varsa)
-        if (playback.error != null || (!isFullscreen && playback.activeKey != null)) {
-            Surface(color = cs.primary, modifier = Modifier.fillMaxWidth()) {
+        // Yalnızca hata oluşursa ince uyarı şeridi göster (çift oynatma çubuğu kaldırıldı!)
+        if (playback.error != null) {
+            Surface(color = cs.error, modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = playback.error ?: if (playback.isLoading) "Yükleniyor: ${playback.label}" else "▶ ${playback.label}",
+                        text = playback.error ?: "",
                         color = Color.White,
                         fontSize = 11.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (playback.activeKey != null) {
-                            IconButton(onClick = { StreamAudioPlayer.togglePauseResume() }, modifier = Modifier.size(26.dp)) {
-                                Icon(
-                                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = "Duraklat/Devam",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                            }
-                        }
-                        IconButton(onClick = { StreamAudioPlayer.stop() }, modifier = Modifier.size(26.dp)) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Durdur", tint = Color.White, modifier = Modifier.size(17.dp))
-                        }
+                    IconButton(onClick = { StreamAudioPlayer.stop() }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = Color.White, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -2339,13 +2408,13 @@ private fun QuranReaderView(
                                     mushafFont = mushafFont,
                                     fontSizeSp = prefs.quranFontSizeSp,
                                     isFullscreen = isFullscreen,
+                                    isAudioActive = playback.activeKey != null,
                                     frameBg = mushafFrameBg,
                                     goldColor = mushafGold,
                                     allahRed = allahRed,
                                     primaryText = primaryText,
                                     secondaryText = secondaryText,
-                                    highlightColor = cs.primary.copy(alpha = 0.14f),
-                                    activeWordBg = cursorAccent.copy(alpha = 0.30f),
+                                    highlightColor = cursorAccent.copy(alpha = 0.16f),
                                     cursorColor = cursorAccent,
                                     selectedAyahGlobal = selectedAyahGlobal,
                                     playingAyahGlobal = activePlayingGlobal,
@@ -2354,9 +2423,27 @@ private fun QuranReaderView(
                                     bookmarkedAyah = prefs.quranBookmarkAyah,
                                     onTapAyah = { globalNum ->
                                         onHapticTick(false)
-                                        selectedAyahGlobal = if (selectedAyahGlobal == globalNum) null else globalNum
+                                        if (playback.activeKey != null) {
+                                            // Dinleme açıkken bir ayete dokununca tilavet anında o ayetten devam eder!
+                                            selectedAyahGlobal = null
+                                            playMushafFromGlobal(globalNum)
+                                        } else {
+                                            selectedAyahGlobal = if (selectedAyahGlobal == globalNum) null else globalNum
+                                        }
                                     },
-                                    onTogglePageBookmark = { togglePageBookmark(pgGroup) },
+                                    onSingleBookmarkAction = {
+                                        val selOnThisPage = selectedAyah?.takeIf { it.page == pgGroup.pageNumber }
+                                        if (selOnThisPage != null) {
+                                            toggleBookmark(selOnThisPage.surahNumber, selOnThisPage.numberInSurah)
+                                            selectedAyahGlobal = null
+                                        } else {
+                                            togglePageBookmark(pgGroup)
+                                        }
+                                    },
+                                    onTogglePlayback = {
+                                        onHapticTick(false)
+                                        startOrStopPlayback()
+                                    },
                                     onToggleFullscreen = onToggleFullscreen,
                                     onFontChange = { nextSize ->
                                         onHapticTick(false)
@@ -2366,63 +2453,29 @@ private fun QuranReaderView(
                             }
                         }
 
-                        // Eğer bir ayete dokunulduysa zarif Dinle / Ayraç (Ekle-Kaldır) şeridi
-                        if (selectedAyah != null) {
-                            val isBm = prefs.quranBookmarkSurah == selectedAyah.surahNumber && prefs.quranBookmarkAyah == selectedAyah.numberInSurah
-                            val isPlayingSel = playback.activeKey == "quran_${selectedAyah.globalNumber}"
+                        // Seçili ayet varsa sadece sade 1 satır bilgi şeridi (çift Dinle / çift Ayraç butonu YOK!)
+                        if (selectedAyah != null && playback.activeKey == null) {
                             Surface(
                                 color = cardBg,
-                                border = BorderStroke(1.dp, mushafGold.copy(alpha = 0.55f)),
+                                border = BorderStroke(1.dp, mushafGold.copy(alpha = 0.45f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "${selectedAyah.surahNameTr} • ${selectedAyah.numberInSurah}. Ayet",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
+                                        text = "${selectedAyah.surahNameTr} • ${selectedAyah.numberInSurah}. Ayet seçildi (▶ ile dinleyin veya Ayraç'a basın)",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
                                         color = primaryText,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        FilledTonalButton(
-                                            onClick = {
-                                                onHapticTick(false)
-                                                if (isPlayingSel) StreamAudioPlayer.stop()
-                                                else playMushafFromGlobal(selectedAyah.globalNumber)
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(30.dp)
-                                        ) {
-                                            Icon(
-                                                if (isPlayingSel) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Spacer(Modifier.width(3.dp))
-                                            Text(if (isPlayingSel) "Durdur" else "Dinle", fontSize = 11.sp)
-                                        }
-                                        FilledTonalButton(
-                                            onClick = { toggleBookmark(selectedAyah.surahNumber, selectedAyah.numberInSurah) },
-                                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
-                                            modifier = Modifier.height(30.dp)
-                                        ) {
-                                            Icon(
-                                                if (isBm) Icons.Rounded.BookmarkRemove else Icons.Rounded.BookmarkAdd,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Spacer(Modifier.width(3.dp))
-                                            Text(if (isBm) "Kaldır" else "Ayraç", fontSize = 11.sp)
-                                        }
-                                        IconButton(onClick = { selectedAyahGlobal = null }, modifier = Modifier.size(26.dp)) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = secondaryText, modifier = Modifier.size(16.dp))
-                                        }
+                                    IconButton(onClick = { selectedAyahGlobal = null }, modifier = Modifier.size(26.dp)) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Seçimi Kaldır", tint = secondaryText, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -2489,7 +2542,7 @@ private fun QuranReaderView(
                                         DropdownMenu(
                                             expanded = pageMenuExpanded,
                                             onDismissRequest = { pageMenuExpanded = false },
-                                            modifier = Modifier.widthIn(min = 195.dp)
+                                            modifier = Modifier.widthIn(min = 215.dp)
                                         ) {
                                             CompactMenuOption(
                                                 text = "Sayfa Numarası Gir (1–604)…",
@@ -2501,6 +2554,30 @@ private fun QuranReaderView(
                                                     showGoToPageDialog = true
                                                 }
                                             )
+                                            CompactMenuOption(
+                                                text = "Sureyi Baştan Başlat (1. Ayet)",
+                                                selected = false,
+                                                accentColor = cs.primary,
+                                                leadingIcon = Icons.Rounded.Replay,
+                                                onClick = {
+                                                    pageMenuExpanded = false
+                                                    restartSurahFromBeginning()
+                                                }
+                                            )
+                                            if (prefs.quranBookmarkSurah in 1..114 && prefs.quranBookmarkAyah >= 1) {
+                                                val bmSurahName = surahMap[prefs.quranBookmarkSurah]?.nameTr ?: ""
+                                                CompactMenuOption(
+                                                    text = "Ayracı Kaldır ($bmSurahName ${prefs.quranBookmarkAyah})",
+                                                    selected = false,
+                                                    accentColor = Color(0xFFC62828),
+                                                    leadingIcon = Icons.Rounded.BookmarkRemove,
+                                                    onClick = {
+                                                        pageMenuExpanded = false
+                                                        onHapticTick(true)
+                                                        onUpdatePrefs(prefs.copy(quranBookmarkSurah = 0, quranBookmarkAyah = 0))
+                                                    }
+                                                )
+                                            }
                                             HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
                                             // Yakın sayfalar + hızlı erişim (kompakt satır aralığı)
                                             val quickPages = buildList {
@@ -2592,7 +2669,6 @@ private fun QuranReaderView(
                                 primaryText = primaryText,
                                 secondaryText = secondaryText,
                                 accentColor = cs.primary,
-                                activeWordBg = cursorAccent.copy(alpha = 0.22f),
                                 cursorColor = cursorAccent,
                                 selectedAyahGlobal = selectedAyahGlobal,
                                 playingAyahGlobal = activePlayingGlobal,
@@ -2871,31 +2947,31 @@ private fun QuranReaderView(
                                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                                             )
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                                             IconButton(
                                                 onClick = {
                                                     onHapticTick(false)
                                                     if (isPlayingThis) StreamAudioPlayer.stop()
                                                     else playMealliFromIndex(index)
                                                 },
-                                                modifier = Modifier.size(30.dp)
+                                                modifier = Modifier.size(38.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = if (isPlayingThis) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
-                                                    contentDescription = "Dinle",
-                                                    tint = cs.primary,
-                                                    modifier = Modifier.size(18.dp)
+                                                    contentDescription = if (isPlayingThis) "Durdur" else "Dinle",
+                                                    tint = if (isPlayingThis) Color(0xFFC62828) else cs.primary,
+                                                    modifier = Modifier.size(22.dp)
                                                 )
                                             }
                                             IconButton(
                                                 onClick = { toggleBookmark(ayah.surahNumber, ayah.numberInSurah) },
-                                                modifier = Modifier.size(30.dp)
+                                                modifier = Modifier.size(38.dp)
                                             ) {
                                                 Icon(
                                                     imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                                     contentDescription = if (isBookmarked) "Ayracı Kaldır" else "Ayraç Koy",
                                                     tint = if (isBookmarked) extras.brass else secondaryText,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(22.dp)
                                                 )
                                             }
                                         }
@@ -2967,29 +3043,76 @@ private fun QuranReaderView(
                 }
             }
 
-            // Mealli Modda Tam Ekrandayken Sağ Üst Köşede Küçült + A-/A+ Yüzen Kontrolü
+            // Mealli Modda Tam Ekrandayken Sağ Üst Köşede Büyük A-/A+, Tek ▶/⏹ ve Küçült Yüzen Kontrolü
             if (isFullscreen && prefs.quranReadMode == QuranReadMode.MEALLI) {
+                val isAudioNow = playback.activeKey != null
                 Surface(
-                    shape = CircleShape,
-                    color = cardBg.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, borderCol),
+                    shape = RoundedCornerShape(14.dp),
+                    color = cardBg.copy(alpha = 0.96f),
+                    border = BorderStroke(1.2.dp, borderCol),
+                    shadowElevation = 4.dp,
                     modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp)
                     ) {
-                        IconButton(
+                        Surface(
                             onClick = { onUpdatePrefs(prefs.copy(quranFontSizeSp = (prefs.quranFontSizeSp - 2).coerceAtLeast(16))) },
-                            modifier = Modifier.size(28.dp)
-                        ) { Text("A-", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primaryText) }
-                        IconButton(
+                            shape = RoundedCornerShape(10.dp),
+                            color = pageBg,
+                            border = BorderStroke(1.1.dp, borderCol),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("A-", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
+                            }
+                        }
+                        Surface(
                             onClick = { onUpdatePrefs(prefs.copy(quranFontSizeSp = (prefs.quranFontSizeSp + 2).coerceAtMost(40))) },
-                            modifier = Modifier.size(28.dp)
-                        ) { Text("A+", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = primaryText) }
-                        IconButton(onClick = onToggleFullscreen, modifier = Modifier.size(28.dp)) {
-                            Icon(Icons.Rounded.FullscreenExit, contentDescription = "Küçült", tint = cs.primary, modifier = Modifier.size(18.dp))
+                            shape = RoundedCornerShape(10.dp),
+                            color = pageBg,
+                            border = BorderStroke(1.1.dp, borderCol),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("A+", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
+                            }
+                        }
+                        Surface(
+                            onClick = {
+                                onHapticTick(false)
+                                startOrStopPlayback()
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isAudioNow) Color(0xFFC62828) else cs.primary,
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isAudioNow) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (isAudioNow) "Durdur" else "Dinle",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(25.dp)
+                                )
+                            }
+                        }
+                        Surface(
+                            onClick = onToggleFullscreen,
+                            shape = RoundedCornerShape(10.dp),
+                            color = cs.primary.copy(alpha = 0.12f),
+                            border = BorderStroke(1.1.dp, cs.primary.copy(alpha = 0.45f)),
+                            modifier = Modifier.size(42.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Rounded.FullscreenExit,
+                                    contentDescription = "Küçült",
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -3054,13 +3177,13 @@ private fun SingleScreenMushafPage(
     mushafFont: FontFamily,
     fontSizeSp: Int,
     isFullscreen: Boolean,
+    isAudioActive: Boolean,
     frameBg: Color,
     goldColor: Color,
     allahRed: Color,
     primaryText: Color,
     secondaryText: Color,
     highlightColor: Color,
-    activeWordBg: Color,
     cursorColor: Color,
     selectedAyahGlobal: Int?,
     playingAyahGlobal: Int?,
@@ -3068,7 +3191,8 @@ private fun SingleScreenMushafPage(
     bookmarkedSurah: Int,
     bookmarkedAyah: Int,
     onTapAyah: (Int) -> Unit,
-    onTogglePageBookmark: () -> Unit,
+    onSingleBookmarkAction: () -> Unit,
+    onTogglePlayback: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onFontChange: (Int) -> Unit
 ) {
@@ -3115,70 +3239,101 @@ private fun SingleScreenMushafPage(
                 modifier = Modifier.fillMaxSize().padding(4.dp)
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Sayfa İçi İnce Üst Şerit: Cüz & Sure • Ayraç • Köşe Büyüt/Küçült Simgesi
+                    // Sayfa İçi Üst Şerit: Cüz & Sure • BÜYÜK Tek Ayraç • BÜYÜK Tam Ekran (Tam Ekranda Büyük A-/A+ & ▶/⏹)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp, vertical = if (isFullscreen) 6.dp else 5.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "${pageGroup.juzNumber}. Cüz • $pageSurahLabel",
-                            fontSize = 11.sp,
+                            fontSize = if (isFullscreen) 12.sp else 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = goldColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f).padding(end = 6.dp)
                         )
+                        val btnSize = if (isFullscreen) 42.dp else 40.dp
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             if (isFullscreen) {
                                 Surface(
                                     onClick = { onFontChange((fontSizeSp - 2).coerceAtLeast(16)) },
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = goldColor.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(26.dp)
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = goldColor.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
+                                    modifier = Modifier.size(btnSize)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("A-", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = primaryText)
+                                        Text("A-", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
                                     }
                                 }
                                 Surface(
                                     onClick = { onFontChange((fontSizeSp + 2).coerceAtMost(40)) },
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = goldColor.copy(alpha = 0.12f),
-                                    modifier = Modifier.size(26.dp)
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = goldColor.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
+                                    modifier = Modifier.size(btnSize)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Text("A+", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = primaryText)
+                                        Text("A+", fontSize = 15.5.sp, fontWeight = FontWeight.ExtraBold, color = primaryText)
+                                    }
+                                }
+                                // Tam ekranda tekil Dinle / Durdur butonu
+                                Surface(
+                                    onClick = onTogglePlayback,
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isAudioActive) Color(0xFFC62828) else cursorColor,
+                                    modifier = Modifier.size(btnSize)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = if (isAudioActive) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                            contentDescription = if (isAudioActive) "Durdur" else "Dinle",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(25.dp)
+                                        )
                                     }
                                 }
                             }
-                            IconButton(
-                                onClick = onTogglePageBookmark,
-                                modifier = Modifier.size(28.dp)
+                            // TEKİL BÜYÜK AYRAÇ SİMGESİ (Koy / Tek Tıkla Kaldır)
+                            Surface(
+                                onClick = onSingleBookmarkAction,
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (hasBookmarkOnPage) goldColor else goldColor.copy(alpha = 0.12f),
+                                border = BorderStroke(1.1.dp, if (hasBookmarkOnPage) goldColor else goldColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(btnSize)
                             ) {
-                                Icon(
-                                    imageVector = if (hasBookmarkOnPage) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                                    contentDescription = if (hasBookmarkOnPage) "Ayracı Kaldır" else "Sayfaya Ayraç Koy",
-                                    tint = if (hasBookmarkOnPage) goldColor else secondaryText.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(17.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (hasBookmarkOnPage) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                        contentDescription = if (hasBookmarkOnPage) "Ayracı Kaldır" else "Ayraç Koy",
+                                        tint = if (hasBookmarkOnPage) Color.White else goldColor,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
                             }
-                            IconButton(
+                            // BÜYÜK TAM EKRAN / KÜÇÜLT SİMGESİ
+                            Surface(
                                 onClick = onToggleFullscreen,
-                                modifier = Modifier.size(28.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                color = goldColor.copy(alpha = 0.14f),
+                                border = BorderStroke(1.1.dp, goldColor.copy(alpha = 0.45f)),
+                                modifier = Modifier.size(btnSize)
                             ) {
-                                Icon(
-                                    imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                                    contentDescription = if (isFullscreen) "Sayfayı Küçült" else "Sayfayı Büyüt (Tam Ekran)",
-                                    tint = goldColor,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = if (isFullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
+                                        contentDescription = if (isFullscreen) "Sayfayı Küçült" else "Sayfayı Büyüt (Tam Ekran)",
+                                        tint = goldColor,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -3247,7 +3402,6 @@ private fun MushafWithPageMealCard(
     primaryText: Color,
     secondaryText: Color,
     accentColor: Color,
-    activeWordBg: Color,
     cursorColor: Color,
     selectedAyahGlobal: Int?,
     playingAyahGlobal: Int?,
@@ -3307,7 +3461,7 @@ private fun MushafWithPageMealCard(
                     allahRed = allahRed,
                     primaryText = primaryText,
                     secondaryText = secondaryText,
-                    highlightColor = accentColor.copy(alpha = 0.10f),
+                    highlightColor = accentColor.copy(alpha = 0.16f),
                     cursorColor = cursorColor,
                     selectedAyahGlobal = selectedAyahGlobal,
                     playingAyahGlobal = playingAyahGlobal,
@@ -3509,7 +3663,8 @@ private fun StandaloneBismillahLine(
 
 /**
  * Hafız okurken kelimeden kelimeye yumuşakça kayan YARI SAYDAM (ŞEFFAF) takip imleci.
- * Aynı zamanda aktif kelimenin Y konumunu bildirerek sayfanın imleçle birlikte kaymasını sağlar.
+ * Arapça sağdan sola (RTL) hareke ve harf birleşimlerini eksiksiz tarayarak doğru kelime kutusunu bulur;
+ * aynı zamanda aktif kelimenin Y konumunu bildirerek sayfanın imleçle birlikte kaymasını sağlar.
  */
 private fun Modifier.glidingTranslucentWordCursor(
     layoutResult: TextLayoutResult?,
@@ -3522,13 +3677,45 @@ private fun Modifier.glidingTranslucentWordCursor(
         val range = activeWordRange ?: return@remember null
         val textLen = lr.layoutInput.text.length
         if (range.first < 0 || range.last >= textLen) return@remember null
-        val firstBox = runCatching { lr.getBoundingBox(range.first) }.getOrNull() ?: return@remember null
-        val lastBox = runCatching { lr.getBoundingBox(range.last) }.getOrNull() ?: firstBox
-        val l = minOf(firstBox.left, lastBox.left)
-        val r = maxOf(firstBox.right, lastBox.right)
-        val t = minOf(firstBox.top, lastBox.top)
-        val b = maxOf(firstBox.bottom, lastBox.bottom)
-        androidx.compose.ui.geometry.Rect(l, t, r, b)
+
+        val line = runCatching { lr.getLineForOffset(range.first) }.getOrNull() ?: return@remember null
+        val lineEnd = runCatching { lr.getLineEnd(line, visibleEnd = true) }.getOrDefault(textLen)
+        val safeLast = range.last.coerceAtMost((lineEnd - 1).coerceAtLeast(range.first))
+
+        var minLeft = Float.POSITIVE_INFINITY
+        var maxRight = Float.NEGATIVE_INFINITY
+        for (i in range.first..safeLast) {
+            val charLine = runCatching { lr.getLineForOffset(i) }.getOrDefault(-1)
+            if (charLine != line) continue
+            val b = runCatching { lr.getBoundingBox(i) }.getOrNull()
+            if (b != null && b.width > 0.5f) {
+                if (b.left < minLeft) minLeft = b.left
+                if (b.right > maxRight) maxRight = b.right
+            }
+        }
+
+        if (!minLeft.isFinite() || !maxRight.isFinite() || (maxRight - minLeft) < 4f) {
+            val x1 = runCatching { lr.getHorizontalPosition(range.first, usePrimaryDirection = true) }.getOrNull()
+            val endOffset = (safeLast + 1).coerceAtMost(lineEnd)
+            val x2 = runCatching { lr.getHorizontalPosition(endOffset, usePrimaryDirection = true) }.getOrNull()
+            if (x1 != null && x2 != null) {
+                val lineLeft = runCatching { lr.getLineLeft(line) }.getOrDefault(0f)
+                val lineRight = runCatching { lr.getLineRight(line) }.getOrDefault(lr.size.width.toFloat())
+                minLeft = minOf(x1, x2).coerceIn(lineLeft, lineRight)
+                maxRight = maxOf(x1, x2).coerceIn(lineLeft, lineRight)
+            }
+        }
+
+        if (!minLeft.isFinite() || !maxRight.isFinite()) return@remember null
+        val lineTop = lr.getLineTop(line)
+        val lineBottom = lr.getLineBottom(line)
+        val vTrim = (lineBottom - lineTop) * 0.08f
+        androidx.compose.ui.geometry.Rect(
+            left = minLeft,
+            top = lineTop + vTrim,
+            right = maxRight.coerceAtLeast(minLeft + 18f),
+            bottom = (lineBottom - vTrim).coerceAtLeast(lineTop + 20f)
+        )
     }
 
     LaunchedEffect(targetRect?.top) {
@@ -3540,44 +3727,44 @@ private fun Modifier.glidingTranslucentWordCursor(
     if (targetRect != null) lastRect = targetRect
     val ref = targetRect ?: lastRect
 
-    val animSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
+    val animSpec = tween<Float>(durationMillis = 190, easing = FastOutSlowInEasing)
     val animLeft by animateFloatAsState(targetValue = ref?.left ?: 0f, animationSpec = animSpec, label = "cLeft")
     val animTop by animateFloatAsState(targetValue = ref?.top ?: 0f, animationSpec = animSpec, label = "cTop")
-    val animWidth by animateFloatAsState(targetValue = (ref?.width ?: 0f).coerceAtLeast(18f), animationSpec = animSpec, label = "cW")
-    val animHeight by animateFloatAsState(targetValue = (ref?.height ?: 0f).coerceAtLeast(22f), animationSpec = animSpec, label = "cH")
+    val animWidth by animateFloatAsState(targetValue = (ref?.width ?: 0f).coerceAtLeast(22f), animationSpec = animSpec, label = "cW")
+    val animHeight by animateFloatAsState(targetValue = (ref?.height ?: 0f).coerceAtLeast(24f), animationSpec = animSpec, label = "cH")
     val animAlpha by animateFloatAsState(
         targetValue = if (targetRect != null) 1f else 0f,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = tween(durationMillis = 160),
         label = "cAlpha"
     )
 
     this.drawWithContent {
+        drawContent()
         if (animAlpha > 0.01f && ref != null) {
-            val padX = 4.dp.toPx()
+            val padX = 5.dp.toPx()
             val padY = 1.5.dp.toPx()
-            val corner = CornerRadius(9.dp.toPx(), 9.dp.toPx())
+            val corner = CornerRadius(10.dp.toPx(), 10.dp.toPx())
             val topLeft = Offset((animLeft - padX).coerceAtLeast(0f), (animTop - padY).coerceAtLeast(0f))
             val boxSize = Size(
-                width = (animWidth + padX * 2f).coerceAtMost(size.width - topLeft.x),
-                height = (animHeight + padY * 2f).coerceAtMost(size.height - topLeft.y)
+                width = (animWidth + padX * 2f).coerceAtMost((size.width - topLeft.x).coerceAtLeast(16f)),
+                height = (animHeight + padY * 2f).coerceAtMost((size.height - topLeft.y).coerceAtLeast(18f))
             )
-            // Yarı saydam yumuşak dolgu (şeffaf takip ayracı)
+            // Yarı saydam yumuşak dolgu (harfleri kapatmadan takip eden şeffaf imleç)
             drawRoundRect(
-                color = cursorColor.copy(alpha = 0.22f * animAlpha),
+                color = cursorColor.copy(alpha = 0.25f * animAlpha),
                 topLeft = topLeft,
                 size = boxSize,
                 cornerRadius = corner
             )
-            // Zarif yarı saydam çerçeve
+            // Net ve zarif yarı saydam çerçeve
             drawRoundRect(
-                color = cursorColor.copy(alpha = 0.56f * animAlpha),
+                color = cursorColor.copy(alpha = 0.78f * animAlpha),
                 topLeft = topLeft,
                 size = boxSize,
                 cornerRadius = corner,
-                style = Stroke(width = 1.3.dp.toPx())
+                style = Stroke(width = 1.6.dp.toPx())
             )
         }
-        drawContent()
     }
 }
 
@@ -3753,9 +3940,9 @@ private fun MushafArabicSegmentsContent(
                         val isSelected = ayah.globalNumber == selectedAyahGlobal
                         val isBm = ayah.surahNumber == bookmarkedSurah && ayah.numberInSurah == bookmarkedAyah
                         val ayahBg = when {
-                            isPlayingThis -> highlightColor.copy(alpha = 0.08f)
-                            isSelected -> highlightColor
-                            isBm -> goldColor.copy(alpha = 0.17f)
+                            isPlayingThis -> highlightColor
+                            isSelected -> goldColor.copy(alpha = 0.16f)
+                            isBm -> goldColor.copy(alpha = 0.20f)
                             else -> Color.Unspecified
                         }
 

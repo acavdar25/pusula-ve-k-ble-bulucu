@@ -425,17 +425,9 @@ class EzanPlayerService : Service() {
             SoundOption.EZAN_MISHARY_UZUN -> R.raw.ezan_mishary_uzun
             SoundOption.EZAN_MISHARY_SABAH_UZUN -> R.raw.ezan_mishary_sabah_uzun
             SoundOption.EZAN_QATAMI_UZUN -> R.raw.ezan_qatami_uzun
-            SoundOption.EZAN_DOSARI_UZUN -> R.raw.ezan_dosari_uzun
-            SoundOption.EZAN_MEKKE_UZUN -> R.raw.ezan_mekke_uzun
-            SoundOption.EZAN_ABDULBASIT_UZUN -> R.raw.ezan_abdulbasit_uzun
-            SoundOption.EZAN_WADI_UZUN -> R.raw.ezan_wadi_uzun
             SoundOption.EZAN_KISA_MISHARY -> R.raw.ezan_kisa_mishary
             SoundOption.EZAN_KISA_SOBHI -> R.raw.ezan_kisa_sobhi
             SoundOption.EZAN_KISA_QATAMI -> R.raw.ezan_kisa_qatami
-            SoundOption.EZAN_KISA_DOSARI -> R.raw.ezan_kisa_dosari
-            SoundOption.EZAN_KISA_MEKKE -> R.raw.ezan_kisa_mekke
-            SoundOption.EZAN_KISA_ABDULBASIT -> R.raw.ezan_kisa_abdulbasit
-            SoundOption.EZAN_KISA_WADI -> R.raw.ezan_kisa_wadi
             SoundOption.EZAN_KISA_SEGAH -> R.raw.ezan_kisa_segah
             SoundOption.TON_TEKBIR_MISHARY -> R.raw.ton_tekbir_mishary
             SoundOption.TON_TEKBIR_MEKKE -> R.raw.ton_tekbir_mekke
@@ -443,9 +435,6 @@ class EzanPlayerService : Service() {
             SoundOption.TON_UD_TAKSIM -> R.raw.ton_ud_taksim
             SoundOption.TON_KANUN_SEHER -> R.raw.ton_kanun_seher
             SoundOption.TON_BENDIR_KANUN -> R.raw.ton_bendir_kanun
-            SoundOption.TON_SANTUR_SEHER -> R.raw.ton_santur_seher
-            SoundOption.TON_SU_KASE -> R.raw.ton_su_kase
-            SoundOption.TON_SADIRVAN_HUZUR -> R.raw.ton_sadirvan_huzur
             SoundOption.SYSTEM_DEFAULT, SoundOption.VIBRATE_ONLY, SoundOption.SILENT -> null
         }
 

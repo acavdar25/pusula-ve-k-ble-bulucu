@@ -5,7 +5,7 @@ import java.time.LocalDate
 
 enum class SoundCategory(val titleTr: String) {
     EZAN_UZUN("5 Vakit İstanbul Makamı (Uzun Ezanlar)"),
-    EZAN_HAFIZ_UZUN("Seçkin Hafızlar & Haremeyn (Uzun Ezanlar)"),
+    EZAN_HAFIZ_UZUN("Seçkin Hafızlar (Uzun Ezanlar)"),
     EZAN_KISA("Kısa Ezanlar (Tekbir + Lâ ilâhe illallâh)"),
     CREATIVE_TONE("Yaratıcı & Duygusal Bildirim Sesleri"),
     SYSTEM("Sistem Modları")
@@ -14,9 +14,9 @@ enum class SoundCategory(val titleTr: String) {
 /**
  * Her vakit ve akıllı bildirimler için bağımsız olarak seçilebilen:
  * - 5 Vakit İstanbul Makamı Stüdyo Uzun Ezanları (Saba, Uşşak, Rast, Segâh, Hicaz)
- * - 7 Seçkin Hafız & Haremeyn Uzun Ezanı (Mişari, Mişari Sabah, Nâsır el-Katâmî, Yâsir ed-Devserî, Mekke, Abdülbâsıt, Vedî el-Yemenî)
- * - 8 Onaylı Kısa Ezan (İstanbul Segâh, Mişari, İslam Subhi, Katâmî, Devserî, Mekke, Abdülbâsıt, Vedî el-Yemenî)
- * - 9 Yaratıcı & Duygusal Bildirim Sesi + 3 Sistem Modu
+ * - 3 Seçkin Hafız Uzun Ezanı (Mişari, Mişari Sabah, Nâsır el-Katâmî)
+ * - 4 Onaylı Kısa Ezan (Mişari, İslam Subhi, Nâsır el-Katâmî, İstanbul Segâh)
+ * - 6 Yaratıcı & Duygusal Bildirim Sesi + 3 Sistem Modu
  */
 enum class SoundOption(
     val titleTr: String,
@@ -32,23 +32,15 @@ enum class SoundOption(
     EZAN_IST_AKSAM_UZUN("İstanbul Akşam Ezanı (Segâh)", "İst. Segâh", "Akşam vakti Segâh makamı • Tam (2:24)", SoundCategory.EZAN_UZUN, "ezan_ist_aksam_uzun"),
     EZAN_IST_YATSI_UZUN("İstanbul Yatsı Ezanı (Hicaz)", "İst. Hicaz", "Gece vakti Hicaz makamı • Tam (4:54)", SoundCategory.EZAN_UZUN, "ezan_ist_yatsi_uzun"),
 
-    // 2) Seçkin Hafızlar & Haremeyn Uzun Ezanlar
+    // 2) Seçkin Hafızlar Uzun Ezanlar
     EZAN_MISHARY_UZUN("Mişari el-Afâsî (Uzun Ezan)", "Mişari Uzun", "Kuveyt • Çok içten ve duygulu tam ezan (4:13)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_mishary_uzun"),
     EZAN_MISHARY_SABAH_UZUN("Mişari el-Afâsî Sabah (Uzun)", "Mişari Sabah", "Essalâtü hayrun mine'n-nevm • Tam (4:45)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_mishary_sabah_uzun"),
     EZAN_QATAMI_UZUN("Nâsır el-Katâmî (Uzun Ezan)", "Katâmî Uzun", "İçli, yalın ve kalbe dokunan okuyuş (2:12)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_qatami_uzun"),
-    EZAN_DOSARI_UZUN("Yâsir ed-Devserî (Uzun Ezan)", "Devserî Uzun", "Kâbe imamı • Derin ve huşulu tam ezan (2:55)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_dosari_uzun"),
-    EZAN_MEKKE_UZUN("Mekke-i Mükerreme • Ali Molla", "Mekke Uzun", "Mescid-i Haram efsane müezzini • Tam (4:00)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_mekke_uzun"),
-    EZAN_ABDULBASIT_UZUN("Abdülbâsıt Abdüssamed (Uzun)", "Abdülbâsıt", "Mısır • Efsanevi içten ve berrak seda (3:07)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_abdulbasit_uzun"),
-    EZAN_WADI_UZUN("Vedî el-Yemenî (Uzun Ezan)", "V. Yemenî", "Huzur veren, içli ve yumuşak okuyuş (3:18)", SoundCategory.EZAN_HAFIZ_UZUN, "ezan_wadi_uzun"),
 
     // 3) Kısa Ezanlar ("Allâhü Ekber Allâhü Ekber … Lâ ilâhe illallâh")
     EZAN_KISA_MISHARY("Mişari el-Afâsî Kısa Ezan", "Kısa Mişari", "Duygusal stüdyo finali • 25 sn", SoundCategory.EZAN_KISA, "ezan_kisa_mishary"),
     EZAN_KISA_SOBHI("Şeyh İslam Subhi Kısa Ezan", "Kısa İ. Subhi", "Çok içli ve sakin • 23 sn", SoundCategory.EZAN_KISA, "ezan_kisa_sobhi"),
     EZAN_KISA_QATAMI("Nâsır el-Katâmî Kısa Ezan", "Kısa Katâmî", "İçten final tekbiri • 21 sn", SoundCategory.EZAN_KISA, "ezan_kisa_qatami"),
-    EZAN_KISA_DOSARI("Yâsir ed-Devserî Kısa Ezan", "Kısa Devserî", "Huşulu Kâbe finali • 33 sn", SoundCategory.EZAN_KISA, "ezan_kisa_dosari"),
-    EZAN_KISA_MEKKE("Mekke (Ali Molla) Kısa Ezan", "Kısa Mekke", "Mescid-i Haram finali • 28 sn", SoundCategory.EZAN_KISA, "ezan_kisa_mekke"),
-    EZAN_KISA_ABDULBASIT("Abdülbâsıt Kısa Ezan", "Kısa A.Bâsıt", "Efsanevi Mısır finali • 23 sn", SoundCategory.EZAN_KISA, "ezan_kisa_abdulbasit"),
-    EZAN_KISA_WADI("Vedî el-Yemenî Kısa Ezan", "Kısa Yemenî", "Sakin ve içli final • 31 sn", SoundCategory.EZAN_KISA, "ezan_kisa_wadi"),
     EZAN_KISA_SEGAH("İstanbul Segâh Kısa Ezan", "Kısa Segâh", "İstanbul makamı • 20 sn", SoundCategory.EZAN_KISA, "ezan_kisa_segah"),
 
     // 4) Yaratıcı & Duygusal Bildirim Sesleri
@@ -58,9 +50,6 @@ enum class SoundOption(
     TON_UD_TAKSIM("Gerçek Türk Udu Taksimi", "Türk Udu", "320 kbps stüdyo Türk Udu • 7 sn", SoundCategory.CREATIVE_TONE, "ton_ud_taksim"),
     TON_KANUN_SEHER("Osmanlı Kanun Arpeji", "Kanun Arpej", "Hicaz makamı zarif mızrap tınısı • 5 sn", SoundCategory.CREATIVE_TONE, "ton_kanun_seher"),
     TON_BENDIR_KANUN("Tasavvuf Bendir & Kanun", "Bendir & Kanun", "Sıcak bendir ritmi ve Rast Kanun • 5 sn", SoundCategory.CREATIVE_TONE, "ton_bendir_kanun"),
-    TON_SANTUR_SEHER("Osmanlı Santur (Seher)", "Santur Seher", "Çift telli santur parıltısı • 5 sn", SoundCategory.CREATIVE_TONE, "ton_santur_seher"),
-    TON_SU_KASE("Su Damlası & Huzur Kâsesi", "Su & Kâse", "Sakin su damlası ve bakır kâse • 5 sn", SoundCategory.CREATIVE_TONE, "ton_su_kase"),
-    TON_SADIRVAN_HUZUR("Avlu Şadırvanı & Kubbe Çanı", "Şadırvan", "Cami avlusu su şırıltısı ve kubbe akoru • 5 sn", SoundCategory.CREATIVE_TONE, "ton_sadirvan_huzur"),
 
     // 5) Sistem Modları
     SYSTEM_DEFAULT("Telefon Bildirim Sesi", "Telefon Sesi", "Cihazın varsayılan bildirim tonu", SoundCategory.SYSTEM, null),

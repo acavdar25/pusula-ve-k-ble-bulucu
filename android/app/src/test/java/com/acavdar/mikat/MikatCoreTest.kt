@@ -175,5 +175,10 @@ class MikatCoreTest {
         assertEquals(1 to 3, QuranRepository.findActiveVerseAndWord(timing, 2600L))
         assertEquals(2 to 1, QuranRepository.findActiveVerseAndWord(timing, 6500L))
         assertEquals(2 to 2, QuranRepository.findActiveVerseAndWord(timing, 7500L))
+
+        val verse2 = timing.verses[1]
+        assertEquals(1, QuranRepository.findActiveWordInVerse(verse2, 0L))
+        assertEquals(1, QuranRepository.findActiveWordInVerse(verse2, 500L))
+        assertEquals(2, QuranRepository.findActiveWordInVerse(verse2, 1200L))
     }
 }

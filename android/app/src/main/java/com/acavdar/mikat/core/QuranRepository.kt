@@ -302,11 +302,23 @@ object QuranRepository {
     fun audioUrlForAyah(reciter: QuranReciter, globalAyahNumber: Int): String =
         "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyahNumber.mp3"
 
+    fun audioUrlForAyah(reciter: QuranReciter, ayah: QuranAyah): String =
+        if (reciter == QuranReciter.DOSARI) {
+            String.format(
+                java.util.Locale.US,
+                "https://everyayah.com/data/Yasser_Ad-Dussary_128kbps/%03d%03d.mp3",
+                ayah.surahNumber,
+                ayah.numberInSurah
+            )
+        } else {
+            audioUrlForAyah(reciter, ayah.globalNumber)
+        }
+
     private val chapterTimingCache = ConcurrentHashMap<Pair<Int, Int>, ChapterAudioTiming>()
 
     /**
      * Quran.com QDC API üzerinden seçili hafız + sure için GERÇEK milisaniye bazlı
-     * kelime-kelime ses zamanlama (segments) verisini ve kesintisiz sure ses bağlantısını getirir.
+     * kelime-kelime ses zamanlama (segments) verisini getirir (sure bazında önbelleklenir).
      */
     fun fetchChapterAudioTiming(reciter: QuranReciter, surahNumber: Int): ChapterAudioTiming? {
         val qdcId = reciter.qdcReciterId ?: return null
@@ -385,6 +397,28 @@ object QuranRepository {
     }
 
     /**
+     * Tek ayetlik (0ms'den başlayan) MP3 ses dosyasının o anki milisaniye konumuna (relativePosMs)
+     * karşılık gelen GERÇEK 1-tabanlı kelime numarasını döndürür.
+     * Seek kayması sıfır olduğu için ayet her zaman tam başından (0.000s) başlar.
+     */
+    fun findActiveWordInVerse(verse: VerseTiming, relativePosMs: Long): Int? {
+        if (relativePosMs < 0L || verse.segments.isEmpty()) return null
+        val originMs = minOf(verse.timestampFromMs, verse.segments.first().startMs)
+        val absPosMs = originMs + relativePosMs
+        for (seg in verse.segments) {
+            if (absPosMs >= seg.startMs && absPosMs <= seg.endMs) {
+                return seg.wordIndex1Based
+            }
+        }
+        var lastPassed: WordTimingSegment? = null
+        for (seg in verse.segments) {
+            if (seg.startMs <= absPosMs) lastPassed = seg else break
+        }
+        return lastPassed?.wordIndex1Based
+            ?: verse.segments.firstOrNull()?.takeIf { absPosMs >= it.startMs - 120L }?.wordIndex1Based
+    }
+
+    /**
      * Çalan sure sesinin o anki milisaniye konumuna (positionMs) karşılık gelen
      * GERÇEK (ayetNumarası, 1-tabanlı kelimeNumarası?) çiftini döndürür.
      */
@@ -393,7 +427,6 @@ object QuranRepository {
         val first = timing.verses.first()
         if (positionMs < first.timestampFromMs) return null
 
-        // Önce tam aralıkta eşleşen ayeti bul
         var activeVerse: VerseTiming? = null
         for (v in timing.verses) {
             if (positionMs >= v.timestampFromMs && positionMs < v.timestampToMs) {
@@ -401,7 +434,6 @@ object QuranRepository {
                 break
             }
         }
-        // İki ayet arası kısa nefes boşluğundaysa en yakın geçmiş ayeti tut (henüz sıradakine geçmeden)
         if (activeVerse == null) {
             val last = timing.verses.last()
             if (positionMs >= last.timestampToMs) {
@@ -415,13 +447,11 @@ object QuranRepository {
         val verse = activeVerse ?: return null
         if (verse.segments.isEmpty()) return verse.ayahNumber to null
 
-        // Önce tam [startMs, endMs] aralığındaki kelime segmentini bul
         for (seg in verse.segments) {
             if (positionMs >= seg.startMs && positionMs <= seg.endMs) {
                 return verse.ayahNumber to seg.wordIndex1Based
             }
         }
-        // Kelimeler arası kısa nefes/durak boşluğundaysa, son okunan kelimeyi tut (ileri sıçrama yapma)
         var lastPassed: WordTimingSegment? = null
         for (seg in verse.segments) {
             if (seg.startMs <= positionMs) lastPassed = seg else break

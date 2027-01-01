@@ -25,6 +25,8 @@ object StreamAudioPlayer {
     private var mediaPlayer: MediaPlayer? = null
     private var onCompleteCallback: (() -> Unit)? = null
 
+    @Volatile private var currentLoadedUrl: String? = null
+    @Volatile private var isPrepared: Boolean = false
     @Volatile private var startedAtRealtimeMs: Long = 0L
     @Volatile private var accumulatedPlayMs: Long = 0L
     @Volatile private var cachedDurationMs: Int = 0
@@ -43,8 +45,75 @@ object StreamAudioPlayer {
             stop()
             return
         }
+        startInternal(key = key, label = label, url = url, seekToMs = 0L, onCompleted = onCompleted)
+    }
+
+    /**
+     * Kesintisiz sure (chapter) ses akışını istenen ayetin milisaniye başlangıcından (seekToMs) başlatır.
+     * Aynı sure halihazırda yüklüyse yeniden indirmeden anında o ayete atlar!
+     */
+    fun playChapterUrl(
+        context: Context,
+        key: String,
+        label: String,
+        url: String,
+        seekToMs: Long = 0L,
+        onCompleted: (() -> Unit)? = null
+    ) {
+        val mp = mediaPlayer
+        if (mp != null && isPrepared && currentLoadedUrl == url && _state.value.activeKey == key) {
+            onCompleteCallback = onCompleted
+            runCatching {
+                val safeSeek = seekToMs.coerceAtLeast(0L).toInt()
+                if (safeSeek > 0 || mp.currentPosition > 250) {
+                    _state.value = _state.value.copy(label = label, isLoading = true, isPlaying = false, error = null)
+                    mp.setOnSeekCompleteListener { p ->
+                        p.setOnSeekCompleteListener(null)
+                        if (_state.value.activeKey == key) {
+                            if (!p.isPlaying) p.start()
+                            startedAtRealtimeMs = SystemClock.elapsedRealtime()
+                            _state.value = _state.value.copy(isLoading = false, isPlaying = true, error = null)
+                        }
+                    }
+                    mp.seekTo(safeSeek)
+                } else {
+                    _state.value = _state.value.copy(label = label, isLoading = false, isPlaying = true, error = null)
+                    if (!mp.isPlaying) mp.start()
+                }
+                return
+            }
+        }
+        startInternal(key = key, label = label, url = url, seekToMs = seekToMs, onCompleted = onCompleted)
+    }
+
+    fun updateLabel(newLabel: String) {
+        val cur = _state.value
+        if (cur.activeKey != null && cur.label != newLabel) {
+            _state.value = cur.copy(label = newLabel)
+        }
+    }
+
+    /**
+     * Hazır ve çalan sesin GERÇEK milisaniye konumunu döndürür (gerçek kelime-kelime senkronizasyon için).
+     */
+    fun currentPositionMs(): Long {
+        val mp = mediaPlayer ?: return -1L
+        val st = _state.value
+        if (!isPrepared || st.activeKey == null || st.isLoading) return -1L
+        return runCatching { mp.currentPosition.toLong() }.getOrDefault(-1L)
+    }
+
+    private fun startInternal(
+        key: String,
+        label: String,
+        url: String,
+        seekToMs: Long,
+        onCompleted: (() -> Unit)?
+    ) {
         stop()
         onCompleteCallback = onCompleted
+        currentLoadedUrl = url
+        isPrepared = false
         startedAtRealtimeMs = 0L
         accumulatedPlayMs = 0L
         cachedDurationMs = 0
@@ -70,15 +139,34 @@ object StreamAudioPlayer {
                     if (_state.value.activeKey == key) {
                         val dur = runCatching { player.duration }.getOrDefault(0).coerceAtLeast(0)
                         cachedDurationMs = dur
+                        isPrepared = true
                         accumulatedPlayMs = 0L
-                        startedAtRealtimeMs = SystemClock.elapsedRealtime()
-                        player.start()
-                        _state.value = _state.value.copy(
-                            isLoading = false,
-                            isPlaying = true,
-                            durationMs = dur,
-                            error = null
-                        )
+                        val targetSeek = seekToMs.coerceAtLeast(0L).toInt()
+                        if (targetSeek > 50) {
+                            player.setOnSeekCompleteListener { p ->
+                                p.setOnSeekCompleteListener(null)
+                                if (_state.value.activeKey == key) {
+                                    startedAtRealtimeMs = SystemClock.elapsedRealtime()
+                                    p.start()
+                                    _state.value = _state.value.copy(
+                                        isLoading = false,
+                                        isPlaying = true,
+                                        durationMs = dur,
+                                        error = null
+                                    )
+                                }
+                            }
+                            player.seekTo(targetSeek)
+                        } else {
+                            startedAtRealtimeMs = SystemClock.elapsedRealtime()
+                            player.start()
+                            _state.value = _state.value.copy(
+                                isLoading = false,
+                                isPlaying = true,
+                                durationMs = dur,
+                                error = null
+                            )
+                        }
                     } else {
                         runCatching { player.release() }
                     }
@@ -129,42 +217,15 @@ object StreamAudioPlayer {
         }
     }
 
-    /**
-     * Çalan sesin 0f..1f aralığındaki canlı ilerleme oranını döndürür.
-     * MediaPlayer streaming MP3'te duration=-1/0 veya gecikmeli currentPosition verirse
-     * kesintisiz gerçek zaman (elapsedRealtime) yedeğiyle imlecin akıcı ilerlemesini garanti eder.
-     */
-    fun currentProgress(estimatedDurationMs: Long = 4500L): Float {
-        val mp = mediaPlayer ?: return 0f
-        val st = _state.value
-        if (st.activeKey == null || st.isLoading) return 0f
-
-        val liveElapsed = accumulatedPlayMs + if (st.isPlaying && startedAtRealtimeMs > 0L) {
-            (SystemClock.elapsedRealtime() - startedAtRealtimeMs).coerceAtLeast(0L)
-        } else 0L
-
-        val mpDur = runCatching { mp.duration }.getOrDefault(0).let { if (it in 500..180_000) it else cachedDurationMs }
-        val mpPos = runCatching { mp.currentPosition }.getOrDefault(-1)
-
-        if (mpDur in 500..180_000) {
-            val pos = if (mpPos > 0 && kotlin.math.abs(mpPos.toLong() - liveElapsed) < 2500L) {
-                mpPos.toLong()
-            } else {
-                liveElapsed
-            }
-            return (pos.toFloat() / mpDur.toFloat()).coerceIn(0f, 0.995f)
-        }
-
-        val fallbackDur = estimatedDurationMs.coerceAtLeast(1800L)
-        return (liveElapsed.toFloat() / fallbackDur.toFloat()).coerceIn(0f, 0.98f)
-    }
-
     private fun releaseOnly() {
+        currentLoadedUrl = null
+        isPrepared = false
         startedAtRealtimeMs = 0L
         accumulatedPlayMs = 0L
         cachedDurationMs = 0
         mediaPlayer?.let { mp ->
             runCatching {
+                mp.setOnSeekCompleteListener(null)
                 if (mp.isPlaying) mp.stop()
                 mp.release()
             }

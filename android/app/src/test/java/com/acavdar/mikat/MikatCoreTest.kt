@@ -131,4 +131,49 @@ class MikatCoreTest {
         )
         assertEquals(31, imsakiye.size)
     }
+
+    @Test
+    fun wordTimestampLookupAndWaqfDetectionAreExact() {
+        assertTrue(QuranRepository.isStandaloneWaqfToken("ۖ"))
+        assertTrue(QuranRepository.isStandaloneWaqfToken("ۗ"))
+        assertTrue(QuranRepository.isStandaloneWaqfToken("ۚ"))
+        assertFalse(QuranRepository.isStandaloneWaqfToken("اللَّهُ"))
+        assertFalse(QuranRepository.isStandaloneWaqfToken("لَا"))
+
+        val timing = ChapterAudioTiming(
+            reciterId = 7,
+            surahNumber = 1,
+            audioUrl = "https://download.quranicaudio.com/qdc/mishari_al_afasy/murattal/1.mp3",
+            verses = listOf(
+                VerseTiming(
+                    surahNumber = 1,
+                    ayahNumber = 1,
+                    timestampFromMs = 500L,
+                    timestampToMs = 6090L,
+                    segments = listOf(
+                        WordTimingSegment(1, 500L, 1200L),
+                        WordTimingSegment(2, 1200L, 2100L),
+                        WordTimingSegment(3, 2250L, 3400L),
+                        WordTimingSegment(4, 3400L, 5840L)
+                    )
+                ),
+                VerseTiming(
+                    surahNumber = 1,
+                    ayahNumber = 2,
+                    timestampFromMs = 6090L,
+                    timestampToMs = 11680L,
+                    segments = listOf(
+                        WordTimingSegment(1, 6090L, 7025L),
+                        WordTimingSegment(2, 7025L, 7885L)
+                    )
+                )
+            )
+        )
+        assertNull(QuranRepository.findActiveVerseAndWord(timing, 200L))
+        assertEquals(1 to 1, QuranRepository.findActiveVerseAndWord(timing, 800L))
+        assertEquals(1 to 2, QuranRepository.findActiveVerseAndWord(timing, 2180L)) // brief pause holds word 2
+        assertEquals(1 to 3, QuranRepository.findActiveVerseAndWord(timing, 2600L))
+        assertEquals(2 to 1, QuranRepository.findActiveVerseAndWord(timing, 6500L))
+        assertEquals(2 to 2, QuranRepository.findActiveVerseAndWord(timing, 7500L))
+    }
 }

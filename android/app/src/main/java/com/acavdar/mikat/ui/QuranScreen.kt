@@ -111,30 +111,6 @@ private fun normalizeTurkishSearch(input: String): String {
 }
 
 /**
- * Kelime ağırlığına göre (harf uzunluğu + med/şedde uzatması) ses ilerlemesinden aktif kelime indeksini bulur.
- */
-private fun computeActiveWordIndex(words: List<String>, progress: Float): Int {
-    if (words.isEmpty()) return -1
-    if (words.size == 1) return 0
-    val weights = FloatArray(words.size) { i ->
-        val w = words[i]
-        var weight = w.length.coerceAtLeast(2).toFloat()
-        for (ch in w) {
-            if (ch == '\u0653' || ch == '\u0670' || ch == '\u0651') weight += 1.8f // Med, çeker, şedde
-        }
-        weight
-    }
-    val total = weights.sum().coerceAtLeast(1f)
-    val target = progress.coerceIn(0f, 0.999f) * total
-    var acc = 0f
-    for (i in weights.indices) {
-        acc += weights[i]
-        if (target <= acc) return i
-    }
-    return words.lastIndex
-}
-
-/**
  * İkra Namaz / Iqra Salah — Kur'an-ı Kerim Okuyucu:
  * - Gerçek 604 sayfalık Medine Mushafı (1 sayfa = 1 ekran, tam ekran büyütme/küçültme)
  * - Besmele her surede üstte ayrı ve ortalı; Lafzatullah (اللّٰه) kırmızı vurgu
@@ -1691,29 +1667,13 @@ private fun QuranReaderView(
     var extraMealsLoading by remember { mutableStateOf(false) }
     var extraMealsList by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
 
-    // Canlı ses ilerleme oranı (0f..1f) — hareket eden şeffaf takip imleci için 50ms akıcı güncelleme
-    var playbackProgress by remember { mutableFloatStateOf(0f) }
-    val activeKeyNow = playback.activeKey
-    LaunchedEffect(activeKeyNow, playback.isPlaying, playback.isLoading) {
-        if (activeKeyNow == null || playback.isLoading) {
-            playbackProgress = 0f
-        }
-        if (activeKeyNow != null && playback.isPlaying) {
-            val gNum = activeKeyNow.removePrefix("quran_").toIntOrNull()
-            val activeObj = gNum?.let { n ->
-                allPagesMap.values.firstNotNullOfOrNull { pg -> pg.ayahs.firstOrNull { it.globalNumber == n } }
-            }
-            val estWords = activeObj?.let { a ->
-                val (_, c) = QuranRepository.stripLeadingBismillah(a.surahNumber, a.numberInSurah, a.arabic)
-                c.trim().split(Regex("\\s+")).size
-            } ?: 8
-            val estDurMs = (estWords * 580L).coerceAtLeast(2200L)
-            while (true) {
-                playbackProgress = StreamAudioPlayer.currentProgress(estDurMs)
-                delay(50L)
-            }
-        }
-    }
+    // Gerçek milisaniye bazlı kelime-kelime ses senkronizasyon durumu (Quran.com QDC)
+    var activeChapterTiming by remember { mutableStateOf<ChapterAudioTiming?>(null) }
+    var activeChapterKey by remember { mutableStateOf<String?>(null) }
+    var liveSyncedAyahGlobal by remember { mutableStateOf<Int?>(null) }
+    var liveSyncedWord1Based by remember { mutableStateOf<Int?>(null) }
+    var timingLoading by remember { mutableStateOf(false) }
+    var playRequestSeq by remember { mutableIntStateOf(0) }
 
     val (pageBg, cardBg, primaryText, secondaryText, borderCol) = when (prefs.quranThemeMode) {
         QuranThemeMode.PAPER -> listOf(
@@ -1789,6 +1749,9 @@ private fun QuranReaderView(
     val allAyahIndexByGlobal = remember(allAyahsOrdered) {
         allAyahsOrdered.withIndex().associate { it.value.globalNumber to it.index }
     }
+    val ayahBySurahAndNum = remember(allAyahsOrdered) {
+        allAyahsOrdered.associateBy { it.surahNumber to it.numberInSurah }
+    }
     val localAyahIndexByGlobal = remember(ayahs) {
         ayahs.withIndex().associate { it.value.globalNumber to it.index }
     }
@@ -1796,6 +1759,59 @@ private fun QuranReaderView(
         val m = HashMap<Int, Int>()
         mealliPageGroups.forEachIndexed { idx, pg -> pg.ayahs.forEach { a -> m[a.globalNumber] = idx } }
         m
+    }
+
+    // 35ms gerçek milisaniye takip döngüsü: MediaPlayer.currentPosition -> tam ayet ve tam kelime!
+    LaunchedEffect(activeChapterTiming, activeChapterKey, playback.activeKey, playback.isPlaying) {
+        val timing = activeChapterTiming
+        val chKey = activeChapterKey
+        if (playback.activeKey == null && !timingLoading) {
+            liveSyncedAyahGlobal = null
+            liveSyncedWord1Based = null
+            activeChapterTiming = null
+            activeChapterKey = null
+            return@LaunchedEffect
+        }
+        if (timing == null || chKey == null || playback.activeKey != chKey || !playback.isPlaying) {
+            return@LaunchedEffect
+        }
+        while (true) {
+            val posMs = StreamAudioPlayer.currentPositionMs()
+            if (posMs >= 0L) {
+                val match = QuranRepository.findActiveVerseAndWord(timing, posMs)
+                if (match != null) {
+                    val (ayahNum, word1) = match
+                    val ayahObj = ayahBySurahAndNum[timing.surahNumber to ayahNum]
+                    if (ayahObj != null) {
+                        if (liveSyncedAyahGlobal != ayahObj.globalNumber) {
+                            if (prefs.quranReadMode == QuranReadMode.MEALLI && ayahObj.globalNumber !in localAyahIndexByGlobal) {
+                                StreamAudioPlayer.stop()
+                                break
+                            }
+                            liveSyncedAyahGlobal = ayahObj.globalNumber
+                            StreamAudioPlayer.updateLabel("${ayahObj.surahNameTr} ${ayahObj.numberInSurah}. Ayet • ${prefs.quranReciter.shortTr}")
+                            if (prefs.quranReadMode == QuranReadMode.MUSHAF) {
+                                val targetPageIdx = (ayahObj.page - 1).coerceIn(0, 603)
+                                if (mushafPagerState.currentPage != targetPageIdx) {
+                                    runCatching { mushafPagerState.animateScrollToPage(targetPageIdx) }
+                                }
+                            } else {
+                                val scrollIdx = if (prefs.quranMealLayout == MealLayoutMode.PAGE_SPLIT) {
+                                    mealliPageIndexByGlobal[ayahObj.globalNumber]
+                                } else {
+                                    localAyahIndexByGlobal[ayahObj.globalNumber]
+                                }
+                                if (scrollIdx != null) {
+                                    runCatching { mealliListState.animateScrollToItem(scrollIdx) }
+                                }
+                            }
+                        }
+                        liveSyncedWord1Based = word1
+                    }
+                }
+            }
+            delay(35L)
+        }
     }
 
     fun toggleBookmark(surahNum: Int, ayahNum: Int) {
@@ -1822,10 +1838,13 @@ private fun QuranReaderView(
         }
     }
 
-    fun playMushafFromGlobal(globalNumber: Int, reciterOverride: QuranReciter? = null) {
+    fun playPerAyahMushafFallback(globalNumber: Int, reciter: QuranReciter) {
         val idx = allAyahIndexByGlobal[globalNumber] ?: return
         val a = allAyahsOrdered[idx]
-        val reciter = reciterOverride ?: prefs.quranReciter
+        activeChapterTiming = null
+        activeChapterKey = null
+        liveSyncedAyahGlobal = null
+        liveSyncedWord1Based = null
         val key = "quran_${a.globalNumber}"
         val url = QuranRepository.audioUrlForAyah(reciter, a.globalNumber)
         StreamAudioPlayer.playUrl(
@@ -1841,17 +1860,20 @@ private fun QuranReaderView(
                         if (mushafPagerState.currentPage != nextPageIdx) {
                             runCatching { mushafPagerState.animateScrollToPage(nextPageIdx) }
                         }
-                        playMushafFromGlobal(nextA.globalNumber, reciter)
+                        playPerAyahMushafFallback(nextA.globalNumber, reciter)
                     }
                 }
             }
         )
     }
 
-    fun playMealliFromIndex(index: Int, reciterOverride: QuranReciter? = null) {
+    fun playPerAyahMealliFallback(index: Int, reciter: QuranReciter) {
         if (index !in ayahs.indices) return
-        val reciter = reciterOverride ?: prefs.quranReciter
         val a = ayahs[index]
+        activeChapterTiming = null
+        activeChapterKey = null
+        liveSyncedAyahGlobal = null
+        liveSyncedWord1Based = null
         val key = "quran_${a.globalNumber}"
         val url = QuranRepository.audioUrlForAyah(reciter, a.globalNumber)
         StreamAudioPlayer.playUrl(
@@ -1871,15 +1893,128 @@ private fun QuranReaderView(
                         if (scrollIdx != null) {
                             runCatching { mealliListState.animateScrollToItem(scrollIdx) }
                         }
-                        playMealliFromIndex(index + 1, reciter)
+                        playPerAyahMealliFallback(index + 1, reciter)
                     }
                 }
             }
         )
     }
 
+    fun playMushafFromGlobal(globalNumber: Int, reciterOverride: QuranReciter? = null) {
+        val idx = allAyahIndexByGlobal[globalNumber] ?: return
+        val a = allAyahsOrdered[idx]
+        val reciter = reciterOverride ?: prefs.quranReciter
+        val reqId = ++playRequestSeq
+
+        if (reciter.qdcReciterId == null) {
+            timingLoading = false
+            playPerAyahMushafFallback(globalNumber, reciter)
+            return
+        }
+
+        timingLoading = true
+        scope.launch {
+            val timing = withContext(Dispatchers.IO) {
+                QuranRepository.fetchChapterAudioTiming(reciter, a.surahNumber)
+            }
+            if (reqId != playRequestSeq) return@launch
+            timingLoading = false
+            val vTiming = timing?.verses?.firstOrNull { it.ayahNumber == a.numberInSurah }
+            if (timing != null && vTiming != null) {
+                val chKey = "quran_ch_${timing.reciterId}_${timing.surahNumber}"
+                activeChapterTiming = timing
+                activeChapterKey = chKey
+                liveSyncedAyahGlobal = a.globalNumber
+                liveSyncedWord1Based = null
+                StreamAudioPlayer.playChapterUrl(
+                    context = context,
+                    key = chKey,
+                    label = "${a.surahNameTr} ${a.numberInSurah}. Ayet • ${reciter.shortTr}",
+                    url = timing.audioUrl,
+                    seekToMs = vTiming.timestampFromMs,
+                    onCompleted = {
+                        val nextSurahFirst = ayahBySurahAndNum[(a.surahNumber + 1) to 1]
+                        if (nextSurahFirst != null) {
+                            scope.launch {
+                                val nextPageIdx = (nextSurahFirst.page - 1).coerceIn(0, 603)
+                                if (mushafPagerState.currentPage != nextPageIdx) {
+                                    runCatching { mushafPagerState.animateScrollToPage(nextPageIdx) }
+                                }
+                                playMushafFromGlobal(nextSurahFirst.globalNumber, reciter)
+                            }
+                        }
+                    }
+                )
+            } else {
+                playPerAyahMushafFallback(globalNumber, reciter)
+            }
+        }
+    }
+
+    fun playMealliFromIndex(index: Int, reciterOverride: QuranReciter? = null) {
+        if (index !in ayahs.indices) return
+        val a = ayahs[index]
+        val reciter = reciterOverride ?: prefs.quranReciter
+        val reqId = ++playRequestSeq
+
+        if (reciter.qdcReciterId == null) {
+            timingLoading = false
+            playPerAyahMealliFallback(index, reciter)
+            return
+        }
+
+        timingLoading = true
+        scope.launch {
+            val timing = withContext(Dispatchers.IO) {
+                QuranRepository.fetchChapterAudioTiming(reciter, a.surahNumber)
+            }
+            if (reqId != playRequestSeq) return@launch
+            timingLoading = false
+            val vTiming = timing?.verses?.firstOrNull { it.ayahNumber == a.numberInSurah }
+            if (timing != null && vTiming != null) {
+                val chKey = "quran_ch_${timing.reciterId}_${timing.surahNumber}"
+                activeChapterTiming = timing
+                activeChapterKey = chKey
+                liveSyncedAyahGlobal = a.globalNumber
+                liveSyncedWord1Based = null
+                StreamAudioPlayer.playChapterUrl(
+                    context = context,
+                    key = chKey,
+                    label = "${a.surahNameTr} ${a.numberInSurah}. Ayet • ${reciter.shortTr}",
+                    url = timing.audioUrl,
+                    seekToMs = vTiming.timestampFromMs,
+                    onCompleted = {
+                        val nextSurahFirst = ayahBySurahAndNum[(a.surahNumber + 1) to 1]
+                        val nextLocalIdx = nextSurahFirst?.let { localAyahIndexByGlobal[it.globalNumber] }
+                        if (nextLocalIdx != null) {
+                            scope.launch {
+                                val scrollIdx = if (prefs.quranMealLayout == MealLayoutMode.PAGE_SPLIT) {
+                                    mealliPageIndexByGlobal[nextSurahFirst.globalNumber]
+                                } else {
+                                    nextLocalIdx
+                                }
+                                if (scrollIdx != null) {
+                                    runCatching { mealliListState.animateScrollToItem(scrollIdx) }
+                                }
+                                playMealliFromIndex(nextLocalIdx, reciter)
+                            }
+                        }
+                    }
+                )
+            } else {
+                playPerAyahMealliFallback(index, reciter)
+            }
+        }
+    }
+
     fun startOrStopPlayback() {
-        if (playback.activeKey != null) {
+        if (playback.activeKey != null || timingLoading) {
+            playRequestSeq++
+            timingLoading = false
+            activeChapterTiming = null
+            activeChapterKey = null
+            liveSyncedAyahGlobal = null
+            liveSyncedWord1Based = null
             StreamAudioPlayer.stop()
             return
         }
@@ -1906,7 +2041,17 @@ private fun QuranReaderView(
         }
     }
 
-    val activePlayingGlobal = playback.activeKey?.removePrefix("quran_")?.toIntOrNull()
+    val activePlayingGlobal: Int? = when {
+        playback.activeKey == null && !timingLoading -> null
+        playback.activeKey?.startsWith("quran_ch_") == true || timingLoading -> liveSyncedAyahGlobal
+        else -> playback.activeKey?.removePrefix("quran_")?.toIntOrNull()
+    }
+    val activeWord1Based: Int? = if (
+        playback.activeKey != null &&
+        playback.activeKey == activeChapterKey &&
+        activeChapterTiming != null
+    ) liveSyncedWord1Based else null
+
     val selectedAyah = selectedAyahGlobal?.let { g ->
         if (prefs.quranReadMode == QuranReadMode.MUSHAF) {
             allAyahIndexByGlobal[g]?.let { allAyahsOrdered[it] }
@@ -2061,7 +2206,7 @@ private fun QuranReaderView(
                     ) {
                         // TEKİL YAŞLI DOSTU DİNLEME + HAFIZ SEÇİM KUTUSU (40dp ferah yükseklik)
                         Box(modifier = Modifier.weight(1.1f)) {
-                            val isActiveAudio = playback.activeKey != null
+                            val isActiveAudio = playback.activeKey != null || timingLoading
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (isActiveAudio) cs.primary.copy(alpha = 0.10f) else pageBg,
@@ -2083,7 +2228,7 @@ private fun QuranReaderView(
                                         modifier = Modifier.fillMaxHeight().width(44.dp)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            if (playback.isLoading) {
+                                            if (playback.isLoading || timingLoading) {
                                                 CircularProgressIndicator(
                                                     color = Color.White,
                                                     strokeWidth = 2.dp,
@@ -2418,7 +2563,7 @@ private fun QuranReaderView(
                                     cursorColor = cursorAccent,
                                     selectedAyahGlobal = selectedAyahGlobal,
                                     playingAyahGlobal = activePlayingGlobal,
-                                    playbackProgress = playbackProgress,
+                                    activeWord1Based = activeWord1Based,
                                     bookmarkedSurah = prefs.quranBookmarkSurah,
                                     bookmarkedAyah = prefs.quranBookmarkAyah,
                                     onTapAyah = { globalNum ->
@@ -2672,7 +2817,7 @@ private fun QuranReaderView(
                                 cursorColor = cursorAccent,
                                 selectedAyahGlobal = selectedAyahGlobal,
                                 playingAyahGlobal = activePlayingGlobal,
-                                playbackProgress = playbackProgress,
+                                activeWord1Based = activeWord1Based,
                                 bookmarkedSurah = prefs.quranBookmarkSurah,
                                 bookmarkedAyah = prefs.quranBookmarkAyah,
                                 onTapAyah = { globalNum ->
@@ -2713,7 +2858,7 @@ private fun QuranReaderView(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(ayahs, key = { _, a -> a.globalNumber }) { index, ayah ->
-                            val isPlayingThis = playback.activeKey == "quran_${ayah.globalNumber}"
+                            val isPlayingThis = activePlayingGlobal == ayah.globalNumber
                             val isBookmarked = prefs.quranBookmarkSurah == ayah.surahNumber && prefs.quranBookmarkAyah == ayah.numberInSurah
                             val showArabic = ayah.globalNumber in expandedArabicGlobals
 
@@ -2810,7 +2955,7 @@ private fun QuranReaderView(
                                             goldColor = mushafGold,
                                             allahRed = allahRed,
                                             isPlaying = isPlayingThis,
-                                            playbackProgress = playbackProgress,
+                                            activeWord1Based = activeWord1Based,
                                             cursorColor = cursorAccent
                                         )
                                         Row(
@@ -2883,7 +3028,7 @@ private fun QuranReaderView(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         itemsIndexed(ayahs, key = { _, a -> a.globalNumber }) { index, ayah ->
-                            val isPlayingThis = playback.activeKey == "quran_${ayah.globalNumber}"
+                            val isPlayingThis = activePlayingGlobal == ayah.globalNumber
                             val isBookmarked = prefs.quranBookmarkSurah == ayah.surahNumber && prefs.quranBookmarkAyah == ayah.numberInSurah
                             val (hasBism, cleanArabic) = QuranRepository.stripLeadingBismillah(ayah.surahNumber, ayah.numberInSurah, ayah.arabic)
 
@@ -2986,7 +3131,7 @@ private fun QuranReaderView(
                                         goldColor = mushafGold,
                                         allahRed = allahRed,
                                         isPlaying = isPlayingThis,
-                                        playbackProgress = playbackProgress,
+                                        activeWord1Based = activeWord1Based,
                                         cursorColor = cursorAccent,
                                         centered = (ayah.surahNumber == 1 && ayah.numberInSurah == 1)
                                     )
@@ -3187,7 +3332,7 @@ private fun SingleScreenMushafPage(
     cursorColor: Color,
     selectedAyahGlobal: Int?,
     playingAyahGlobal: Int?,
-    playbackProgress: Float,
+    activeWord1Based: Int?,
     bookmarkedSurah: Int,
     bookmarkedAyah: Int,
     onTapAyah: (Int) -> Unit,
@@ -3366,7 +3511,7 @@ private fun SingleScreenMushafPage(
                                 cursorColor = cursorColor,
                                 selectedAyahGlobal = selectedAyahGlobal,
                                 playingAyahGlobal = playingAyahGlobal,
-                                playbackProgress = playbackProgress,
+                                activeWord1Based = activeWord1Based,
                                 bookmarkedSurah = bookmarkedSurah,
                                 bookmarkedAyah = bookmarkedAyah,
                                 onTapAyah = onTapAyah,
@@ -3405,7 +3550,7 @@ private fun MushafWithPageMealCard(
     cursorColor: Color,
     selectedAyahGlobal: Int?,
     playingAyahGlobal: Int?,
-    playbackProgress: Float,
+    activeWord1Based: Int?,
     bookmarkedSurah: Int,
     bookmarkedAyah: Int,
     onTapAyah: (Int) -> Unit,
@@ -3465,7 +3610,7 @@ private fun MushafWithPageMealCard(
                     cursorColor = cursorColor,
                     selectedAyahGlobal = selectedAyahGlobal,
                     playingAyahGlobal = playingAyahGlobal,
-                    playbackProgress = playbackProgress,
+                    activeWord1Based = activeWord1Based,
                     bookmarkedSurah = bookmarkedSurah,
                     bookmarkedAyah = bookmarkedAyah,
                     onTapAyah = onTapAyah
@@ -3606,21 +3751,21 @@ private fun StandaloneBismillahLine(
     goldColor: Color,
     ayahNumberSuffix: Int? = null,
     isPlaying: Boolean = false,
-    playbackProgress: Float = 0f,
+    activeWord1Based: Int? = null,
     cursorColor: Color = Color.Transparent,
     isSelectedOrBookmarkedBg: Color = Color.Transparent,
     onClick: (() -> Unit)? = null,
     onActiveCursorLocalY: ((Float) -> Unit)? = null
 ) {
     val words = remember { QuranRepository.BISMILLAH_DISPLAY.split(" ") }
-    val activeWordIdx = if (isPlaying) computeActiveWordIndex(words, playbackProgress) else -1
+    val targetWordIdx = if (isPlaying && activeWord1Based != null) activeWord1Based - 1 else -1
 
-    val (annotated, activeWordRange) = remember(activeWordIdx, primaryText, allahRed, goldColor, ayahNumberSuffix, isSelectedOrBookmarkedBg) {
+    val (annotated, activeWordRange) = remember(targetWordIdx, primaryText, allahRed, goldColor, ayahNumberSuffix, isSelectedOrBookmarkedBg) {
         var range: IntRange? = null
         val str = buildAnnotatedString {
             words.forEachIndexed { idx, w ->
                 val isAllah = QuranRepository.isLafzatullahWord(w)
-                val isWordActive = idx == activeWordIdx
+                val isWordActive = idx == targetWordIdx
                 val start = length
                 withStyle(
                     SpanStyle(
@@ -3662,7 +3807,7 @@ private fun StandaloneBismillahLine(
 }
 
 /**
- * Hafız okurken kelimeden kelimeye yumuşakça kayan YARI SAYDAM (ŞEFFAF) takip imleci.
+ * Hafız okurken gerçek milisaniye zamanlamasıyla kelimeden kelimeye kayan YARI SAYDAM (ŞEFFAF) takip imleci.
  * Arapça sağdan sola (RTL) hareke ve harf birleşimlerini eksiksiz tarayarak doğru kelime kutusunu bulur;
  * aynı zamanda aktif kelimenin Y konumunu bildirerek sayfanın imleçle birlikte kaymasını sağlar.
  */
@@ -3727,14 +3872,14 @@ private fun Modifier.glidingTranslucentWordCursor(
     if (targetRect != null) lastRect = targetRect
     val ref = targetRect ?: lastRect
 
-    val animSpec = tween<Float>(durationMillis = 190, easing = FastOutSlowInEasing)
+    val animSpec = tween<Float>(durationMillis = 110, easing = FastOutSlowInEasing)
     val animLeft by animateFloatAsState(targetValue = ref?.left ?: 0f, animationSpec = animSpec, label = "cLeft")
     val animTop by animateFloatAsState(targetValue = ref?.top ?: 0f, animationSpec = animSpec, label = "cTop")
     val animWidth by animateFloatAsState(targetValue = (ref?.width ?: 0f).coerceAtLeast(22f), animationSpec = animSpec, label = "cW")
     val animHeight by animateFloatAsState(targetValue = (ref?.height ?: 0f).coerceAtLeast(24f), animationSpec = animSpec, label = "cH")
     val animAlpha by animateFloatAsState(
         targetValue = if (targetRect != null) 1f else 0f,
-        animationSpec = tween(durationMillis = 160),
+        animationSpec = tween(durationMillis = 120),
         label = "cAlpha"
     )
 
@@ -3769,7 +3914,7 @@ private fun Modifier.glidingTranslucentWordCursor(
 }
 
 /**
- * Tek ayetlik Arapça metin (Ayet Bazında ve Akıcı Meal için — Türkiye imlâsı + Lafzatullah kırmızılı + şeffaf imleç).
+ * Tek ayetlik Arapça metin (Ayet Bazında ve Akıcı Meal için — Türkiye imlâsı + Lafzatullah kırmızılı + gerçek senkron imleç).
  */
 @Composable
 private fun SingleAyahTrackedArabicText(
@@ -3781,20 +3926,23 @@ private fun SingleAyahTrackedArabicText(
     goldColor: Color,
     allahRed: Color,
     isPlaying: Boolean,
-    playbackProgress: Float,
+    activeWord1Based: Int?,
     cursorColor: Color,
     centered: Boolean = false
 ) {
     val formatted = remember(cleanArabic) { QuranRepository.formatTurkishMushafArabic(cleanArabic) }
     val words = remember(formatted) { formatted.trim().split(Regex("\\s+")).filter { it.isNotEmpty() } }
-    val activeWordIdx = if (isPlaying) computeActiveWordIndex(words, playbackProgress) else -1
+    val targetWord1 = if (isPlaying) activeWord1Based else null
 
-    val (annotated, activeWordRange) = remember(words, activeWordIdx, primaryText, goldColor, allahRed) {
+    val (annotated, activeWordRange) = remember(words, targetWord1, primaryText, goldColor, allahRed) {
         var range: IntRange? = null
+        var realWordCounter = 0
         val str = buildAnnotatedString {
-            words.forEachIndexed { idx, w ->
+            words.forEach { w ->
+                val isWaqf = QuranRepository.isStandaloneWaqfToken(w)
+                if (!isWaqf) realWordCounter++
                 val isAllah = QuranRepository.isLafzatullahWord(w)
-                val isWordActive = idx == activeWordIdx
+                val isWordActive = !isWaqf && targetWord1 != null && realWordCounter == targetWord1
                 val start = length
                 withStyle(SpanStyle(color = if (isAllah) allahRed else primaryText)) {
                     append(w)
@@ -3827,7 +3975,7 @@ private fun SingleAyahTrackedArabicText(
 
 /**
  * Mushaf sayfası içindeki sure başlıklarını, ÜSTTE TEK SATIR Besmeleyi, Türkiye imlâsını,
- * Lafzatullah kırmızı vurgusunu ve kayan şeffaf takip imlecini çizer.
+ * Lafzatullah kırmızı vurgusunu ve gerçek zamanlamalı şeffaf takip imlecini çizer.
  */
 @Composable
 private fun MushafArabicSegmentsContent(
@@ -3842,7 +3990,7 @@ private fun MushafArabicSegmentsContent(
     cursorColor: Color,
     selectedAyahGlobal: Int?,
     playingAyahGlobal: Int?,
-    playbackProgress: Float,
+    activeWord1Based: Int?,
     bookmarkedSurah: Int,
     bookmarkedAyah: Int,
     onTapAyah: (Int) -> Unit,
@@ -3886,7 +4034,7 @@ private fun MushafArabicSegmentsContent(
                                     goldColor = goldColor,
                                     ayahNumberSuffix = 1,
                                     isPlaying = isPlayingBism,
-                                    playbackProgress = playbackProgress,
+                                    activeWord1Based = if (isPlayingBism) activeWord1Based else null,
                                     cursorColor = cursorColor,
                                     isSelectedOrBookmarkedBg = when {
                                         isPlayingBism || isSelBism -> highlightColor
@@ -3917,13 +4065,13 @@ private fun MushafArabicSegmentsContent(
             if (bodyAyahs.isEmpty()) return@forEach
 
             val playingThisSegment = bodyAyahs.any { it.globalNumber == playingAyahGlobal }
-            val effectiveProgress = if (playingThisSegment) playbackProgress else -1f
+            val effectiveWord1 = if (playingThisSegment) activeWord1Based else null
 
             val (annotated, activeWordRange) = remember(
                 bodyAyahs,
                 selectedAyahGlobal,
                 playingAyahGlobal,
-                effectiveProgress,
+                effectiveWord1,
                 bookmarkedSurah,
                 bookmarkedAyah,
                 primaryText,
@@ -3947,12 +4095,14 @@ private fun MushafArabicSegmentsContent(
                         }
 
                         val words = turkishText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-                        val activeWordIdx = if (isPlayingThis) computeActiveWordIndex(words, effectiveProgress.coerceAtLeast(0f)) else -1
+                        var realWordCounter = 0
 
                         pushStringAnnotation(tag = "AYAH", annotation = ayah.globalNumber.toString())
-                        words.forEachIndexed { wIdx, w ->
+                        words.forEach { w ->
+                            val isWaqf = QuranRepository.isStandaloneWaqfToken(w)
+                            if (!isWaqf) realWordCounter++
                             val isAllah = QuranRepository.isLafzatullahWord(w)
-                            val isWordActive = wIdx == activeWordIdx
+                            val isWordActive = isPlayingThis && !isWaqf && effectiveWord1 != null && realWordCounter == effectiveWord1
                             val start = length
                             withStyle(
                                 SpanStyle(

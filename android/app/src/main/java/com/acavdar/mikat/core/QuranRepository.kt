@@ -8,6 +8,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.GZIPInputStream
 
 data class QuranAyah(
@@ -76,17 +77,40 @@ enum class QuranReciter(
     val id: String,
     val bitrate: Int,
     val titleTr: String,
-    val shortTr: String
+    val shortTr: String,
+    val qdcReciterId: Int? = null
 ) {
-    ALAFASY("ar.alafasy", 128, "Mişari Râşid el-Afâsî", "Mişari"),
-    SUDAIS("ar.abdurrahmaansudais", 192, "Abdurrahman es-Südeys (Kâbe)", "Südeys"),
-    MUAIQLY("ar.mahermuaiqly", 128, "Mahir el-Muaykli (Kâbe)", "Muaykli"),
-    SHURAYM("ar.saoodshuraym", 64, "Suud eş-Şüreyim (Kâbe)", "Şüreyim"),
-    HUSARY("ar.husary", 128, "Mahmud Halil el-Husarî", "Husarî"),
-    MINSHAWI("ar.minshawi", 128, "Muhammed Sıddîk el-Minşâvî", "Minşâvî"),
-    ABDULBASIT("ar.abdulbasitmurattal", 192, "Abdülbâsıt Abdüssamed", "Abdülbâsıt"),
-    SHAATREE("ar.shaatree", 128, "Ebû Bekir eş-Şâtırî", "Şâtırî")
+    ALAFASY("ar.alafasy", 128, "Mişari Râşid el-Afâsî", "Mişari", qdcReciterId = 7),
+    SUDAIS("ar.abdurrahmaansudais", 192, "Abdurrahman es-Südeys (Kâbe)", "Südeys", qdcReciterId = 3),
+    DOSARI("ar.yasseraldossari", 128, "Yâsir ed-Devserî (Kâbe)", "Devserî", qdcReciterId = 97),
+    SHURAYM("ar.saoodshuraym", 64, "Suud eş-Şüreyim (Kâbe)", "Şüreyim", qdcReciterId = 10),
+    HUSARY("ar.husary", 128, "Mahmud Halil el-Husarî", "Husarî", qdcReciterId = 6),
+    MINSHAWI("ar.minshawi", 128, "Muhammed Sıddîk el-Minşâvî", "Minşâvî", qdcReciterId = 9),
+    ABDULBASIT("ar.abdulbasitmurattal", 192, "Abdülbâsıt Abdüssamed", "Abdülbâsıt", qdcReciterId = 2),
+    SHAATREE("ar.shaatree", 128, "Ebû Bekir eş-Şâtırî", "Şâtırî", qdcReciterId = 4),
+    MUAIQLY("ar.mahermuaiqly", 128, "Mahir el-Muaykli (Kâbe)", "Muaykli", qdcReciterId = null)
 }
+
+data class WordTimingSegment(
+    val wordIndex1Based: Int,
+    val startMs: Long,
+    val endMs: Long
+)
+
+data class VerseTiming(
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val timestampFromMs: Long,
+    val timestampToMs: Long,
+    val segments: List<WordTimingSegment>
+)
+
+data class ChapterAudioTiming(
+    val reciterId: Int,
+    val surahNumber: Int,
+    val audioUrl: String,
+    val verses: List<VerseTiming>
+)
 
 data class CevsenBab(
     val babNumber: Int,
@@ -278,14 +302,148 @@ object QuranRepository {
     fun audioUrlForAyah(reciter: QuranReciter, globalAyahNumber: Int): String =
         "https://cdn.islamic.network/quran/audio/${reciter.bitrate}/${reciter.id}/$globalAyahNumber.mp3"
 
+    private val chapterTimingCache = ConcurrentHashMap<Pair<Int, Int>, ChapterAudioTiming>()
+
+    /**
+     * Quran.com QDC API üzerinden seçili hafız + sure için GERÇEK milisaniye bazlı
+     * kelime-kelime ses zamanlama (segments) verisini ve kesintisiz sure ses bağlantısını getirir.
+     */
+    fun fetchChapterAudioTiming(reciter: QuranReciter, surahNumber: Int): ChapterAudioTiming? {
+        val qdcId = reciter.qdcReciterId ?: return null
+        if (surahNumber !in 1..114) return null
+        val cacheKey = qdcId to surahNumber
+        chapterTimingCache[cacheKey]?.let { return it }
+
+        return runCatching {
+            val url = URL("https://api.qurancdn.com/api/qdc/audio/reciters/$qdcId/audio_files?chapter=$surahNumber&segments=true")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 7000
+                readTimeout = 9000
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "Mozilla/5.0")
+                setRequestProperty("Accept", "application/json")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching null
+                val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                parseChapterAudioTiming(qdcId, surahNumber, body)?.also { parsed ->
+                    chapterTimingCache[cacheKey] = parsed
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
+    internal fun parseChapterAudioTiming(reciterId: Int, surahNumber: Int, jsonBody: String): ChapterAudioTiming? {
+        val root = JSONObject(jsonBody)
+        val files = root.optJSONArray("audio_files") ?: return null
+        if (files.length() == 0) return null
+        val fileObj = files.getJSONObject(0)
+        val audioUrl = fileObj.optString("audio_url", "").trim()
+        if (audioUrl.isBlank()) return null
+        val vtArr = fileObj.optJSONArray("verse_timings") ?: return null
+        val verses = ArrayList<VerseTiming>(vtArr.length())
+        for (i in 0 until vtArr.length()) {
+            val vObj = vtArr.getJSONObject(i)
+            val keyParts = vObj.optString("verse_key", "").split(":")
+            val sNum = keyParts.getOrNull(0)?.toIntOrNull() ?: surahNumber
+            val aNum = keyParts.getOrNull(1)?.toIntOrNull() ?: (i + 1)
+            val fromMs = vObj.optDouble("timestamp_from", 0.0).toLong().coerceAtLeast(0L)
+            val toMs = vObj.optDouble("timestamp_to", fromMs.toDouble()).toLong().coerceAtLeast(fromMs)
+            val segArr = vObj.optJSONArray("segments")
+            val segments = ArrayList<WordTimingSegment>(segArr?.length() ?: 0)
+            if (segArr != null) {
+                for (j in 0 until segArr.length()) {
+                    val sItem = segArr.optJSONArray(j) ?: continue
+                    if (sItem.length() < 3) continue
+                    val wordIdx = sItem.optInt(0, -1)
+                    val sMs = sItem.optDouble(1, -1.0).toLong()
+                    val eMs = sItem.optDouble(2, -1.0).toLong()
+                    if (wordIdx >= 1 && sMs >= 0L && eMs >= sMs) {
+                        segments.add(WordTimingSegment(wordIdx, sMs, eMs))
+                    }
+                }
+            }
+            verses.add(
+                VerseTiming(
+                    surahNumber = sNum,
+                    ayahNumber = aNum,
+                    timestampFromMs = fromMs,
+                    timestampToMs = toMs,
+                    segments = segments
+                )
+            )
+        }
+        if (verses.isEmpty()) return null
+        return ChapterAudioTiming(
+            reciterId = reciterId,
+            surahNumber = surahNumber,
+            audioUrl = audioUrl,
+            verses = verses
+        )
+    }
+
+    /**
+     * Çalan sure sesinin o anki milisaniye konumuna (positionMs) karşılık gelen
+     * GERÇEK (ayetNumarası, 1-tabanlı kelimeNumarası?) çiftini döndürür.
+     */
+    fun findActiveVerseAndWord(timing: ChapterAudioTiming, positionMs: Long): Pair<Int, Int?>? {
+        if (positionMs < 0L || timing.verses.isEmpty()) return null
+        val first = timing.verses.first()
+        if (positionMs < first.timestampFromMs) return null
+
+        // Önce tam aralıkta eşleşen ayeti bul
+        var activeVerse: VerseTiming? = null
+        for (v in timing.verses) {
+            if (positionMs >= v.timestampFromMs && positionMs < v.timestampToMs) {
+                activeVerse = v
+                break
+            }
+        }
+        // İki ayet arası kısa nefes boşluğundaysa en yakın geçmiş ayeti tut (henüz sıradakine geçmeden)
+        if (activeVerse == null) {
+            val last = timing.verses.last()
+            if (positionMs >= last.timestampToMs) {
+                activeVerse = last
+            } else {
+                for (v in timing.verses) {
+                    if (v.timestampFromMs <= positionMs) activeVerse = v else break
+                }
+            }
+        }
+        val verse = activeVerse ?: return null
+        if (verse.segments.isEmpty()) return verse.ayahNumber to null
+
+        // Önce tam [startMs, endMs] aralığındaki kelime segmentini bul
+        for (seg in verse.segments) {
+            if (positionMs >= seg.startMs && positionMs <= seg.endMs) {
+                return verse.ayahNumber to seg.wordIndex1Based
+            }
+        }
+        // Kelimeler arası kısa nefes/durak boşluğundaysa, son okunan kelimeyi tut (ileri sıçrama yapma)
+        var lastPassed: WordTimingSegment? = null
+        for (seg in verse.segments) {
+            if (seg.startMs <= positionMs) lastPassed = seg else break
+        }
+        val wordIdx = lastPassed?.wordIndex1Based
+            ?: verse.segments.firstOrNull()?.takeIf { positionMs >= it.startMs - 120L }?.wordIndex1Based
+        return verse.ayahNumber to wordIdx
+    }
+
     const val BISMILLAH_DISPLAY = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
 
     private val ARABIC_TASHKEEL_REGEX = Regex("[\u064B-\u065F\u0670\u06D6-\u06ED]")
+    private val STANDALONE_WAQF_REGEX = Regex("^[\u06D6-\u06ED\u0610-\u061A\u0640\u06DE\u06E9\\s]+$")
     private val LAFZATULLAH_FORMS = setOf(
         "الله", "لله", "بالله", "تالله", "فالله", "والله",
         "فلله", "ولله", "وتالله", "اللهم", "أبالله", "ءالله",
         "وبالله", "فبالله", "أفبالله", "آلله"
     )
+
+    /** Tek başına durak/vakıf işaretlerini (ۖ ۗ ۚ ۙ ۛ ۜ) gerçek kelime sayımından hariç tutar. */
+    fun isStandaloneWaqfToken(token: String): Boolean =
+        token.isBlank() || STANDALONE_WAQF_REGEX.matches(token)
 
     fun normalizeArabicForMatch(word: String): String =
         ARABIC_TASHKEEL_REGEX.replace(word, "").replace('ٱ', 'ا')

@@ -2131,11 +2131,11 @@ private fun QuranReaderView(
                                 DropdownMenu(
                                     expanded = mealMenuExpanded,
                                     onDismissRequest = { mealMenuExpanded = false },
-                                    modifier = Modifier.widthIn(min = 215.dp)
+                                    modifier = Modifier.widthIn(min = 235.dp)
                                 ) {
                                     MealSource.entries.forEach { ms ->
                                         CompactMenuOption(
-                                            text = ms.titleTr,
+                                            text = "Meal: ${ms.titleTr}",
                                             selected = prefs.quranMealSource == ms,
                                             accentColor = cs.primary,
                                             onClick = {
@@ -2204,11 +2204,11 @@ private fun QuranReaderView(
                                 DropdownMenu(
                                     expanded = fontMenuExpanded,
                                     onDismissRequest = { fontMenuExpanded = false },
-                                    modifier = Modifier.widthIn(min = 225.dp)
+                                    modifier = Modifier.widthIn(min = 235.dp)
                                 ) {
                                     QuranFontStyle.entries.forEach { fs ->
                                         CompactMenuOption(
-                                            text = fs.titleTr,
+                                            text = "Hat: ${fs.titleTr}",
                                             selected = prefs.quranFontStyle == fs,
                                             accentColor = cs.primary,
                                             onClick = {
@@ -2219,16 +2219,9 @@ private fun QuranReaderView(
                                         )
                                     }
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
-                                    Text(
-                                        text = IkraI18n.pick(lang, "Varsayılan Meal", "Default Translation"),
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = secondaryText,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp)
-                                    )
                                     MealSource.entries.forEach { ms ->
                                         CompactMenuOption(
-                                            text = ms.titleTr,
+                                            text = "Meal: ${ms.titleTr}",
                                             selected = prefs.quranMealSource == ms,
                                             accentColor = mushafGold,
                                             onClick = {

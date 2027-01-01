@@ -1,0 +1,282 @@
+package com.acavdar.mikat.core
+
+/**
+ * Pure-Kotlin, zero-drift two-sided justified RTL Mushaf line layout engine.
+ *
+ * Android 15+ (API 35/36) has an OS-level coordinate bug in StaticLayout when
+ * JUSTIFICATION_MODE_INTER_WORD is active (getPrimaryHorizontal, getSelectionPath,
+ * and getOffsetForPosition return drifted coordinates).
+ *
+ * By packing measured word tokens into RTL lines ourselves and distributing
+ * inter-word space explicitly:
+ * 1. Every full line spans cleanly edge-to-edge (right == maxWidthPx, left == 0f),
+ *    matching a real printed Türkiye / Medine Mushaf.
+ * 2. Every word's exact (left, top, right, bottom) rectangle is known mathematically,
+ *    making the translucent gliding word cursor and ayah tap hit-testing 100% exact
+ *    on every Android version and device.
+ */
+data class MushafMeasureToken(
+    val text: String,
+    val ayahGlobalNumber: Int,
+    val word1Based: Int?,
+    val isAllah: Boolean,
+    val isRosette: Boolean,
+    val attachToPrevious: Boolean,
+    val widthPx: Float,
+    val heightPx: Float,
+    val baselinePx: Float
+)
+
+data class MushafPlacedToken(
+    val tokenIndex: Int,
+    val text: String,
+    val ayahGlobalNumber: Int,
+    val word1Based: Int?,
+    val isAllah: Boolean,
+    val isRosette: Boolean,
+    val leftPx: Float,
+    val rightPx: Float,
+    val topPx: Float,
+    val bottomPx: Float,
+    val lineIndex: Int
+)
+
+data class MushafPlacedLine(
+    val lineIndex: Int,
+    val topPx: Float,
+    val bottomPx: Float,
+    val baselineYPx: Float,
+    val isJustified: Boolean,
+    val tokens: List<MushafPlacedToken>
+)
+
+data class MushafJustifiedParagraph(
+    val lines: List<MushafPlacedLine>,
+    val totalHeightPx: Float,
+    val maxWidthPx: Float
+)
+
+object MushafJustifiedLayout {
+
+    /**
+     * Packs RTL Arabic tokens into balanced two-sided justified Mushaf lines.
+     *
+     * @param tokens Measured tokens in logical reading order (right-to-left).
+     * @param maxWidthPx Available horizontal width in pixels.
+     * @param baseSpacePx Natural space width between words in pixels.
+     * @param minLineHeightPx Minimum line height in pixels (e.g. fontSizePx * 1.75f).
+     * @param justifyFinalLineWhenFull If true (e.g. surah continues onto next page), the last
+     *   line is also edge-to-edge justified when it fills at least 55% of the width; otherwise
+     *   the final line is flush-right unless it fills >= 88% of the width.
+     */
+    fun packJustifiedRtlLines(
+        tokens: List<MushafMeasureToken>,
+        maxWidthPx: Float,
+        baseSpacePx: Float,
+        minLineHeightPx: Float,
+        justifyFinalLineWhenFull: Boolean
+    ): MushafJustifiedParagraph {
+        if (tokens.isEmpty() || maxWidthPx <= 1f) {
+            return MushafJustifiedParagraph(emptyList(), 0f, maxWidthPx.coerceAtLeast(0f))
+        }
+
+        val tightSpacePx = (baseSpacePx * 0.58f).coerceAtLeast(1.5f)
+
+        // 1) Group tokens into atomic clusters so waqf marks & ayah rosettes (﴿١﴾)
+        // never orphan alone at the start of a new line.
+        val clusters = ArrayList<MutableList<Int>>()
+        tokens.forEachIndexed { idx, tok ->
+            if (tok.attachToPrevious && clusters.isNotEmpty()) {
+                clusters.last().add(idx)
+            } else {
+                clusters.add(mutableListOf(idx))
+            }
+        }
+
+        fun clusterWidth(cluster: List<Int>): Float {
+            var w = 0f
+            for (i in cluster.indices) {
+                w += tokens[cluster[i]].widthPx
+                if (i > 0) w += tightSpacePx
+            }
+            return w
+        }
+
+        // 2) Greedily pack clusters into visual lines.
+        val rawLines = ArrayList<MutableList<List<Int>>>()
+        var currentLine = ArrayList<List<Int>>()
+        var currentLineWidth = 0f
+
+        for (cluster in clusters) {
+            val cw = clusterWidth(cluster)
+            if (currentLine.isEmpty()) {
+                currentLine.add(cluster)
+                currentLineWidth = cw
+            } else if (currentLineWidth + baseSpacePx + cw <= maxWidthPx + 0.5f) {
+                currentLine.add(cluster)
+                currentLineWidth += baseSpacePx + cw
+            } else {
+                rawLines.add(currentLine)
+                currentLine = ArrayList()
+                currentLine.add(cluster)
+                currentLineWidth = cw
+            }
+        }
+        if (currentLine.isNotEmpty()) {
+            rawLines.add(currentLine)
+        }
+
+        // 3) Lay out each line right-to-left with exact justification coordinates.
+        val placedLines = ArrayList<MushafPlacedLine>(rawLines.size)
+        var cursorY = 0f
+
+        for (lineIdx in rawLines.indices) {
+            val lineClusters = rawLines[lineIdx]
+            val lineTokenIndices = lineClusters.flatten()
+            val isLastLine = lineIdx == rawLines.lastIndex
+
+            var sumTokenWidths = 0f
+            var tightGapCount = 0
+            var maxBaseline = 0f
+            var maxDescent = 0f
+
+            for (pos in lineTokenIndices.indices) {
+                val t = tokens[lineTokenIndices[pos]]
+                sumTokenWidths += t.widthPx
+                if (pos > 0 && t.attachToPrevious) tightGapCount++
+                if (t.baselinePx > maxBaseline) maxBaseline = t.baselinePx
+                val descent = (t.heightPx - t.baselinePx).coerceAtLeast(0f)
+                if (descent > maxDescent) maxDescent = descent
+            }
+
+            val stretchGapCount = (lineTokenIndices.size - 1) - tightGapCount
+            val naturalWidth = sumTokenWidths + tightGapCount * tightSpacePx + stretchGapCount * baseSpacePx
+            val fillRatio = naturalWidth / maxWidthPx
+
+            val shouldJustify = stretchGapCount > 0 && (
+                !isLastLine ||
+                    (justifyFinalLineWhenFull && fillRatio >= 0.55f) ||
+                    fillRatio >= 0.88f
+                )
+
+            val stretchGapPx = if (shouldJustify) {
+                val availableForStretch = maxWidthPx - sumTokenWidths - (tightGapCount * tightSpacePx)
+                (availableForStretch / stretchGapCount).coerceAtLeast(baseSpacePx * 0.30f)
+            } else {
+                baseSpacePx
+            }
+
+            val naturalLineHeight = maxBaseline + maxDescent
+            val lineHeight = maxOf(naturalLineHeight, minLineHeightPx)
+            val extraLeading = (lineHeight - naturalLineHeight) * 0.5f
+            val baselineY = cursorY + extraLeading + maxBaseline
+
+            val placedTokens = ArrayList<MushafPlacedToken>(lineTokenIndices.size)
+            var cursorRight = maxWidthPx
+
+            for (pos in lineTokenIndices.indices) {
+                val idx = lineTokenIndices[pos]
+                val t = tokens[idx]
+                val right = cursorRight
+                val left = if (shouldJustify && pos == lineTokenIndices.lastIndex && naturalWidth <= maxWidthPx + 0.5f) {
+                    // Snap the final token on a justified line cleanly to 0f to eliminate float rounding drift
+                    0f
+                } else {
+                    (right - t.widthPx).coerceAtLeast(0f)
+                }
+                val finalRight = if (shouldJustify && pos == lineTokenIndices.lastIndex && naturalWidth <= maxWidthPx + 0.5f) {
+                    t.widthPx.coerceAtMost(maxWidthPx)
+                } else {
+                    right
+                }
+                val tokTop = baselineY - t.baselinePx
+                val tokBottom = tokTop + t.heightPx
+
+                placedTokens.add(
+                    MushafPlacedToken(
+                        tokenIndex = idx,
+                        text = t.text,
+                        ayahGlobalNumber = t.ayahGlobalNumber,
+                        word1Based = t.word1Based,
+                        isAllah = t.isAllah,
+                        isRosette = t.isRosette,
+                        leftPx = left,
+                        rightPx = finalRight,
+                        topPx = tokTop,
+                        bottomPx = tokBottom,
+                        lineIndex = lineIdx
+                    )
+                )
+
+                if (pos < lineTokenIndices.lastIndex) {
+                    val nextTok = tokens[lineTokenIndices[pos + 1]]
+                    val gap = if (nextTok.attachToPrevious) tightSpacePx else stretchGapPx
+                    cursorRight = left - gap
+                }
+            }
+
+            placedLines.add(
+                MushafPlacedLine(
+                    lineIndex = lineIdx,
+                    topPx = cursorY,
+                    bottomPx = cursorY + lineHeight,
+                    baselineYPx = baselineY,
+                    isJustified = shouldJustify,
+                    tokens = placedTokens
+                )
+            )
+            cursorY += lineHeight
+        }
+
+        return MushafJustifiedParagraph(
+            lines = placedLines,
+            totalHeightPx = cursorY,
+            maxWidthPx = maxWidthPx
+        )
+    }
+
+    /**
+     * Exact tap hit-testing: returns the ayahGlobalNumber of the tapped word (or nearest word on the tapped line).
+     */
+    fun findTappedAyahGlobal(paragraph: MushafJustifiedParagraph, tapX: Float, tapY: Float): Int? {
+        if (paragraph.lines.isEmpty()) return null
+        val line = paragraph.lines.firstOrNull { tapY >= it.topPx && tapY <= it.bottomPx }
+            ?: paragraph.lines.minByOrNull { l ->
+                val mid = (l.topPx + l.bottomPx) * 0.5f
+                kotlin.math.abs(tapY - mid)
+            }
+            ?: return null
+        if (line.tokens.isEmpty()) return null
+
+        val direct = line.tokens.firstOrNull { tapX >= it.leftPx && tapX <= it.rightPx }
+        if (direct != null) return direct.ayahGlobalNumber
+
+        // If tap landed in a justified space gap between words on the same line, pick closest word
+        return line.tokens.minByOrNull { tok ->
+            when {
+                tapX < tok.leftPx -> tok.leftPx - tapX
+                tapX > tok.rightPx -> tapX - tok.rightPx
+                else -> 0f
+            }
+        }?.ayahGlobalNumber
+    }
+
+    /**
+     * Finds the exact placed word token for the active reciting ayah and 1-based word index.
+     */
+    fun findActiveWordToken(
+        paragraph: MushafJustifiedParagraph,
+        playingAyahGlobal: Int?,
+        activeWord1Based: Int?
+    ): MushafPlacedToken? {
+        if (playingAyahGlobal == null || activeWord1Based == null) return null
+        for (line in paragraph.lines) {
+            for (tok in line.tokens) {
+                if (tok.ayahGlobalNumber == playingAyahGlobal && tok.word1Based == activeWord1Based) {
+                    return tok
+                }
+            }
+        }
+        return null
+    }
+}

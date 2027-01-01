@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -39,15 +40,20 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -3823,100 +3829,319 @@ private fun MushafArabicSegmentsContent(
             val playingThisSegment = bodyAyahs.any { it.globalNumber == playingAyahGlobal }
             val effectiveWord1 = if (playingThisSegment) activeWord1Based else null
 
-            val (annotated, activeWordRange) = remember(
-                bodyAyahs,
-                selectedAyahGlobal,
-                playingAyahGlobal,
-                effectiveWord1,
-                bookmarkedSurah,
-                bookmarkedAyah,
-                primaryText,
-                goldColor,
-                allahRed,
-                highlightColor
-            ) {
-                var range: IntRange? = null
-                val str = buildAnnotatedString {
-                    bodyAyahs.forEachIndexed { idx, ayah ->
-                        val (_, cleanText) = QuranRepository.stripLeadingBismillah(ayah.surahNumber, ayah.numberInSurah, ayah.arabic)
-                        val turkishText = QuranRepository.formatTurkishMushafArabic(cleanText)
-                        val isPlayingThis = ayah.globalNumber == playingAyahGlobal
-                        val isSelected = ayah.globalNumber == selectedAyahGlobal
-                        val isBm = ayah.surahNumber == bookmarkedSurah && ayah.numberInSurah == bookmarkedAyah
-                        val ayahBg = when {
-                            isPlayingThis -> highlightColor
-                            isSelected -> goldColor.copy(alpha = 0.16f)
-                            isBm -> goldColor.copy(alpha = 0.20f)
-                            else -> Color.Unspecified
-                        }
-
-                        val words = turkishText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-                        var realWordCounter = 0
-
-                        pushStringAnnotation(tag = "AYAH", annotation = ayah.globalNumber.toString())
-                        words.forEach { w ->
-                            val isWaqf = QuranRepository.isStandaloneWaqfToken(w)
-                            if (!isWaqf) realWordCounter++
-                            val isAllah = QuranRepository.isLafzatullahWord(w)
-                            val isWordActive = isPlayingThis && !isWaqf && effectiveWord1 != null && realWordCounter == effectiveWord1
-                            val start = length
-                            withStyle(
-                                SpanStyle(
-                                    color = if (isAllah) allahRed else primaryText,
-                                    background = ayahBg
-                                )
-                            ) {
-                                append(w)
-                            }
-                            if (isWordActive && length > start) range = start until length
-                            withStyle(SpanStyle(background = ayahBg)) {
-                                append(" ")
-                            }
-                        }
-                        withStyle(SpanStyle(color = goldColor, background = ayahBg)) {
-                            append("﴿${toArabicDigits(ayah.numberInSurah)}﴾")
-                        }
-                        pop()
-                        if (idx < bodyAyahs.lastIndex) {
-                            append(" ")
-                        }
-                    }
-                }
-                str to range
-            }
-
-            var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+            val endsSurah = seg.ayahCount > 0 && seg.ayahs.lastOrNull()?.numberInSurah == seg.ayahCount
             var segOffsetY by remember { mutableFloatStateOf(0f) }
 
-            Text(
-                text = annotated,
-                fontFamily = mushafFont,
-                fontSize = fontSizeSp.sp,
-                lineHeight = (fontSizeSp * 1.80f).sp,
-                textAlign = TextAlign.Right,
-                style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                onTextLayout = { layoutResult = it },
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .onGloballyPositioned { segOffsetY = it.positionInParent().y }
-                    .glidingTranslucentWordCursor(
-                        layoutResult = layoutResult,
-                        activeWordRange = activeWordRange,
-                        cursorColor = cursorColor,
-                        onActiveCursorLocalY = { localY ->
-                            onActiveCursorY?.invoke(segOffsetY + localY)
-                        }
-                    )
-                    .pointerInput(annotated) {
-                        detectTapGestures { pos ->
-                            val lr = layoutResult ?: return@detectTapGestures
-                            val offset = lr.getOffsetForPosition(pos)
-                            val hit = annotated.getStringAnnotations("AYAH", offset, offset).firstOrNull()
-                                ?: annotated.getStringAnnotations("AYAH", (offset - 1).coerceAtLeast(0), (offset - 1).coerceAtLeast(0)).firstOrNull()
-                            hit?.item?.toIntOrNull()?.let { onTapAyah(it) }
-                        }
+            ) {
+                JustifiedMushafSegmentCanvas(
+                    bodyAyahs = bodyAyahs,
+                    justifyFinalLineWhenFull = !endsSurah,
+                    mushafFont = mushafFont,
+                    fontSizeSp = fontSizeSp,
+                    goldColor = goldColor,
+                    allahRed = allahRed,
+                    primaryText = primaryText,
+                    highlightColor = highlightColor,
+                    cursorColor = cursorColor,
+                    selectedAyahGlobal = selectedAyahGlobal,
+                    playingAyahGlobal = playingAyahGlobal,
+                    activeWord1Based = effectiveWord1,
+                    bookmarkedSurah = bookmarkedSurah,
+                    bookmarkedAyah = bookmarkedAyah,
+                    onTapAyah = onTapAyah,
+                    onActiveCursorLocalY = { localY ->
+                        onActiveCursorY?.invoke(segOffsetY + localY)
                     }
+                )
+            }
+        }
+    }
+}
+
+/**
+ * İki yana tam yaslı (gerçek matbu Mushaf düzeni) + sıfır kaymalı şeffaf kelime takip imleçli
+ * + birebir isabetli ayet dokunma motoru.
+ * Android 15/16'daki StaticLayout TextAlign.Justify koordinat hatasından tamamen bağımsızdır.
+ */
+@Composable
+private fun JustifiedMushafSegmentCanvas(
+    bodyAyahs: List<QuranAyah>,
+    justifyFinalLineWhenFull: Boolean,
+    mushafFont: FontFamily,
+    fontSizeSp: Int,
+    goldColor: Color,
+    allahRed: Color,
+    primaryText: Color,
+    highlightColor: Color,
+    cursorColor: Color,
+    selectedAyahGlobal: Int?,
+    playingAyahGlobal: Int?,
+    activeWord1Based: Int?,
+    bookmarkedSurah: Int,
+    bookmarkedAyah: Int,
+    onTapAyah: (Int) -> Unit,
+    onActiveCursorLocalY: ((Float) -> Unit)? = null
+) {
+    val textMeasurer = rememberTextMeasurer(cacheSize = 256)
+    val density = LocalDensity.current
+
+    val normalStyle = remember(mushafFont, fontSizeSp, primaryText) {
+        TextStyle(
+            fontFamily = mushafFont,
+            fontSize = fontSizeSp.sp,
+            color = primaryText,
+            textDirection = TextDirection.Rtl
+        )
+    }
+    val allahStyle = remember(mushafFont, fontSizeSp, allahRed) {
+        TextStyle(
+            fontFamily = mushafFont,
+            fontSize = fontSizeSp.sp,
+            color = allahRed,
+            textDirection = TextDirection.Rtl
+        )
+    }
+    val rosetteStyle = remember(mushafFont, fontSizeSp, goldColor) {
+        TextStyle(
+            fontFamily = mushafFont,
+            fontSize = fontSizeSp.sp,
+            color = goldColor,
+            textDirection = TextDirection.Rtl
+        )
+    }
+
+    val bookmarkedGlobal = remember(bodyAyahs, bookmarkedSurah, bookmarkedAyah) {
+        bodyAyahs.firstOrNull {
+            it.surahNumber == bookmarkedSurah && it.numberInSurah == bookmarkedAyah
+        }?.globalNumber
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val maxWidthPx = constraints.maxWidth.toFloat()
+        if (maxWidthPx <= 1f) return@BoxWithConstraints
+
+        val fontSizePx = with(density) { fontSizeSp.sp.toPx() }
+        val minLineHeightPx = fontSizePx * 1.80f
+
+        val layoutData = remember(
+            bodyAyahs,
+            justifyFinalLineWhenFull,
+            maxWidthPx,
+            normalStyle,
+            allahStyle,
+            rosetteStyle
+        ) {
+            val baseSpacePx = run {
+                val measured = textMeasurer.measure(AnnotatedString(" "), style = normalStyle).size.width.toFloat()
+                maxOf(measured, fontSizePx * 0.24f)
+            }
+
+            val measureTokens = ArrayList<MushafMeasureToken>(bodyAyahs.size * 10)
+            val measuredLayouts = ArrayList<TextLayoutResult>(bodyAyahs.size * 10)
+
+            for (ayah in bodyAyahs) {
+                val (_, cleanText) = QuranRepository.stripLeadingBismillah(
+                    ayah.surahNumber,
+                    ayah.numberInSurah,
+                    ayah.arabic
+                )
+                val turkishText = QuranRepository.formatTurkishMushafArabic(cleanText)
+                val words = turkishText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                var realWordCounter = 0
+
+                for (w in words) {
+                    val isWaqf = QuranRepository.isStandaloneWaqfToken(w)
+                    if (!isWaqf) realWordCounter++
+                    val isAllah = QuranRepository.isLafzatullahWord(w)
+                    val displayW = if (isWaqf) "\u00A0$w" else w
+                    val style = when {
+                        isAllah -> allahStyle
+                        isWaqf -> rosetteStyle
+                        else -> normalStyle
+                    }
+                    val lr = textMeasurer.measure(AnnotatedString(displayW), style = style, softWrap = false, maxLines = 1)
+                    measuredLayouts.add(lr)
+                    measureTokens.add(
+                        MushafMeasureToken(
+                            text = displayW,
+                            ayahGlobalNumber = ayah.globalNumber,
+                            word1Based = if (!isWaqf) realWordCounter else null,
+                            isAllah = isAllah,
+                            isRosette = false,
+                            attachToPrevious = isWaqf,
+                            widthPx = lr.size.width.toFloat(),
+                            heightPx = lr.size.height.toFloat(),
+                            baselinePx = lr.firstBaseline
+                        )
+                    )
+                }
+
+                val rosetteText = "﴿${toArabicDigits(ayah.numberInSurah)}﴾"
+                val rosetteLr = textMeasurer.measure(AnnotatedString(rosetteText), style = rosetteStyle, softWrap = false, maxLines = 1)
+                measuredLayouts.add(rosetteLr)
+                measureTokens.add(
+                    MushafMeasureToken(
+                        text = rosetteText,
+                        ayahGlobalNumber = ayah.globalNumber,
+                        word1Based = null,
+                        isAllah = false,
+                        isRosette = true,
+                        attachToPrevious = true,
+                        widthPx = rosetteLr.size.width.toFloat(),
+                        heightPx = rosetteLr.size.height.toFloat(),
+                        baselinePx = rosetteLr.firstBaseline
+                    )
+                )
+            }
+
+            val paragraph = MushafJustifiedLayout.packJustifiedRtlLines(
+                tokens = measureTokens,
+                maxWidthPx = maxWidthPx,
+                baseSpacePx = baseSpacePx,
+                minLineHeightPx = minLineHeightPx,
+                justifyFinalLineWhenFull = justifyFinalLineWhenFull
             )
+            paragraph to measuredLayouts
+        }
+
+        val paragraph = layoutData.first
+        val measuredLayouts = layoutData.second
+
+        val activeToken = remember(paragraph, playingAyahGlobal, activeWord1Based) {
+            MushafJustifiedLayout.findActiveWordToken(paragraph, playingAyahGlobal, activeWord1Based)
+        }
+        val activeLine = activeToken?.let { paragraph.lines.getOrNull(it.lineIndex) }
+
+        val targetRect = remember(activeToken, activeLine) {
+            val tok = activeToken ?: return@remember null
+            val ln = activeLine ?: return@remember null
+            val vTrim = (ln.bottomPx - ln.topPx) * 0.10f
+            androidx.compose.ui.geometry.Rect(
+                left = tok.leftPx,
+                top = ln.topPx + vTrim,
+                right = tok.rightPx.coerceAtLeast(tok.leftPx + 14f),
+                bottom = (ln.bottomPx - vTrim).coerceAtLeast(ln.topPx + 18f)
+            )
+        }
+
+        LaunchedEffect(targetRect?.top) {
+            val top = targetRect?.top ?: return@LaunchedEffect
+            onActiveCursorLocalY?.invoke(top)
+        }
+
+        var lastRect by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+        if (targetRect != null) lastRect = targetRect
+        val ref = targetRect ?: lastRect
+
+        val animSpec = tween<Float>(durationMillis = 95, easing = FastOutSlowInEasing)
+        val animLeft by animateFloatAsState(targetValue = ref?.left ?: 0f, animationSpec = animSpec, label = "mLeft")
+        val animTop by animateFloatAsState(targetValue = ref?.top ?: 0f, animationSpec = animSpec, label = "mTop")
+        val animWidth by animateFloatAsState(targetValue = (ref?.width ?: 0f).coerceAtLeast(16f), animationSpec = animSpec, label = "mW")
+        val animHeight by animateFloatAsState(targetValue = (ref?.height ?: 0f).coerceAtLeast(20f), animationSpec = animSpec, label = "mH")
+        val animAlpha by animateFloatAsState(
+            targetValue = if (targetRect != null) 1f else 0f,
+            animationSpec = tween(durationMillis = 105),
+            label = "mAlpha"
+        )
+
+        val totalHeightDp = with(density) { paragraph.totalHeightPx.toDp() }
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(totalHeightDp)
+                .pointerInput(paragraph) {
+                    detectTapGestures { pos ->
+                        MushafJustifiedLayout.findTappedAyahGlobal(paragraph, pos.x, pos.y)?.let(onTapAyah)
+                    }
+                }
+        ) {
+            val bgPadX = 2.5.dp.toPx()
+            val bgCorner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
+
+            // 1) Kesintisiz ayet arka plan vurgusu (kelimeler ve boşluklar boyunca tek parça!)
+            for (line in paragraph.lines) {
+                val lineVTrim = (line.bottomPx - line.topPx) * 0.08f
+                val bandTop = line.topPx + lineVTrim
+                val bandHeight = (line.bottomPx - line.topPx - lineVTrim * 2f).coerceAtLeast(16f)
+
+                var i = 0
+                while (i < line.tokens.size) {
+                    val gNum = line.tokens[i].ayahGlobalNumber
+                    var j = i
+                    while (j + 1 < line.tokens.size && line.tokens[j + 1].ayahGlobalNumber == gNum) {
+                        j++
+                    }
+                    val bgColor = when {
+                        gNum == playingAyahGlobal -> highlightColor
+                        gNum == selectedAyahGlobal -> goldColor.copy(alpha = 0.16f)
+                        gNum == bookmarkedGlobal -> goldColor.copy(alpha = 0.20f)
+                        else -> Color.Transparent
+                    }
+                    if (bgColor != Color.Transparent) {
+                        // RTL sırasında line.tokens[i] en sağda, line.tokens[j] en soldadır
+                        val runLeft = (line.tokens[j].leftPx - bgPadX).coerceAtLeast(0f)
+                        val runRight = (line.tokens[i].rightPx + bgPadX).coerceAtMost(size.width)
+                        drawRoundRect(
+                            color = bgColor,
+                            topLeft = Offset(runLeft, bandTop),
+                            size = Size((runRight - runLeft).coerceAtLeast(8f), bandHeight),
+                            cornerRadius = bgCorner
+                        )
+                    }
+                    i = j + 1
+                }
+            }
+
+            val showCursor = animAlpha > 0.01f && ref != null
+            val cursorPadX = 3.dp.toPx()
+            val cursorPadY = 1.dp.toPx()
+            val cursorCorner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+            val cursorTopLeft = if (showCursor) {
+                Offset((animLeft - cursorPadX).coerceAtLeast(0f), (animTop - cursorPadY).coerceAtLeast(0f))
+            } else Offset.Zero
+            val cursorBoxSize = if (showCursor) {
+                Size(
+                    width = (animWidth + cursorPadX * 2f).coerceAtMost((size.width - cursorTopLeft.x).coerceAtLeast(14f)),
+                    height = (animHeight + cursorPadY * 2f).coerceAtMost((size.height - cursorTopLeft.y).coerceAtLeast(16f))
+                )
+            } else Size.Zero
+
+            // 2) Takip imlecinin yarı saydam dolgusunu yazının ALTINA çiz (Arapça harfler net ve keskin kalsın!)
+            if (showCursor) {
+                drawRoundRect(
+                    color = cursorColor.copy(alpha = 0.24f * animAlpha),
+                    topLeft = cursorTopLeft,
+                    size = cursorBoxSize,
+                    cornerRadius = cursorCorner
+                )
+            }
+
+            // 3) İki yana yaslı Mushaf kelimelerini ve ayet güllerini çiz
+            for (line in paragraph.lines) {
+                for (tok in line.tokens) {
+                    val lr = measuredLayouts.getOrNull(tok.tokenIndex) ?: continue
+                    drawText(
+                        textLayoutResult = lr,
+                        topLeft = Offset(tok.leftPx, tok.topPx)
+                    )
+                }
+            }
+
+            // 4) Sıfır kaymalı yarı saydam yeşil takip imlecinin zarif çerçevesi
+            if (showCursor) {
+                drawRoundRect(
+                    color = cursorColor.copy(alpha = 0.80f * animAlpha),
+                    topLeft = cursorTopLeft,
+                    size = cursorBoxSize,
+                    cornerRadius = cursorCorner,
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+            }
         }
     }
 }

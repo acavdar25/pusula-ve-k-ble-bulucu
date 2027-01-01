@@ -181,4 +181,117 @@ class MikatCoreTest {
         assertEquals(1, QuranRepository.findActiveWordInVerse(verse2, 500L))
         assertEquals(2, QuranRepository.findActiveWordInVerse(verse2, 1200L))
     }
+
+    @Test
+    fun mushafJustifiedRtlLinesHaveExactEdgesZeroDriftCursorAndExactHitTest() {
+        // Real Bakara 1-5 Arabic verses with waqf marks and rosettes
+        val sampleAyahs = listOf(
+            8 to "الم",
+            9 to "ذَٰلِكَ الْكِتَابُ لَا رَيْبَ ۛ فِيهِ ۛ هُدًى لِّلْمُتَّقِينَ",
+            10 to "الَّذِينَ يُؤْمِنُونَ بِالْغَيْبِ وَيُقِيمُونَ الصَّلَاةَ وَمِمَّا رَزَقْنَاهُمْ يُنفِقُونَ",
+            11 to "وَالَّذِينَ يُؤْمِنُونَ بِمَا أُنزِلَ إِلَيْكَ وَمَا أُنزِلَ مِن قَبْلِكَ وَبِالْآخِرَةِ هُمْ يُوقِنُونَ",
+            12 to "أُولَٰئِكَ عَلَىٰ هُدًى مِّن رَّبِّهِمْ ۖ وَأُولَٰئِكَ هُمُ الْمُفْلِحُونَ"
+        )
+
+        val tokens = ArrayList<MushafMeasureToken>()
+        for ((globalNum, arabic) in sampleAyahs) {
+            val words = arabic.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+            var realWordCounter = 0
+            for (w in words) {
+                val isWaqf = QuranRepository.isStandaloneWaqfToken(w)
+                if (!isWaqf) realWordCounter++
+                tokens.add(
+                    MushafMeasureToken(
+                        text = w,
+                        ayahGlobalNumber = globalNum,
+                        word1Based = if (!isWaqf) realWordCounter else null,
+                        isAllah = QuranRepository.isLafzatullahWord(w),
+                        isRosette = false,
+                        attachToPrevious = isWaqf,
+                        widthPx = (w.length * 14f).coerceAtLeast(22f),
+                        heightPx = 56f,
+                        baselinePx = 42f
+                    )
+                )
+            }
+            tokens.add(
+                MushafMeasureToken(
+                    text = "﴿${globalNum - 7}﴾",
+                    ayahGlobalNumber = globalNum,
+                    word1Based = null,
+                    isAllah = false,
+                    isRosette = true,
+                    attachToPrevious = true,
+                    widthPx = 46f,
+                    heightPx = 56f,
+                    baselinePx = 42f
+                )
+            )
+        }
+
+        val maxWidthPx = 920f
+        val paragraph = MushafJustifiedLayout.packJustifiedRtlLines(
+            tokens = tokens,
+            maxWidthPx = maxWidthPx,
+            baseSpacePx = 16f,
+            minLineHeightPx = 86f,
+            justifyFinalLineWhenFull = true
+        )
+
+        assertTrue("Expected at least 4 Mushaf lines", paragraph.lines.size >= 4)
+
+        for (line in paragraph.lines) {
+            assertTrue("Line ${line.lineIndex} must not be empty", line.tokens.isNotEmpty())
+            // Every line MUST start flush on the exact RIGHT edge (RTL)
+            assertEquals(
+                "Line ${line.lineIndex} right edge must equal maxWidthPx",
+                maxWidthPx,
+                line.tokens.first().rightPx,
+                0.01f
+            )
+            // Every justified line (all non-last lines + full final line) MUST touch exact LEFT edge (0f)
+            if (line.isJustified) {
+                assertEquals(
+                    "Justified line ${line.lineIndex} left edge must equal 0f",
+                    0f,
+                    line.tokens.last().leftPx,
+                    0.01f
+                )
+            } else {
+                assertTrue(line.tokens.last().leftPx >= 0f)
+            }
+            // No orphaned rosette at start of any line
+            assertFalse("Rosette must never orphan at start of line ${line.lineIndex}", line.tokens.first().isRosette)
+
+            // Strictly ordered right-to-left with zero overlap
+            for (i in 0 until line.tokens.lastIndex) {
+                assertTrue(
+                    "Tokens on line ${line.lineIndex} must not overlap",
+                    line.tokens[i].leftPx >= line.tokens[i + 1].rightPx - 0.01f
+                )
+            }
+
+            // Every single token must hit-test back to its exact ayahGlobalNumber
+            for (tok in line.tokens) {
+                val cx = (tok.leftPx + tok.rightPx) * 0.5f
+                val cy = (line.topPx + line.bottomPx) * 0.5f
+                assertEquals(
+                    "Tap center of '${tok.text}' must hit ayah ${tok.ayahGlobalNumber}",
+                    tok.ayahGlobalNumber,
+                    MushafJustifiedLayout.findTappedAyahGlobal(paragraph, cx, cy)
+                )
+            }
+        }
+
+        // Every single real word (1..N) in every ayah must be located by findActiveWordToken inside bounds
+        for ((globalNum, arabic) in sampleAyahs) {
+            val realWordCount = arabic.trim().split(Regex("\\s+")).count { !QuranRepository.isStandaloneWaqfToken(it) }
+            for (wIdx in 1..realWordCount) {
+                val placed = MushafJustifiedLayout.findActiveWordToken(paragraph, globalNum, wIdx)
+                assertNotNull("Missing word $wIdx for ayah $globalNum", placed)
+                assertTrue(placed!!.leftPx >= 0f && placed.rightPx <= maxWidthPx + 0.01f)
+            }
+        }
+    }
 }
+

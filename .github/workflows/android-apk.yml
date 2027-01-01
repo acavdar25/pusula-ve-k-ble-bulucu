@@ -49,28 +49,27 @@ jobs:
       - name: Clean up temporary keystore & verify APK signature
         run: |
           rm -f "$RUNNER_TEMP/ikra-release.jks"
-          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.7.1.apk
-          keytool -printcert -jarfile ikra-v3.7.1.apk | grep -E "Owner:|SHA256:"
+          cp android/app/build/outputs/apk/release/app-release.apk ikra-v3.7.2.apk
+          keytool -printcert -jarfile ikra-v3.7.2.apk | grep -E "Owner:|SHA256:"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ikra-v3.7.1-apk
-          path: ikra-v3.7.1.apk
+          name: ikra-v3.7.2-apk
+          path: ikra-v3.7.2.apk
 
-      - name: Publish APK to v3.7.1 Release
+      - name: Publish APK to v3.7.2 Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh release view v3.7.1 >/dev/null 2>&1; then
-            gh release upload v3.7.1 ikra-v3.7.1.apk --clobber
+          if gh release view v3.7.2 >/dev/null 2>&1; then
+            gh release upload v3.7.2 ikra-v3.7.2.apk --clobber
           else
             NOTES="$(printf '%s\n' \
-              'İkra Namaz / Iqra Salah v3.7.1:' \
-              '• Sağa Yaslı Arapça & Korunan Kelime Senkronizasyonu: Mushaf, Ayet Bazında Meal, Cevşen ve Tesbihat Arapça metinleri kesin sağa yaslı (TextAlign.Right) hale getirildi; kelime takip imleci ve 0ms ayet başlangıcı Android 15+ dahil tüm cihazlarda birebir senkron kalır.' \
-              '• Ferah ve Dengeli Kontrol Düzeni: Üst 2. satırda "Meali Göster / Meali Kapat" butonu yer alır; A- / A+ butonları ise sayfa içi başlıkta Ayraç ve Tam Ekran simgeleriyle aynı hizada, arada boşlukla konumlandırıldı.' \
-              '• Tam Ekranda da Meal Geçişi: Tam ekran okuma modundan çıkmadan tek dokunuşla "Meal / Meal ✕" açılıp kapatılabilir.')"
-            gh release create v3.7.1 ikra-v3.7.1.apk \
-              --title "İkra Namaz / Iqra Salah v3.7.1" \
+              'İkra Namaz / Iqra Salah v3.7.2:' \
+              '• Özel İki Yana Yaslı Matbu Mushaf Motoru: Android 15/16 sistem kayma hatasından bağımsız özel yerleştirme motoruyla Mushaf satırları sağ ve sol kenarlara birebir hizalandı; ayet gülleri satır başına düşmez, vakıf işaretleri noktalı daire olmadan altın renkte net görünür.' \
+              '• Sıfır Kaymalı Kelime İmleci & Ayet Dokunma: Şeffaf yeşil takip imleci doğrudan kelimenin kendi kutusuna çizilir (dolgusu yazının altında, çerçevesi üstünde — keskin hat okunaklılığı) ve ayete dokunma tüm cihazlarda %100 isabetlidir.')"
+            gh release create v3.7.2 ikra-v3.7.2.apk \
+              --title "İkra Namaz / Iqra Salah v3.7.2" \
               --notes "$NOTES"
           fi

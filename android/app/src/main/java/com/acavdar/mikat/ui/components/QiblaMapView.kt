@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SatelliteAlt
@@ -44,27 +44,24 @@ private data class NearestMosqueInfo(
     val distanceMeters: Int
 )
 
-private fun launchTurnByTurnDirections(context: android.content.Context, destLat: Double, destLng: Double, label: String) {
-    val navUri = Uri.parse(
-        String.format(Locale.US, "google.navigation:q=%.6f,%.6f&mode=w", destLat, destLng)
+private fun openMosqueOnMap(context: android.content.Context, destLat: Double, destLng: Double, label: String) {
+    val encodedLabel = Uri.encode(label.ifBlank { "Cami" })
+    val geoUri = Uri.parse(
+        String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", destLat, destLng, destLat, destLng, encodedLabel)
     )
-    val navIntent = Intent(Intent.ACTION_VIEW, navUri).apply {
+    val mapsIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
         setPackage("com.google.android.apps.maps")
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    val launchedNav = runCatching { context.startActivity(navIntent); true }.getOrDefault(false)
-    if (!launchedNav) {
-        val encodedLabel = Uri.encode(label.ifBlank { "Cami" })
-        val geoUri = Uri.parse(
-            String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", destLat, destLng, destLat, destLng, encodedLabel)
-        )
-        val geoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+    val launchedMaps = runCatching { context.startActivity(mapsIntent); true }.getOrDefault(false)
+    if (!launchedMaps) {
+        val genericGeoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val launchedGeo = runCatching { context.startActivity(geoIntent); true }.getOrDefault(false)
+        val launchedGeo = runCatching { context.startActivity(genericGeoIntent); true }.getOrDefault(false)
         if (!launchedGeo) {
             val webUri = Uri.parse(
-                String.format(Locale.US, "https://www.google.com/maps/dir/?api=1&destination=%.6f,%.6f", destLat, destLng)
+                String.format(Locale.US, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", destLat, destLng)
             )
             runCatching {
                 context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -76,7 +73,7 @@ private fun launchTurnByTurnDirections(context: android.content.Context, destLat
 /**
  * Bulunduğunuz noktadan Kâbe'ye uzanan gerçek büyük daire (great-circle) Kıble hattını
  * uydu/sokak haritası üzerinde çizen, en yakın camiyi özel olarak vurgulayan ve
- * işaretli bir camiye dokunulduğunda doğrudan yol tarifi (navigasyon) başlatan harita görünümü.
+ * işaretli bir camiye dokunulduğunda harita uygulamasında caminin konumunu açan görünüm.
  */
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -149,7 +146,7 @@ fun QiblaMapSection(
                                     @JavascriptInterface
                                     fun openDirections(destLat: Double, destLng: Double, label: String) {
                                         post {
-                                            launchTurnByTurnDirections(ctx, destLat, destLng, label)
+                                            openMosqueOnMap(ctx, destLat, destLng, label)
                                         }
                                     }
 
@@ -233,7 +230,7 @@ fun QiblaMapSection(
                 "${nm.distanceMeters} m"
             }
             Surface(
-                onClick = { launchTurnByTurnDirections(context, nm.lat, nm.lng, nm.name) },
+                onClick = { openMosqueOnMap(context, nm.lat, nm.lng, nm.name) },
                 shape = RoundedCornerShape(15.dp),
                 color = extras.alignedSoft,
                 border = BorderStroke(1.3.dp, extras.aligned),
@@ -285,8 +282,8 @@ fun QiblaMapSection(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
                         ) {
-                            Icon(Icons.Rounded.Directions, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
-                            Text("Yol Tarifi", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                            Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Text("Haritada Aç", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -318,7 +315,7 @@ fun QiblaMapSection(
                 onClick = {
                     val nm = nearestMosque
                     if (nm != null) {
-                        launchTurnByTurnDirections(context, nm.lat, nm.lng, nm.name)
+                        openMosqueOnMap(context, nm.lat, nm.lng, nm.name)
                     } else {
                         val uri = Uri.parse(
                             String.format(Locale.US, "geo:%.5f,%.5f?q=cami", lat, lng)
@@ -333,7 +330,7 @@ fun QiblaMapSection(
                 Icon(Icons.Rounded.Mosque, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = if (nearestMosque != null) "En Yakına Git" else "Yakındaki Camiler",
+                    text = if (nearestMosque != null) "En Yakın Cami" else "Yakındaki Camiler",
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -548,7 +545,7 @@ private fun buildQiblaLeafletHtml(
                     offset: [0, -12]
                   });
                 } else {
-                  mk.bindPopup('<b>' + item.name + '</b><br/>~' + fmtDist(item.distM) + ' • Yol tarifi açılıyor...');
+                  mk.bindPopup('<b>' + item.name + '</b><br/>~' + fmtDist(item.distM) + ' • Haritada açılıyor...');
                 }
                 mk.on('click', function() {
                   if (window.AndroidMapBridge && window.AndroidMapBridge.openDirections) {

@@ -220,7 +220,10 @@ object MushafJustifiedLayout {
             val minLineWidth = sumTokenWidths + tightGapCount * tightSpacePx + stretchGapCount * minSpacePx
             val fillRatio = naturalWidth / maxWidthPx
 
-            val shouldJustify = stretchGapCount > 0 && (
+            // At very large zoom (36-40sp), if a line holds only 2 short clusters (<50% width),
+            // avoid tearing them apart across the entire screen; keep all normal lines edge-to-edge justified.
+            val extremeTwoWordCanyon = (stretchGapCount == 1 && fillRatio < 0.50f)
+            val shouldJustify = stretchGapCount > 0 && !extremeTwoWordCanyon && (
                 !isLastLine ||
                     (justifyFinalLineWhenFull && fillRatio >= 0.55f) ||
                     fillRatio >= 0.88f
@@ -229,28 +232,35 @@ object MushafJustifiedLayout {
             val stretchGapPx = if (shouldJustify) {
                 val availableForStretch = maxWidthPx - sumTokenWidths - (tightGapCount * tightSpacePx)
                 (availableForStretch / stretchGapCount).coerceAtLeast(minSpacePx * 0.95f)
+            } else if (extremeTwoWordCanyon) {
+                baseSpacePx * 1.25f
             } else {
                 baseSpacePx
             }
 
             val naturalLineHeight = maxBaseline + maxDescent
-            val lineHeight = maxOf(naturalLineHeight, minLineHeightPx)
+            val minBreathing = (naturalLineHeight * 1.12f)
+            val lineHeight = maxOf(minBreathing, minLineHeightPx)
             val extraLeading = (lineHeight - naturalLineHeight) * 0.5f
             val baselineY = cursorY + extraLeading + maxBaseline
 
             val placedTokens = ArrayList<MushafPlacedToken>(lineTokenIndices.size)
             var cursorRight = maxWidthPx
+            val fitsWithinWidth = minLineWidth <= maxWidthPx + 0.5f
 
             for (pos in lineTokenIndices.indices) {
                 val idx = lineTokenIndices[pos]
                 val t = tokens[idx]
                 val right = cursorRight
-                val canSnapLeft = shouldJustify && pos == lineTokenIndices.lastIndex && minLineWidth <= maxWidthPx + 0.5f
+                val canSnapLeft = shouldJustify && pos == lineTokenIndices.lastIndex && fitsWithinWidth
                 val left = if (canSnapLeft) {
                     // Snap the final token on a justified line cleanly to 0f to eliminate float rounding drift
                     0f
-                } else {
+                } else if (fitsWithinWidth) {
                     (right - t.widthPx).coerceAtLeast(0f)
+                } else {
+                    // Oversized single cluster at extreme zoom: preserve natural non-overlapping spacing
+                    right - t.widthPx
                 }
                 val finalRight = if (canSnapLeft) {
                     t.widthPx.coerceAtMost(maxWidthPx)

@@ -509,7 +509,51 @@ class MikatCoreTest {
             }
         }
     }
+
+    @Test
+    fun zoomExtremesAvoidTwoWordCanyonAndOversizedOverlap() {
+        // Simulate huge zoom (38-40sp) where only 2 short tokens fit before a very wide token:
+        // [80, 80, 420] on maxWidth=500 -> line 1 has [80, 80] (<50% width), must NOT stretch into a 340px canyon!
+        val tokens = listOf(80f, 80f, 420f).mapIndexed { idx, w ->
+            MushafMeasureToken(
+                text = "z$idx",
+                ayahGlobalNumber = idx + 1,
+                word1Based = idx + 1,
+                isAllah = false,
+                isRosette = false,
+                attachToPrevious = false,
+                widthPx = w,
+                heightPx = 76f,
+                baselinePx = 56f
+            )
+        }
+        val paragraph = MushafJustifiedLayout.packJustifiedRtlLines(
+            tokens = tokens,
+            maxWidthPx = 500f,
+            baseSpacePx = 22f,
+            minLineHeightPx = 100f,
+            justifyFinalLineWhenFull = true
+        )
+        assertEquals(2, paragraph.lines.size)
+        val line0 = paragraph.lines[0]
+        assertFalse("Extreme 2-word <50% line should stay flush-right instead of tearing apart", line0.isJustified)
+        val gap0 = line0.tokens[0].leftPx - line0.tokens[1].rightPx
+        assertTrue("Expected comfortable gap (~27.5px), got $gap0", gap0 in 20f..35f)
+        // Oversized cluster at 40sp must never collapse onto left=0 with overlapping tokens
+        val oversized = listOf(
+            MushafMeasureToken("longword", 1, 1, false, false, false, 470f, 76f, 56f),
+            MushafMeasureToken("﴿١﴾", 1, null, false, true, true, 65f, 76f, 56f)
+        )
+        val overPara = MushafJustifiedLayout.packJustifiedRtlLines(oversized, 500f, 22f, 100f, false)
+        assertEquals(1, overPara.lines.size)
+        val overLine = overPara.lines[0]
+        assertTrue(
+            "Attached rosette must stay cleanly to the left of word without overlapping",
+            overLine.tokens[1].rightPx <= overLine.tokens[0].leftPx
+        )
+    }
 }
+
 
 
 

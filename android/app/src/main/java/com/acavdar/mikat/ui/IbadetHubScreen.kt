@@ -193,27 +193,29 @@ fun IbadetHubScreen(
                     section = chosen
                 }
             )
-            IbadetSection.CEVSEN -> CevsenUnifiedScreen(
-                prefs = prefs,
-                mushafFont = mushafFont,
-                isFullscreen = isFullscreen,
-                onFullscreenChanged = onFullscreenChanged,
-                onReaderActiveChanged = { active ->
-                    cevsenReaderActive = active
-                    onReaderActiveChanged(active)
-                    if (!active) onFullscreenChanged(false)
-                },
-                onExitToIbadetGrid = { returnToGrid() },
-                onUpdatePrefs = onUpdatePrefs,
-                onHapticTick = onHapticTick,
-                onOpenQuranSurah = { s, a ->
-                    cevsenReaderActive = false
-                    onFullscreenChanged(false)
-                    onReaderActiveChanged(false)
-                    StreamAudioPlayer.stop()
-                    onOpenQuranSurah(s, a)
-                }
-            )
+            IbadetSection.CEVSEN -> CompositionLocalProvider(LocalQuranFontStyle provides prefs.quranFontStyle) {
+                CevsenUnifiedScreen(
+                    prefs = prefs,
+                    mushafFont = mushafFont,
+                    isFullscreen = isFullscreen,
+                    onFullscreenChanged = onFullscreenChanged,
+                    onReaderActiveChanged = { active ->
+                        cevsenReaderActive = active
+                        onReaderActiveChanged(active)
+                        if (!active) onFullscreenChanged(false)
+                    },
+                    onExitToIbadetGrid = { returnToGrid() },
+                    onUpdatePrefs = onUpdatePrefs,
+                    onHapticTick = onHapticTick,
+                    onOpenQuranSurah = { s, a ->
+                        cevsenReaderActive = false
+                        onFullscreenChanged(false)
+                        onReaderActiveChanged(false)
+                        StreamAudioPlayer.stop()
+                        onOpenQuranSurah(s, a)
+                    }
+                )
+            }
             IbadetSection.TESBIHAT -> Box(
                 modifier = Modifier.fillMaxSize().swipeRightToGoBack { returnToGrid() }
             ) {

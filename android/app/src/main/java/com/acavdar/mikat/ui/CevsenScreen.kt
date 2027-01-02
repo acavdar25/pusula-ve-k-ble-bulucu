@@ -2,6 +2,7 @@ package com.acavdar.mikat.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,21 +26,29 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,9 +102,10 @@ private fun AnnotatedString.Builder.appendMushafStyledSegment(
     normalColor: Color,
     allahRed: Color,
     goldColor: Color,
-    highlightBg: Color = Color.Transparent
+    highlightBg: Color = Color.Transparent,
+    fontStyle: QuranFontStyle = QuranFontStyle.HAMDULLAH
 ) {
-    val formatted = QuranRepository.formatTurkishMushafArabic(rawText)
+    val formatted = QuranRepository.formatTurkishMushafArabic(rawText, fontStyle)
     val tokens = formatted.split(" ")
     tokens.forEachIndexed { idx, tok ->
         if (idx > 0) {
@@ -138,9 +148,10 @@ private fun buildMushafSingleText(
     normalColor: Color,
     allahRed: Color,
     goldColor: Color,
-    highlightBg: Color = Color.Transparent
+    highlightBg: Color = Color.Transparent,
+    fontStyle: QuranFontStyle = QuranFontStyle.HAMDULLAH
 ): AnnotatedString = buildAnnotatedString {
-    appendMushafStyledSegment(rawText, normalColor, allahRed, goldColor, highlightBg)
+    appendMushafStyledSegment(rawText, normalColor, allahRed, goldColor, highlightBg, fontStyle)
 }
 
 /**
@@ -151,9 +162,10 @@ private fun buildCevsenRefrainAnnotated(
     rawText: String,
     greenColor: Color,
     diffRedColor: Color,
-    goldColor: Color
+    goldColor: Color,
+    fontStyle: QuranFontStyle = QuranFontStyle.HAMDULLAH
 ): AnnotatedString {
-    val formatted = QuranRepository.formatTurkishMushafArabic(rawText)
+    val formatted = QuranRepository.formatTurkishMushafArabic(rawText, fontStyle)
     return buildAnnotatedString {
         val tokens = formatted.split(" ")
         tokens.forEachIndexed { idx, tok ->
@@ -169,6 +181,218 @@ private fun buildCevsenRefrainAnnotated(
                 }
                 else -> {
                     withStyle(SpanStyle(color = greenColor)) { append(tok) }
+                }
+            }
+        }
+    }
+}
+
+private data class CevsenJustifiedSegment(
+    val segmentId: Int,
+    val rawArabic: String,
+    val trailingRosette: String? = null
+)
+
+/**
+ * Kur'an Mushaf sayfasıyla birebir aynı Knuth–Plass dengeli RTL iki yana yaslama motorunu
+ * Cevşen-i Kebîr bâbları, Hatim Duası ve Büyük Cevşen duaları için uygular.
+ * - Büyütme / küçültmede (18sp..40sp) kelime aralıkları ve satır yüksekliği her zaman dengeli kalır.
+ * - Durak gülleri (﴿١﴾..﴿١٠﴾) ve yıldızlar (٭) asla tek başına yeni satıra düşmez.
+ * - Sesli takipte aktif fıkra kesintisiz yumuşak bantla vurgulanır; dokununca meal açılır.
+ */
+@Composable
+private fun CevsenKnuthPlassMushafBlock(
+    segments: List<CevsenJustifiedSegment>,
+    mushafFont: FontFamily,
+    fontStyle: QuranFontStyle,
+    fontSizeSp: Int,
+    pal: CevsenMushafPalette,
+    activeSegmentId: Int? = null,
+    justifyFinalLineWhenFull: Boolean = false,
+    onTapSegment: ((Int) -> Unit)? = null
+) {
+    val textMeasurer = rememberTextMeasurer(cacheSize = 256)
+    val density = LocalDensity.current
+
+    val normalStyle = remember(mushafFont, fontSizeSp, pal.primaryText) {
+        TextStyle(
+            fontFamily = mushafFont,
+            fontSize = fontSizeSp.sp,
+            color = pal.primaryText,
+            textDirection = TextDirection.Rtl
+        )
+    }
+    val allahStyle = remember(mushafFont, fontSizeSp, pal.allahRed) {
+        TextStyle(
+            fontFamily = mushafFont,
+            fontSize = fontSizeSp.sp,
+            color = pal.allahRed,
+            textDirection = TextDirection.Rtl
+        )
+    }
+    val rosetteStyle = remember(mushafFont, fontSizeSp, pal.goldColor) {
+        TextStyle(
+            fontFamily = mushafFont,
+            fontSize = fontSizeSp.sp,
+            color = pal.goldColor,
+            textDirection = TextDirection.Rtl
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val maxWidthPx = constraints.maxWidth.toFloat()
+        if (maxWidthPx <= 1f) return@BoxWithConstraints
+
+        val fontSizePx = with(density) { fontSizeSp.sp.toPx() }
+        val minLineHeightPx = fontSizePx * 1.84f
+
+        val layoutData = remember(
+            segments,
+            fontStyle,
+            justifyFinalLineWhenFull,
+            maxWidthPx,
+            normalStyle,
+            allahStyle,
+            rosetteStyle
+        ) {
+            val baseSpacePx = run {
+                val measured = textMeasurer.measure(AnnotatedString(" "), style = normalStyle).size.width.toFloat()
+                maxOf(measured, fontSizePx * 0.24f)
+            }
+            val measureTokens = ArrayList<MushafMeasureToken>(segments.size * 8)
+            val measuredLayouts = ArrayList<TextLayoutResult>(segments.size * 8)
+
+            fun addToken(text: String, segId: Int, isAllah: Boolean, isRosette: Boolean, attachToPrev: Boolean) {
+                val style = when {
+                    isAllah -> allahStyle
+                    isRosette -> rosetteStyle
+                    else -> normalStyle
+                }
+                val lr = textMeasurer.measure(AnnotatedString(text), style = style, softWrap = false, maxLines = 1)
+                measuredLayouts.add(lr)
+                measureTokens.add(
+                    MushafMeasureToken(
+                        text = text,
+                        ayahGlobalNumber = segId,
+                        word1Based = null,
+                        isAllah = isAllah,
+                        isRosette = isRosette,
+                        attachToPrevious = attachToPrev,
+                        widthPx = lr.size.width.toFloat(),
+                        heightPx = lr.size.height.toFloat(),
+                        baselinePx = lr.firstBaseline
+                    )
+                )
+            }
+
+            for (seg in segments) {
+                val formatted = QuranRepository.formatTurkishMushafArabic(seg.rawArabic, fontStyle).trim()
+                if (formatted.isEmpty()) continue
+                val rawWords = formatted.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                for (tok in rawWords) {
+                    val isPureMarker = tok == "٭" || (tok.startsWith("﴿") && tok.endsWith("﴾")) || QuranRepository.isStandaloneWaqfToken(tok)
+                    if (isPureMarker) {
+                        addToken(tok, seg.segmentId, isAllah = false, isRosette = true, attachToPrev = true)
+                    } else if (ORNATE_MARKER_REGEX.containsMatchIn(tok)) {
+                        var cursor = 0
+                        for (m in ORNATE_MARKER_REGEX.findAll(tok)) {
+                            if (m.range.first > cursor) {
+                                val part = tok.substring(cursor, m.range.first)
+                                addToken(part, seg.segmentId, QuranRepository.isLafzatullahWord(part), isRosette = false, attachToPrev = false)
+                            }
+                            addToken(m.value, seg.segmentId, isAllah = false, isRosette = true, attachToPrev = true)
+                            cursor = m.range.last + 1
+                        }
+                        if (cursor < tok.length) {
+                            val tail = tok.substring(cursor)
+                            addToken(tail, seg.segmentId, QuranRepository.isLafzatullahWord(tail), isRosette = false, attachToPrev = false)
+                        }
+                    } else {
+                        addToken(tok, seg.segmentId, QuranRepository.isLafzatullahWord(tok), isRosette = false, attachToPrev = false)
+                    }
+                }
+                val rosette = seg.trailingRosette
+                if (!rosette.isNullOrBlank()) {
+                    addToken(rosette, seg.segmentId, isAllah = false, isRosette = true, attachToPrev = true)
+                }
+            }
+
+            val paragraph = MushafJustifiedLayout.packJustifiedRtlLines(
+                tokens = measureTokens,
+                maxWidthPx = maxWidthPx,
+                baseSpacePx = baseSpacePx,
+                minLineHeightPx = minLineHeightPx,
+                justifyFinalLineWhenFull = justifyFinalLineWhenFull
+            )
+            paragraph to measuredLayouts
+        }
+
+        val paragraph = layoutData.first
+        val measuredLayouts = layoutData.second
+        val totalHeightDp = with(density) { paragraph.totalHeightPx.toDp() } + 4.dp
+
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(totalHeightDp)
+                .then(
+                    if (onTapSegment != null) {
+                        Modifier.pointerInput(paragraph, onTapSegment) {
+                            detectTapGestures { pos ->
+                                MushafJustifiedLayout.findTappedAyahGlobal(paragraph, pos.x, pos.y)?.let(onTapSegment)
+                            }
+                        }
+                    } else Modifier
+                )
+        ) {
+            val bgPadX = 3.dp.toPx()
+            val extraBottomPx = 3.dp.toPx()
+            val sharedCorner = CornerRadius(7.dp.toPx(), 7.dp.toPx())
+
+            if (activeSegmentId != null) {
+                for (line in paragraph.lines) {
+                    val lineH = (line.bottomPx - line.topPx).coerceAtLeast(18f)
+                    val bandTop = (line.topPx + lineH * 0.08f).coerceAtLeast(0f)
+                    val maxTokBottom = line.tokens.maxOfOrNull { it.bottomPx } ?: line.bottomPx
+                    val bandBottom = (maxOf(line.bottomPx, maxTokBottom) + extraBottomPx).coerceAtLeast(bandTop + 18f)
+                    val bandHeight = (bandBottom - bandTop).coerceAtMost((size.height - bandTop).coerceAtLeast(16f))
+
+                    var i = 0
+                    while (i < line.tokens.size) {
+                        val segId = line.tokens[i].ayahGlobalNumber
+                        var j = i
+                        while (j + 1 < line.tokens.size && line.tokens[j + 1].ayahGlobalNumber == segId) {
+                            j++
+                        }
+                        if (segId == activeSegmentId) {
+                            val runLeft = (line.tokens[j].leftPx - bgPadX).coerceAtLeast(0f)
+                            val runRight = (line.tokens[i].rightPx + bgPadX).coerceAtMost(size.width)
+                            drawRoundRect(
+                                color = pal.cursorBg,
+                                topLeft = Offset(runLeft, bandTop),
+                                size = Size((runRight - runLeft).coerceAtLeast(8f), bandHeight),
+                                cornerRadius = sharedCorner
+                            )
+                            drawRoundRect(
+                                color = pal.cursorAccent.copy(alpha = 0.45f),
+                                topLeft = Offset(runLeft, bandTop),
+                                size = Size((runRight - runLeft).coerceAtLeast(8f), bandHeight),
+                                cornerRadius = sharedCorner,
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                        }
+                        i = j + 1
+                    }
+                }
+            }
+
+            for (line in paragraph.lines) {
+                for (tok in line.tokens) {
+                    val lr = measuredLayouts.getOrNull(tok.tokenIndex) ?: continue
+                    drawText(
+                        textLayoutResult = lr,
+                        topLeft = Offset(tok.leftPx, tok.topPx)
+                    )
                 }
             }
         }
@@ -1080,7 +1304,8 @@ private fun CevsenBismillahLine(
                 rawText = QuranRepository.BISMILLAH_DISPLAY,
                 normalColor = pal.primaryText,
                 allahRed = pal.allahRed,
-                goldColor = pal.goldColor
+                goldColor = pal.goldColor,
+                fontStyle = LocalQuranFontStyle.current
             ),
             fontFamily = mushafFont,
             fontSize = size.sp,
@@ -1828,69 +2053,44 @@ private fun CevsenKebirMushafReader(
 
                         if (!showMeal) {
                             // =========================================================
-                            // MUSHAF MODU: İKİ YANA YASLI KESİNTİSİZ KUR'AN DÜZENİ!
+                            // MUSHAF MODU: KNUTH–PLASS DENGELİ İKİ YANA YASLI KUR'AN DÜZENİ!
                             // =========================================================
                             if (bab.arabicLines.isNotEmpty()) {
-                                val justifiedBabText = buildAnnotatedString {
-                                    bab.arabicLines.forEachIndexed { idx, line ->
-                                        if (idx > 0) append(" ")
-                                        val bg = if (isThisBabPlaying && activeTrackedLineIdx == idx) pal.cursorBg else Color.Transparent
-                                        pushStringAnnotation(tag = "FIKRA", annotation = idx.toString())
-                                        appendMushafStyledSegment(
-                                            rawText = line,
-                                            normalColor = pal.primaryText,
-                                            allahRed = pal.allahRed,
-                                            goldColor = pal.goldColor,
-                                            highlightBg = bg
+                                val babSegments = remember(bab.babNumber, bab.arabicLines) {
+                                    bab.arabicLines.mapIndexed { idx, line ->
+                                        CevsenJustifiedSegment(
+                                            segmentId = idx,
+                                            rawArabic = line,
+                                            trailingRosette = "﴿${toArabicDigitsCevsen(idx + 1)}﴾"
                                         )
-                                        val marker = " ﴿${toArabicDigitsCevsen(idx + 1)}﴾"
-                                        withStyle(SpanStyle(color = pal.goldColor, background = bg)) {
-                                            append(marker)
-                                        }
-                                        pop()
                                     }
                                 }
-                                var layoutResult by remember(justifiedBabText) { mutableStateOf<TextLayoutResult?>(null) }
-                                Text(
-                                    text = justifiedBabText,
-                                    fontFamily = mushafFont,
-                                    fontSize = prefs.quranFontSizeSp.sp,
-                                    lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
-                                    textAlign = TextAlign.Justify,
-                                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                    onTextLayout = { layoutResult = it },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .pointerInput(bab.babNumber, justifiedBabText) {
-                                            detectTapGestures { offset ->
-                                                val pos = layoutResult?.getOffsetForPosition(offset) ?: return@detectTapGestures
-                                                val hitIdx = justifiedBabText
-                                                    .getStringAnnotations(tag = "FIKRA", start = pos, end = pos)
-                                                    .firstOrNull()?.item?.toIntOrNull()
-                                                    ?: justifiedBabText
-                                                        .getStringAnnotations(tag = "FIKRA", start = (pos - 1).coerceAtLeast(0), end = pos)
-                                                        .firstOrNull()?.item?.toIntOrNull()
-                                                if (hitIdx != null) {
-                                                    onHapticTick(false)
-                                                    inspectedLine = bab to hitIdx
-                                                }
-                                            }
+                                CevsenKnuthPlassMushafBlock(
+                                    segments = babSegments,
+                                    mushafFont = mushafFont,
+                                    fontStyle = prefs.quranFontStyle,
+                                    fontSizeSp = prefs.quranFontSizeSp,
+                                    pal = pal,
+                                    activeSegmentId = if (isThisBabPlaying) activeTrackedLineIdx else null,
+                                    justifyFinalLineWhenFull = false,
+                                    onTapSegment = { hitIdx ->
+                                        if (hitIdx in bab.arabicLines.indices) {
+                                            onHapticTick(false)
+                                            inspectedLine = bab to hitIdx
                                         }
+                                    }
                                 )
                             } else if (bab.duaArabic.isNotBlank()) {
-                                Text(
-                                    text = buildMushafSingleText(
-                                        rawText = bab.duaArabic,
-                                        normalColor = pal.primaryText,
-                                        allahRed = pal.allahRed,
-                                        goldColor = pal.goldColor
-                                    ),
-                                    fontFamily = mushafFont,
-                                    fontSize = prefs.quranFontSizeSp.sp,
-                                    lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
-                                    textAlign = TextAlign.Justify,
-                                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                    modifier = Modifier.fillMaxWidth()
+                                val duaSegments = remember(bab.babNumber, bab.duaArabic) {
+                                    listOf(CevsenJustifiedSegment(segmentId = 0, rawArabic = bab.duaArabic))
+                                }
+                                CevsenKnuthPlassMushafBlock(
+                                    segments = duaSegments,
+                                    mushafFont = mushafFont,
+                                    fontStyle = prefs.quranFontStyle,
+                                    fontSizeSp = prefs.quranFontSizeSp,
+                                    pal = pal,
+                                    justifyFinalLineWhenFull = false
                                 )
                             }
 
@@ -1916,11 +2116,12 @@ private fun CevsenKebirMushafReader(
                                             rawText = refrainAr,
                                             greenColor = refrainGreen,
                                             diffRedColor = pal.allahRed,
-                                            goldColor = pal.goldColor
+                                            goldColor = pal.goldColor,
+                                            fontStyle = prefs.quranFontStyle
                                         ),
                                         fontFamily = mushafFont,
                                         fontSize = (prefs.quranFontSizeSp - 1).coerceAtLeast(18).sp,
-                                        lineHeight = ((prefs.quranFontSizeSp - 1).coerceAtLeast(18) * 1.88f).sp,
+                                        lineHeight = ((prefs.quranFontSizeSp - 1).coerceAtLeast(18) * 1.92f).sp,
                                         textAlign = TextAlign.Center,
                                         style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
@@ -1975,15 +2176,17 @@ private fun CevsenKebirMushafReader(
                                     }
                                 }
                             } else if (bab.duaArabic.isNotBlank()) {
+                                val mealDuaSegments = remember(bab.babNumber, bab.duaArabic) {
+                                    listOf(CevsenJustifiedSegment(segmentId = 0, rawArabic = bab.duaArabic))
+                                }
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = buildMushafSingleText(bab.duaArabic, pal.primaryText, pal.allahRed, pal.goldColor),
-                                        fontFamily = mushafFont,
-                                        fontSize = prefs.quranFontSizeSp.sp,
-                                        lineHeight = (prefs.quranFontSizeSp * 1.92f).sp,
-                                        textAlign = TextAlign.Justify,
-                                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                        modifier = Modifier.fillMaxWidth()
+                                    CevsenKnuthPlassMushafBlock(
+                                        segments = mealDuaSegments,
+                                        mushafFont = mushafFont,
+                                        fontStyle = prefs.quranFontStyle,
+                                        fontSizeSp = prefs.quranFontSizeSp,
+                                        pal = pal,
+                                        justifyFinalLineWhenFull = false
                                     )
                                     if (showTranslit && bab.duaTranslit.isNotBlank()) {
                                         Text(bab.duaTranslit, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.5f).sp, color = pal.goldColor)
@@ -2723,47 +2926,33 @@ private fun CevsenBookSectionMushafReader(
                                 }
                             }
                             is MushafFlowBlock.ProseParagraph -> {
-                                // Tüm ardışık cümleler TEK AKIŞKAN, İKİ YANA YASLI Kur'an paragrafı olarak birleştirilir!
-                                val justifiedParagraph = buildAnnotatedString {
-                                    block.rows.forEachIndexed { idx, r ->
+                                // Tüm ardışık cümleler Knuth–Plass dengeli, iki yana yaslı Kur'an paragrafı olarak çizilir!
+                                val proseSegments = remember(block.rows) {
+                                    block.rows.mapIndexed { idx, r ->
                                         val seg = r.arabic.trim()
-                                        if (idx > 0) append(" ")
-                                        pushStringAnnotation(tag = "ROW", annotation = idx.toString())
-                                        appendMushafStyledSegment(seg, pal.primaryText, pal.allahRed, pal.goldColor)
                                         val alreadyHasStop = seg.endsWith("﴾") || seg.endsWith("٭")
-                                        if (!alreadyHasStop && (idx < block.rows.lastIndex || block.rows.size > 1)) {
-                                            withStyle(SpanStyle(color = pal.goldColor)) { append(" ٭") }
-                                        }
-                                        pop()
+                                        val trailing = if (!alreadyHasStop && (idx < block.rows.lastIndex || block.rows.size > 1)) "٭" else null
+                                        CevsenJustifiedSegment(
+                                            segmentId = idx,
+                                            rawArabic = seg,
+                                            trailingRosette = trailing
+                                        )
                                     }
                                 }
-                                var layoutRes by remember(justifiedParagraph) { mutableStateOf<TextLayoutResult?>(null) }
-                                Text(
-                                    text = justifiedParagraph,
-                                    fontFamily = mushafFont,
-                                    fontSize = prefs.quranFontSizeSp.sp,
-                                    lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
-                                    textAlign = TextAlign.Justify,
-                                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                    onTextLayout = { layoutRes = it },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .pointerInput(block, justifiedParagraph) {
-                                            detectTapGestures { offset ->
-                                                val pos = layoutRes?.getOffsetForPosition(offset) ?: return@detectTapGestures
-                                                val hitIdx = justifiedParagraph
-                                                    .getStringAnnotations(tag = "ROW", start = pos, end = pos)
-                                                    .firstOrNull()?.item?.toIntOrNull()
-                                                    ?: justifiedParagraph
-                                                        .getStringAnnotations(tag = "ROW", start = (pos - 1).coerceAtLeast(0), end = pos)
-                                                        .firstOrNull()?.item?.toIntOrNull()
-                                                val row = hitIdx?.let { block.rows.getOrNull(it) }
-                                                if (row != null && (row.meaning.isNotBlank() || row.translit.isNotBlank())) {
-                                                    onHapticTick(false)
-                                                    inspectedBookRow = row
-                                                }
-                                            }
+                                CevsenKnuthPlassMushafBlock(
+                                    segments = proseSegments,
+                                    mushafFont = mushafFont,
+                                    fontStyle = prefs.quranFontStyle,
+                                    fontSizeSp = prefs.quranFontSizeSp,
+                                    pal = pal,
+                                    justifyFinalLineWhenFull = false,
+                                    onTapSegment = { hitIdx ->
+                                        val row = block.rows.getOrNull(hitIdx)
+                                        if (row != null && (row.meaning.isNotBlank() || row.translit.isNotBlank())) {
+                                            onHapticTick(false)
+                                            inspectedBookRow = row
                                         }
+                                    }
                                 )
                             }
                         }

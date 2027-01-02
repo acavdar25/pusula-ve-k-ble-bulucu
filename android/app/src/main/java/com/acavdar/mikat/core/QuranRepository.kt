@@ -22,7 +22,8 @@ data class QuranAyah(
     val diyanet: String,
     val yazir: String,
     val vakfi: String,
-    val transliteration: String
+    val transliteration: String,
+    val wordSyncMap: List<Int>? = null
 )
 
 data class QuranSurah(
@@ -68,9 +69,10 @@ enum class QuranThemeMode(val titleTr: String) {
 }
 
 enum class QuranFontStyle(val titleTr: String, val shortTr: String) {
-    DIYANET_ABAY("Diyanet Abay (Bilgisayar Hatlı)", "Abay"),
-    HAMDULLAH("Diyanet Şeyh Hamdullah (Osmanlı)", "Hamdullah"),
-    SCHEHERAZADE("Şehrazat Klasik Nesih (Geniş)", "Şehrazat")
+    HAMDULLAH("Kur'an-ı Kerim Hamdullah (Diyanet)", "Diyanet Hamdullah"),
+    DIYANET_ABAY("Kur'an-ı Kerim Abay (Diyanet)", "Diyanet Abay"),
+    DIYANET_LATIF("Kur'an-ı Kerim Latif (Diyanet)", "Diyanet Latif"),
+    SCHEHERAZADE("Şehrazat Klasik Nesih", "Şehrazat")
 }
 
 enum class QuranReciter(
@@ -187,6 +189,10 @@ object QuranRepository {
             val ayahs = ArrayList<QuranAyah>(aArr.length())
             for (j in 0 until aArr.length()) {
                 val item = aArr.getJSONArray(j)
+                val syncArr = if (item.length() > 9) item.optJSONArray(9) else null
+                val syncMap = if (syncArr != null && syncArr.length() > 0) {
+                    List(syncArr.length()) { k -> syncArr.getInt(k) }
+                } else null
                 val ayah = QuranAyah(
                     globalNumber = item.getInt(0),
                     numberInSurah = item.getInt(1),
@@ -198,7 +204,8 @@ object QuranRepository {
                     diyanet = item.getString(5),
                     yazir = item.getString(6),
                     vakfi = item.getString(7),
-                    transliteration = item.getString(8)
+                    transliteration = item.getString(8),
+                    wordSyncMap = syncMap
                 )
                 ayahs.add(ayah)
                 if (ayah.diyanet.length in 35..240) {
@@ -559,17 +566,42 @@ object QuranRepository {
         return verse.ayahNumber to wordIdx
     }
 
-    const val BISMILLAH_DISPLAY = "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ"
+    const val BISMILLAH_DISPLAY = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّح۪يمِ"
 
-    private val ARABIC_TASHKEEL_REGEX = Regex("[\u064B-\u065F\u0670\u06D6-\u06ED]")
-    private val STANDALONE_WAQF_REGEX = Regex("^[\u06D6-\u06ED\u0610-\u061A\u0640\u06DE\u06E9\\s]+$")
+    private val ARABIC_TASHKEEL_REGEX = Regex("[\u0610-\u061A\u064B-\u065F\u0670\u06D4\u06D6-\u06ED\u200C]")
+    private val STANDALONE_WAQF_REGEX = Regex("^[\u06D4\u06D6-\u06ED\u0610-\u061A\u0640\u06DE\u06E9\\s]+$")
     private val LAFZATULLAH_FORMS = setOf(
         "الله", "لله", "بالله", "تالله", "فالله", "والله",
-        "فلله", "ولله", "وتالله", "اللهم", "أبالله", "ءالله",
-        "وبالله", "فبالله", "أفبالله", "آلله"
+        "فلله", "ولله", "وتالله", "اللهم", "أبالله", "ابالله",
+        "ءالله", "وبالله", "فبالله", "أفبالله", "افبالله", "آلله", "االله"
     )
 
-    /** Tek başına durak/vakıf işaretlerini (ۖ ۗ ۚ ۙ ۛ ۜ) gerçek kelime sayımından hariç tutar. */
+    private const val PH_IMALE = "\uE001"
+    private const val PH_ISHMAM = "\uE002"
+    private const val PH_TESHIL = "\uE003"
+    private const val PH_LOWMEEM = "\uE004"
+
+    /**
+     * Diyanet Türkiye Mushafı kelime indeksini (0-tabanlı) QDC / Muaykli ses takip slotuna eşler.
+     * Pozitif k: birebir k. QDC kelimesi. Negatif -k: k ve k+1 QDC kelimelerini kapsayan birleşik kelime.
+     */
+    fun resolveQdcWordSlot(wordSyncMap: List<Int>?, displayWordIndex0Based: Int): Int {
+        if (displayWordIndex0Based < 0) return 1
+        return wordSyncMap?.getOrNull(displayWordIndex0Based) ?: (displayWordIndex0Based + 1)
+    }
+
+    /** Gösterilen bir kelimenin slotu aktif ses takip indeksine denk geliyor mu? */
+    fun matchesActiveWordSlot(slot: Int?, activeWord1Based: Int?): Boolean {
+        if (slot == null || activeWord1Based == null) return false
+        return if (slot > 0) {
+            slot == activeWord1Based
+        } else {
+            val start = -slot
+            activeWord1Based == start || activeWord1Based == start + 1
+        }
+    }
+
+    /** Tek başına durak/vakıf işaretlerini (ۖ ۗ ۚ ۙ ۛ ۜ ۔) gerçek kelime sayımından hariç tutar. */
     fun isStandaloneWaqfToken(token: String): Boolean =
         token.isBlank() || STANDALONE_WAQF_REGEX.matches(token)
 
@@ -577,15 +609,44 @@ object QuranRepository {
         ARABIC_TASHKEEL_REGEX.replace(word, "").replace('ٱ', 'ا')
 
     /**
-     * Türkiye'de alışık olunan Diyanet / Bilgisayar Hatlı imlâya uyarlar:
-     * - Vasıl hemzeli elif (ٱ) yerine temiz elif (ا) kullanır
-     * - Tüm 3 Türkiye Mushaf fontunda eksik glif/kutu (□) oluşmasını engeller (%100 kapsam)
+     * Diyanet İşleri Başkanlığı Resmî Türkiye Mushafı metnini seçili hata göre kusursuz biçimlendirir:
+     * - HAMDULLAH (Shaikh Hamdullah Mushaf): Diyanet metniyle %100 doğal uyumludur; tüm Türkiye
+     *   secâvendleri (ط م ج ز ص ق لا ع قف), çeker (dik esre), sekte, imâle, işmâm ve teshîl doğrudan çizilir.
+     * - DIYANET_ABAY / DIYANET_LATIF / SCHEHERAZADE (standart Unicode hatlar): Harf veya harekelere
+     *   dokunmadan yalnızca Diyanet-Hamdullah özel işaret kodlarını standart Unicode karşılıklarına
+     *   (çeker U+0656, ط U+0615, م U+06D8, imâle/işmâm/teshîl) eşler; eksik glif/yanlış şekil sıfırlanır.
      */
-    fun formatTurkishMushafArabic(text: String): String =
-        text.replace('\u0671', '\u0627')
-            .replace("\u06E8", "")
+    fun formatTurkishMushafArabic(
+        text: String,
+        fontStyle: QuranFontStyle = QuranFontStyle.HAMDULLAH
+    ): String {
+        val base = text
+            .replace('\u0671', '\u0627')
             .replace("\u06E9", "")
             .replace("\u06DE", "")
+        if (fontStyle == QuranFontStyle.HAMDULLAH) {
+            return base
+        }
+        return base
+            .replace("\u06ED\u06D9", PH_IMALE)
+            .replace("\u06ED\u06D6", PH_ISHMAM)
+            .replace("\u06ED\u06D8", PH_TESHIL)
+            .replace("\u06ED\u06D7", PH_LOWMEEM)
+            .replace('\u06EA', '\u0656') // Diyanet çeker -> standart Unicode dik esre
+            .replace('\u06DC', '\u0615') // Diyanet ط -> standart Unicode küçük ط
+            .replace("\u06D8", "")       // Diyanet ز (standart Unicode'da م olduğu için önce temizlenir)
+            .replace('\u06E2', '\u06D8') // Diyanet م -> standart Unicode vakf-ı lâzım م
+            .replace("\u06DF", "")       // Hamdullah özel ع
+            .replace("\u06E0", "")       // Hamdullah özel قف
+            .replace("\u06EB", "")       // Hamdullah özel med noktası
+            .replace("\u06EC", "")       // Hamdullah özel kasr noktası
+            .replace("\u06D4", "")       // Hamdullah özel sekte
+            .replace("\u06E8", "")       // Hamdullah özel geçiş nûn-u kutnî (Abay'da eksik)
+            .replace(PH_IMALE, "\u06EA")
+            .replace(PH_ISHMAM, "\u06EB")
+            .replace(PH_TESHIL, "\u06EC")
+            .replace(PH_LOWMEEM, "\u06ED")
+    }
 
     /**
      * Kelimenin Kur'an'da geçen gerçek bir Lafzatullah (اللّٰه / لِلّٰه / اللّٰهُمَّ vb.) olup olmadığını
@@ -596,26 +657,30 @@ object QuranRepository {
 
     /**
      * Unicode hareke/şedde sıralamasından bağımsız olarak (tüm 113 Besmeleli surede %100 doğru)
-     * 1. ayetin başındaki Besmeleyi güvenli biçimde ayırır.
+     * 1. ayetin başındaki Besmeleyi güvenli biçimde ayırır veya Diyanet metninde Besmele zaten
+     * ayrıysa üstte tek satır Besmele gösterilmesini bildirir.
      * Tevbe (9) hariç tüm surelerde (Fâtiha dahil) Besmele ayrı ve üstte tek satırda gösterilir.
      */
     fun stripLeadingBismillah(surahNumber: Int, ayahNumberInSurah: Int, arabic: String): Pair<Boolean, String> {
         if (ayahNumberInSurah != 1 || surahNumber == 9) return false to arabic
         val tokens = arabic.trim().split(Regex("\\s+"))
-        if (tokens.size < 4) return false to arabic
-        val w0 = normalizeArabicForMatch(tokens[0])
-        val w1 = normalizeArabicForMatch(tokens[1])
-        val w2 = normalizeArabicForMatch(tokens[2])
-        val w3 = normalizeArabicForMatch(tokens[3])
-        if (w0 == "بسم" && w1 == "الله" && w2 == "الرحمن" && w3 == "الرحيم") {
-            if (surahNumber == 1) {
-                // Fâtiha'nın 1. ayeti Besmele'nin kendisidir; üstte tek satır olarak ayrı çizilecek
-                return true to tokens.take(4).joinToString(" ")
+        if (tokens.size >= 4) {
+            val w0 = normalizeArabicForMatch(tokens[0])
+            val w1 = normalizeArabicForMatch(tokens[1])
+            val w2 = normalizeArabicForMatch(tokens[2])
+            val w3 = normalizeArabicForMatch(tokens[3])
+            if (w0 == "بسم" && w1 == "الله" && w2 == "الرحمن" && w3 == "الرحيم") {
+                if (surahNumber == 1) {
+                    // Fâtiha'nın 1. ayeti Besmele'nin kendisidir; üstte tek satır olarak ayrı çizilecek
+                    return true to tokens.take(4).joinToString(" ")
+                }
+                val rest = tokens.drop(4).joinToString(" ").trim()
+                return if (rest.isNotEmpty()) true to rest else true to arabic
             }
-            val rest = tokens.drop(4).joinToString(" ").trim()
-            return if (rest.isNotEmpty()) true to rest else true to arabic
         }
-        return false to arabic
+        // Diyanet Mushafı verisinde 2..114. surelerin 1. ayetleri Besmele'den ayrı tutulur;
+        // Tevbe (9) hariç her sure başında Besmele başlığı gösterilmelidir.
+        return true to arabic
     }
 
     fun ayahsForPage(surahs: List<QuranSurah>, pageNumber: Int): List<QuranAyah> {

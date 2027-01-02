@@ -1537,7 +1537,7 @@ private fun ShareCardDialog(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val mushafFont = remember { FontFamily(Font(R.font.mushaf_diyanet_abay)) }
+    val mushafFont = remember { FontFamily(Font(R.font.mushaf_hamdullah)) }
     var selectedTheme by remember { mutableStateOf(ShareCardTheme.EMERALD_GOLD) }
     var sharing by remember { mutableStateOf(false) }
 

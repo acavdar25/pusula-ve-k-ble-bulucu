@@ -140,12 +140,14 @@ fun IbadetHubScreen(
     val cs = MaterialTheme.colorScheme
     val extras = LocalMikatColors.current
 
-    val fontAbay = remember { FontFamily(Font(R.font.mushaf_diyanet_abay)) }
     val fontHamdullah = remember { FontFamily(Font(R.font.mushaf_hamdullah)) }
+    val fontAbay = remember { FontFamily(Font(R.font.mushaf_diyanet_abay)) }
+    val fontLatif = remember { FontFamily(Font(R.font.mushaf_diyanet_latif)) }
     val fontScheherazade = remember { FontFamily(Font(R.font.mushaf_scheherazade)) }
     val mushafFont = when (prefs.quranFontStyle) {
-        QuranFontStyle.DIYANET_ABAY -> fontAbay
         QuranFontStyle.HAMDULLAH -> fontHamdullah
+        QuranFontStyle.DIYANET_ABAY -> fontAbay
+        QuranFontStyle.DIYANET_LATIF -> fontLatif
         QuranFontStyle.SCHEHERAZADE -> fontScheherazade
     }
 

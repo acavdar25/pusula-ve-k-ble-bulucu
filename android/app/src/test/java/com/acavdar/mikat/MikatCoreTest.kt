@@ -393,6 +393,62 @@ class MikatCoreTest {
         assertEquals(1, AppPreferences().cevsenBabsPerPage)
         assertEquals(QuranFontStyle.HAMDULLAH, AppPreferences().quranFontStyle)
     }
+
+    @Test
+    fun diyanetMushafFontsFormattingAndWordSyncAlignment() {
+        // 1) Diyanet resmi hatları sırayla ve isimleriyle tanımlı, Hamdullah varsayılan
+        assertEquals(QuranFontStyle.HAMDULLAH, QuranFontStyle.entries.first())
+        assertTrue(QuranFontStyle.HAMDULLAH.titleTr.contains("Hamdullah") && QuranFontStyle.HAMDULLAH.titleTr.contains("Diyanet"))
+        assertTrue(QuranFontStyle.DIYANET_ABAY.titleTr.contains("Abay") && QuranFontStyle.DIYANET_ABAY.titleTr.contains("Diyanet"))
+        assertTrue(QuranFontStyle.DIYANET_LATIF.titleTr.contains("Latif") && QuranFontStyle.DIYANET_LATIF.titleTr.contains("Diyanet"))
+
+        // 2) Ankebût 29:6: Hamdullah doğal Diyanet kodlamasını korur, Abay/Latif/Şehrazat standart Unicode'a çevirir
+        val ankebut6 = "وَمَنْ جَاهَدَ فَاِنَّمَا يُجَاهِدُ لِنَفْسِه۪ۜ اِنَّ اللّٰهَ لَغَنِيٌّ عَنِ الْعَالَم۪ينَ"
+        val hamd = QuranRepository.formatTurkishMushafArabic(ankebut6, QuranFontStyle.HAMDULLAH)
+        assertTrue("Hamdullah çeker U+06EA korumalı", hamd.contains('\u06EA'))
+        assertTrue("Hamdullah ط U+06DC korumalı", hamd.contains('\u06DC'))
+
+        for (unicodeFont in listOf(QuranFontStyle.DIYANET_ABAY, QuranFontStyle.DIYANET_LATIF, QuranFontStyle.SCHEHERAZADE)) {
+            val mapped = QuranRepository.formatTurkishMushafArabic(ankebut6, unicodeFont)
+            assertFalse("${unicodeFont.name} ham U+06EA bırakmamalı", mapped.contains('\u06EA'))
+            assertFalse("${unicodeFont.name} ham U+06DC bırakmamalı", mapped.contains('\u06DC'))
+            assertTrue("${unicodeFont.name} standart dik esre U+0656 içermeli", mapped.contains('\u0656'))
+            assertTrue("${unicodeFont.name} standart ط U+0615 içermeli", mapped.contains('\u0615'))
+            assertTrue("${unicodeFont.name} cezm U+0652 korumalı", mapped.contains('\u0652'))
+        }
+
+        // Hûd 11:41 İmâle (ۭۙ) standart Unicode fontlarda U+06EA (imâle) olarak korunmalı
+        val hud41 = "مَجْرٰۭۙيهَا"
+        assertEquals("مَجْرٰ\u06EAيهَا", QuranRepository.formatTurkishMushafArabic(hud41, QuranFontStyle.DIYANET_ABAY))
+        assertEquals(hud41, QuranRepository.formatTurkishMushafArabic(hud41, QuranFontStyle.HAMDULLAH))
+
+        // 3) Lafzatullah tespiti Diyanet durak/sekte ekli kelimelerde de çalışmalı
+        assertTrue(QuranRepository.isLafzatullahWord("اللّٰهِۜ"))
+        assertTrue(QuranRepository.isLafzatullahWord("اللّٰهِؕ"))
+        assertTrue(QuranRepository.isLafzatullahWord("لِلّٰهِ"))
+
+        // 4) Diyanet metninde Besmele ayrıysa dahi 2..114 (Tevbe hariç) sure başında hasBism = true dönmeli
+        assertTrue(QuranRepository.stripLeadingBismillah(2, 1, "الٓمٓۚ").first)
+        assertEquals("الٓمٓۚ", QuranRepository.stripLeadingBismillah(2, 1, "الٓمٓۚ").second)
+        assertFalse(QuranRepository.stripLeadingBismillah(9, 1, "بَرَٓاءَةٌ").first)
+        assertFalse(QuranRepository.stripLeadingBismillah(2, 2, "ذٰلِكَ").first)
+
+        // 5) Kelime-kelime ses takip eşlemesi: 1->2 bölünme (يَٓا + اَيُّهَا) ve 2->1 birleşme (اِلْ‌يَاس۪ينَ)
+        val bakara21Map = listOf(1, 1, 2, 3, 4)
+        assertEquals(1, QuranRepository.resolveQdcWordSlot(bakara21Map, 0))
+        assertEquals(1, QuranRepository.resolveQdcWordSlot(bakara21Map, 1))
+        assertEquals(2, QuranRepository.resolveQdcWordSlot(bakara21Map, 2))
+        assertTrue(QuranRepository.matchesActiveWordSlot(1, 1))
+        assertFalse(QuranRepository.matchesActiveWordSlot(2, 1))
+
+        val saffat130Map = listOf(1, 2, -3)
+        val mergedSlot = QuranRepository.resolveQdcWordSlot(saffat130Map, 2)
+        assertEquals(-3, mergedSlot)
+        assertTrue(QuranRepository.matchesActiveWordSlot(mergedSlot, 3))
+        assertTrue(QuranRepository.matchesActiveWordSlot(mergedSlot, 4))
+        assertFalse(QuranRepository.matchesActiveWordSlot(mergedSlot, 2))
+    }
 }
+
 
 

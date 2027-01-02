@@ -117,9 +117,11 @@ private fun normalizeTurkishSearch(input: String): String {
     return sb.toString()
 }
 
+internal val LocalQuranFontStyle = staticCompositionLocalOf { QuranFontStyle.HAMDULLAH }
+
 /**
  * İkra Namaz / Iqra Salah — Kur'an-ı Kerim Okuyucu:
- * - Gerçek 604 sayfalık Medine Mushafı (1 sayfa = 1 ekran, tam ekran büyütme/küçültme)
+ * - Gerçek 604 sayfalık Türkiye / Diyanet Mushafı (1 sayfa = 1 ekran, tam ekran büyütme/küçültme)
  * - Besmele her surede üstte ayrı ve ortalı; Lafzatullah (اللّٰه) kırmızı vurgu
  * - Birleşik [▶ | Hafız ▾] yaşlı dostu dinleme çubuğu & kelime kelime canlı takip imleci (▼)
  * - Sürekli erişilebilir tema simgeleri (☀️/📜/🌙) ve A- / A+ yazı büyütme
@@ -143,12 +145,14 @@ fun QuranTabScreen(
     val lang = prefs.appLanguage
     val keyboard = LocalSoftwareKeyboardController.current
 
-    val fontAbay = remember { FontFamily(Font(R.font.mushaf_diyanet_abay)) }
     val fontHamdullah = remember { FontFamily(Font(R.font.mushaf_hamdullah)) }
+    val fontAbay = remember { FontFamily(Font(R.font.mushaf_diyanet_abay)) }
+    val fontLatif = remember { FontFamily(Font(R.font.mushaf_diyanet_latif)) }
     val fontScheherazade = remember { FontFamily(Font(R.font.mushaf_scheherazade)) }
     val mushafFont = when (prefs.quranFontStyle) {
-        QuranFontStyle.DIYANET_ABAY -> fontAbay
         QuranFontStyle.HAMDULLAH -> fontHamdullah
+        QuranFontStyle.DIYANET_ABAY -> fontAbay
+        QuranFontStyle.DIYANET_LATIF -> fontLatif
         QuranFontStyle.SCHEHERAZADE -> fontScheherazade
     }
 
@@ -326,44 +330,46 @@ fun QuranTabScreen(
             hatimLists.firstOrNull { it.id == id }
         } ?: hatimLists.first()
 
-        QuranReaderView(
-            sessionKey = readerSessionId,
-            surahMap = surahMap,
-            allPagesMap = allPagesMap,
-            initialMushafPage = initialMushafPage,
-            jumpSurah = jumpSurah,
-            jumpAyah = jumpAyah,
-            isJuzMode = target is ReaderTarget.Juz || target is ReaderTarget.Page,
-            activeHatim = targetHatim,
-            onToggleJuzInHatim = { juzNum ->
-                val updated = hatimLists.map { h ->
-                    if (h.id == targetHatim.id) {
-                        val nextSet = if (juzNum in h.completedJuz) h.completedJuz - juzNum else h.completedJuz + juzNum
-                        h.copy(completedJuz = nextSet)
-                    } else h
-                }
-                updateHatimLists(updated)
-            },
-            onMarkJuzCompleted = { juzNum ->
-                if (juzNum in 1..30 && juzNum !in targetHatim.completedJuz) {
+        CompositionLocalProvider(LocalQuranFontStyle provides prefs.quranFontStyle) {
+            QuranReaderView(
+                sessionKey = readerSessionId,
+                surahMap = surahMap,
+                allPagesMap = allPagesMap,
+                initialMushafPage = initialMushafPage,
+                jumpSurah = jumpSurah,
+                jumpAyah = jumpAyah,
+                isJuzMode = target is ReaderTarget.Juz || target is ReaderTarget.Page,
+                activeHatim = targetHatim,
+                onToggleJuzInHatim = { juzNum ->
                     val updated = hatimLists.map { h ->
-                        if (h.id == targetHatim.id) h.copy(completedJuz = h.completedJuz + juzNum) else h
+                        if (h.id == targetHatim.id) {
+                            val nextSet = if (juzNum in h.completedJuz) h.completedJuz - juzNum else h.completedJuz + juzNum
+                            h.copy(completedJuz = nextSet)
+                        } else h
                     }
                     updateHatimLists(updated)
-                }
-            },
-            mushafFont = mushafFont,
-            prefs = prefs,
-            isFullscreen = isFullscreen,
-            onToggleFullscreen = { onFullscreenChanged(!isFullscreen) },
-            onBack = {
-                StreamAudioPlayer.stop()
-                onFullscreenChanged(false)
-                activeTarget = null
-            },
-            onUpdatePrefs = onUpdatePrefs,
-            onHapticTick = onHapticTick
-        )
+                },
+                onMarkJuzCompleted = { juzNum ->
+                    if (juzNum in 1..30 && juzNum !in targetHatim.completedJuz) {
+                        val updated = hatimLists.map { h ->
+                            if (h.id == targetHatim.id) h.copy(completedJuz = h.completedJuz + juzNum) else h
+                        }
+                        updateHatimLists(updated)
+                    }
+                },
+                mushafFont = mushafFont,
+                prefs = prefs,
+                isFullscreen = isFullscreen,
+                onToggleFullscreen = { onFullscreenChanged(!isFullscreen) },
+                onBack = {
+                    StreamAudioPlayer.stop()
+                    onFullscreenChanged(false)
+                    activeTarget = null
+                },
+                onUpdatePrefs = onUpdatePrefs,
+                onHapticTick = onHapticTick
+            )
+        }
         return
     }
 
@@ -752,7 +758,7 @@ fun QuranTabScreen(
                                         }
                                     }
                                     Text(
-                                        text = QuranRepository.formatTurkishMushafArabic(surah.nameAr),
+                                        text = QuranRepository.formatTurkishMushafArabic(surah.nameAr, prefs.quranFontStyle),
                                         fontFamily = mushafFont,
                                         fontSize = 20.sp,
                                         color = extras.brass,
@@ -3709,7 +3715,8 @@ private fun SinglePageAyahByAyahMealView(
                                             isPlaying = isPlayingThis && !isPlayingBismillah,
                                             activeWord1Based = if (isPlayingThis && !isPlayingBismillah) activeWord1Based else null,
                                             cursorColor = cursorColor,
-                                            centered = (ayah.surahNumber == 1 && ayah.numberInSurah == 1)
+                                            centered = (ayah.surahNumber == 1 && ayah.numberInSurah == 1),
+                                            wordSyncMap = ayah.wordSyncMap
                                         )
 
                                         if (showTranslit && ayah.transliteration.isNotBlank()) {
@@ -3910,10 +3917,14 @@ private fun StandaloneBismillahLine(
     onClick: (() -> Unit)? = null,
     onActiveCursorLocalY: ((Float) -> Unit)? = null
 ) {
-    val words = remember { QuranRepository.BISMILLAH_DISPLAY.split(" ") }
+    val fontStyle = LocalQuranFontStyle.current
+    val formattedBism = remember(fontStyle) {
+        QuranRepository.formatTurkishMushafArabic(QuranRepository.BISMILLAH_DISPLAY, fontStyle)
+    }
+    val words = remember(formattedBism) { formattedBism.split(" ") }
     val targetWordIdx = if (isPlaying && activeWord1Based != null) activeWord1Based - 1 else -1
 
-    val (annotated, activeWordRange) = remember(targetWordIdx, primaryText, allahRed, goldColor, ayahNumberSuffix, isSelectedOrBookmarkedBg) {
+    val (annotated, activeWordRange) = remember(words, targetWordIdx, primaryText, allahRed, goldColor, ayahNumberSuffix, isSelectedOrBookmarkedBg) {
         var range: IntRange? = null
         val str = buildAnnotatedString {
             words.forEachIndexed { idx, w ->
@@ -4097,26 +4108,30 @@ private fun SingleAyahTrackedArabicText(
     isPlaying: Boolean,
     activeWord1Based: Int?,
     cursorColor: Color,
-    centered: Boolean = false
+    centered: Boolean = false,
+    wordSyncMap: List<Int>? = null
 ) {
-    val formatted = remember(cleanArabic) { QuranRepository.formatTurkishMushafArabic(cleanArabic) }
+    val fontStyle = LocalQuranFontStyle.current
+    val formatted = remember(cleanArabic, fontStyle) { QuranRepository.formatTurkishMushafArabic(cleanArabic, fontStyle) }
     val words = remember(formatted) { formatted.trim().split(Regex("\\s+")).filter { it.isNotEmpty() } }
     val targetWord1 = if (isPlaying) activeWord1Based else null
 
-    val (annotated, activeWordRange) = remember(words, targetWord1, primaryText, goldColor, allahRed) {
+    val (annotated, activeWordRange) = remember(words, wordSyncMap, targetWord1, primaryText, goldColor, allahRed) {
         var range: IntRange? = null
-        var realWordCounter = 0
+        var realWordIndex0 = 0
         val str = buildAnnotatedString {
             words.forEach { w ->
                 val isWaqf = QuranRepository.isStandaloneWaqfToken(w)
-                if (!isWaqf) realWordCounter++
+                val qdcSlot = if (!isWaqf) QuranRepository.resolveQdcWordSlot(wordSyncMap, realWordIndex0++) else null
                 val isAllah = QuranRepository.isLafzatullahWord(w)
-                val isWordActive = !isWaqf && targetWord1 != null && realWordCounter == targetWord1
+                val isWordActive = !isWaqf && QuranRepository.matchesActiveWordSlot(qdcSlot, targetWord1)
                 val start = length
                 withStyle(SpanStyle(color = if (isAllah) allahRed else primaryText)) {
                     append(w)
                 }
-                if (isWordActive && length > start) range = start until length
+                if (isWordActive && length > start) {
+                    range = if (range == null) start until length else range!!.first until length
+                }
                 append(" ")
             }
             withStyle(SpanStyle(color = goldColor)) {
@@ -4324,6 +4339,7 @@ private fun JustifiedMushafSegmentCanvas(
 ) {
     val textMeasurer = rememberTextMeasurer(cacheSize = 256)
     val density = LocalDensity.current
+    val fontStyle = LocalQuranFontStyle.current
 
     val normalStyle = remember(mushafFont, fontSizeSp, primaryText) {
         TextStyle(
@@ -4365,6 +4381,7 @@ private fun JustifiedMushafSegmentCanvas(
 
         val layoutData = remember(
             bodyAyahs,
+            fontStyle,
             justifyFinalLineWhenFull,
             maxWidthPx,
             normalStyle,
@@ -4385,13 +4402,13 @@ private fun JustifiedMushafSegmentCanvas(
                     ayah.numberInSurah,
                     ayah.arabic
                 )
-                val turkishText = QuranRepository.formatTurkishMushafArabic(cleanText)
+                val turkishText = QuranRepository.formatTurkishMushafArabic(cleanText, fontStyle)
                 val words = turkishText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-                var realWordCounter = 0
+                var realWordIndex0 = 0
 
                 for (w in words) {
                     val isWaqf = QuranRepository.isStandaloneWaqfToken(w)
-                    if (!isWaqf) realWordCounter++
+                    val qdcSlot = if (!isWaqf) QuranRepository.resolveQdcWordSlot(ayah.wordSyncMap, realWordIndex0++) else null
                     val isAllah = QuranRepository.isLafzatullahWord(w)
                     val displayW = if (isWaqf) "\u00A0$w" else w
                     val style = when {
@@ -4405,7 +4422,7 @@ private fun JustifiedMushafSegmentCanvas(
                         MushafMeasureToken(
                             text = displayW,
                             ayahGlobalNumber = ayah.globalNumber,
-                            word1Based = if (!isWaqf) realWordCounter else null,
+                            word1Based = qdcSlot,
                             isAllah = isAllah,
                             isRosette = false,
                             attachToPrevious = isWaqf,
@@ -4447,9 +4464,10 @@ private fun JustifiedMushafSegmentCanvas(
         val paragraph = layoutData.first
         val measuredLayouts = layoutData.second
 
-        val activeToken = remember(paragraph, playingAyahGlobal, activeWord1Based) {
-            MushafJustifiedLayout.findActiveWordToken(paragraph, playingAyahGlobal, activeWord1Based)
+        val activeTokens = remember(paragraph, playingAyahGlobal, activeWord1Based) {
+            MushafJustifiedLayout.findActiveWordTokens(paragraph, playingAyahGlobal, activeWord1Based)
         }
+        val activeToken = activeTokens.firstOrNull()
         val activeLine = activeToken?.let { paragraph.lines.getOrNull(it.lineIndex) }
 
         val extraBottomPx = with(density) { 3.5.dp.toPx() }
@@ -4461,14 +4479,17 @@ private fun JustifiedMushafSegmentCanvas(
             return top to bottom
         }
 
-        val targetRect = remember(activeToken, activeLine, extraBottomPx) {
-            val tok = activeToken ?: return@remember null
+        val targetRect = remember(activeTokens, activeLine, extraBottomPx) {
+            val firstTok = activeTokens.firstOrNull() ?: return@remember null
             val ln = activeLine ?: return@remember null
+            val sameLine = activeTokens.filter { it.lineIndex == firstTok.lineIndex }
+            val leftPx = sameLine.minOf { it.leftPx }
+            val rightPx = sameLine.maxOf { it.rightPx }
             val (bandTop, bandBottom) = lineVerticalBand(ln)
             androidx.compose.ui.geometry.Rect(
-                left = tok.leftPx,
+                left = leftPx,
                 top = bandTop,
-                right = tok.rightPx.coerceAtLeast(tok.leftPx + 14f),
+                right = rightPx.coerceAtLeast(leftPx + 14f),
                 bottom = bandBottom
             )
         }
@@ -4635,7 +4656,7 @@ private fun SurahBannerHeader(
             }
             if (nameAr.isNotBlank()) {
                 Text(
-                    text = QuranRepository.formatTurkishMushafArabic(nameAr),
+                    text = QuranRepository.formatTurkishMushafArabic(nameAr, LocalQuranFontStyle.current),
                     fontFamily = mushafFont,
                     fontSize = 19.sp,
                     color = goldColor

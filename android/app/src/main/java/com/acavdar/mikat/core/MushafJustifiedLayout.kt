@@ -262,21 +262,34 @@ object MushafJustifiedLayout {
     }
 
     /**
-     * Finds the exact placed word token for the active reciting ayah and 1-based word index.
+     * Finds all placed word tokens matching the active reciting ayah and 1-based QDC word index.
+     * Supports 1-to-2 Turkish Mushaf splits (e.g. يَٓا + اَيُّهَا) and 2-to-1 merges (e.g. كُلَّمَا).
+     */
+    fun findActiveWordTokens(
+        paragraph: MushafJustifiedParagraph,
+        playingAyahGlobal: Int?,
+        activeWord1Based: Int?
+    ): List<MushafPlacedToken> {
+        if (playingAyahGlobal == null || activeWord1Based == null) return emptyList()
+        val matches = ArrayList<MushafPlacedToken>(2)
+        for (line in paragraph.lines) {
+            for (tok in line.tokens) {
+                if (tok.ayahGlobalNumber == playingAyahGlobal &&
+                    QuranRepository.matchesActiveWordSlot(tok.word1Based, activeWord1Based)
+                ) {
+                    matches.add(tok)
+                }
+            }
+        }
+        return matches
+    }
+
+    /**
+     * Finds the first placed word token for the active reciting ayah and 1-based word index.
      */
     fun findActiveWordToken(
         paragraph: MushafJustifiedParagraph,
         playingAyahGlobal: Int?,
         activeWord1Based: Int?
-    ): MushafPlacedToken? {
-        if (playingAyahGlobal == null || activeWord1Based == null) return null
-        for (line in paragraph.lines) {
-            for (tok in line.tokens) {
-                if (tok.ayahGlobalNumber == playingAyahGlobal && tok.word1Based == activeWord1Based) {
-                    return tok
-                }
-            }
-        }
-        return null
-    }
+    ): MushafPlacedToken? = findActiveWordTokens(paragraph, playingAyahGlobal, activeWord1Based).firstOrNull()
 }

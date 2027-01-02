@@ -178,7 +178,7 @@ object ShareCardGenerator {
         val cleanArabic = arabic?.takeIf { it.isNotBlank() }?.let { QuranRepository.formatTurkishMushafArabic(it) }
 
         val arabicTypeface = runCatching {
-            ResourcesCompat.getFont(context, R.font.mushaf_diyanet_abay)
+            ResourcesCompat.getFont(context, R.font.mushaf_hamdullah)
         }.getOrNull() ?: Typeface.SERIF
 
         val arabicSize = when {
@@ -325,7 +325,7 @@ object ShareCardGenerator {
         val body = buildString {
             append("✦ $badge ✦\n\n")
             if (!arabic.isNullOrBlank()) {
-                append(QuranRepository.formatTurkishMushafArabic(arabic))
+                append(QuranRepository.formatTurkishMushafArabic(arabic, QuranFontStyle.SCHEHERAZADE))
                 append("\n\n")
             }
             append("“${quote.trim()}”\n— $source\n\n$footerBrand")

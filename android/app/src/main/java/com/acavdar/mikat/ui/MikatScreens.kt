@@ -103,6 +103,8 @@ fun MikatAppRoot(
     var quranJumpAyah by remember { mutableStateOf<Int?>(null) }
     var quranReaderActive by remember { mutableStateOf(false) }
     var quranFullscreen by remember { mutableStateOf(false) }
+    var ibadetReaderActive by remember { mutableStateOf(false) }
+    var ibadetFullscreen by remember { mutableStateOf(false) }
     var showLocationDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
@@ -113,6 +115,10 @@ fun MikatAppRoot(
             quranReaderActive = false
             quranFullscreen = false
         }
+        if (currentTab != MainTab.IBADET) {
+            ibadetReaderActive = false
+            ibadetFullscreen = false
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -120,8 +126,10 @@ fun MikatAppRoot(
         showSplash = false
     }
 
-    val hideTopBar = currentTab == MainTab.KURAN && (quranReaderActive || quranFullscreen)
-    val hideBottomBar = currentTab == MainTab.KURAN && quranFullscreen
+    val hideTopBar = (currentTab == MainTab.KURAN && (quranReaderActive || quranFullscreen)) ||
+        (currentTab == MainTab.IBADET && (ibadetReaderActive || ibadetFullscreen))
+    val hideBottomBar = (currentTab == MainTab.KURAN && quranFullscreen) ||
+        (currentTab == MainTab.IBADET && ibadetFullscreen)
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -408,15 +416,57 @@ fun MikatAppRoot(
                         prefs = prefs,
                         currentPrayer = liveStatus.current.key,
                         initialSection = ibadetSection,
+                        isFullscreen = ibadetFullscreen,
+                        onFullscreenChanged = { ibadetFullscreen = it },
+                        onReaderActiveChanged = { active ->
+                            ibadetReaderActive = active
+                            if (!active) ibadetFullscreen = false
+                        },
                         onUpdatePrefs = onUpdatePrefs,
                         onHapticTick = onHapticTick,
                         onOpenQuranSurah = { surah, ayah ->
+                            ibadetReaderActive = false
+                            ibadetFullscreen = false
                             quranJumpSurah = surah
                             quranJumpAyah = ayah
                             currentTab = MainTab.KURAN
                         }
                     )
                         MainTab.TAKVIM -> TakvimTab(prefs = prefs)
+                    }
+
+                    // Sayfa büyük modda (tam ekran) veya herhangi bir sekmede tek dokunuşla Ana Sayfa'ya dönüş simgesi
+                    if (currentTab != MainTab.VAKITLER) {
+                        Surface(
+                            onClick = {
+                                onHapticTick(false)
+                                quranReaderActive = false
+                                quranFullscreen = false
+                                ibadetReaderActive = false
+                                ibadetFullscreen = false
+                                currentTab = MainTab.VAKITLER
+                            },
+                            shape = CircleShape,
+                            color = cs.surface.copy(alpha = 0.86f),
+                            border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.55f)),
+                            shadowElevation = 3.dp,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(
+                                    start = 10.dp,
+                                    bottom = if (hideTopBar) 52.dp else 10.dp
+                                )
+                                .size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Home,
+                                    contentDescription = "Ana Sayfa",
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }

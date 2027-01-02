@@ -2237,7 +2237,7 @@ private fun QuranReaderView(
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
                                     QuranFontStyle.entries.forEach { fs ->
                                         CompactMenuOption(
-                                            text = "Hat: ${fs.shortTr}",
+                                            text = "Hat: ${fs.titleTr}",
                                             selected = prefs.quranFontStyle == fs,
                                             accentColor = mushafGold,
                                             onClick = {

@@ -69,9 +69,9 @@ enum class QuranThemeMode(val titleTr: String) {
 }
 
 enum class QuranFontStyle(val titleTr: String, val shortTr: String) {
-    HAMDULLAH("Kur'an-ı Kerim Hamdullah (Diyanet)", "Diyanet Hamdullah"),
-    DIYANET_ABAY("Kur'an-ı Kerim Abay (Diyanet)", "Diyanet Abay"),
-    DIYANET_LATIF("Kur'an-ı Kerim Latif (Diyanet)", "Diyanet Latif"),
+    HAMDULLAH("Kur'an-ı Kerim Hamdullah (Diyanet)", "Hamdullah"),
+    DIYANET_ABAY("Kur'an-ı Kerim Abay (Diyanet)", "Abay"),
+    DIYANET_LATIF("Kur'an-ı Kerim Latif (Diyanet)", "Latif"),
     SCHEHERAZADE("Şehrazat Klasik Nesih", "Şehrazat")
 }
 

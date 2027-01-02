@@ -58,10 +58,23 @@ class NativeLocationManager(
         return fine || coarse
     }
 
+    fun isAnyProviderEnabled(): Boolean {
+        return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
+            locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    }
+
+    fun refreshState() {
+        if (!hasLocationPermission()) {
+            _telemetry.value = GpsTelemetry(GpsState.NO_PERMISSION, statusText = "İzin Kapalı")
+        } else if (!isAnyProviderEnabled()) {
+            _telemetry.value = GpsTelemetry(GpsState.PROVIDER_DISABLED, statusText = "Konum Kapalı")
+        }
+    }
+
     @SuppressLint("MissingPermission")
     fun start(): Boolean {
         if (!hasLocationPermission()) {
-            _telemetry.value = GpsTelemetry(GpsState.NO_PERMISSION, statusText = "İzin Gerekli")
+            _telemetry.value = GpsTelemetry(GpsState.NO_PERMISSION, statusText = "İzin Kapalı")
             return false
         }
 

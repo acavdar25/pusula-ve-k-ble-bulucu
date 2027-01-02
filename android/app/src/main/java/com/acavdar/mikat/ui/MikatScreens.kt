@@ -82,6 +82,10 @@ fun MikatAppRoot(
     kaabaDistanceKm: Double,
     solarHint: SolarQiblaHint,
     onToggleGps: () -> Unit,
+    onQiblaActiveChanged: (Boolean) -> Unit = {},
+    onRecalibrateCompass: () -> Unit = {},
+    onArVerticalModeChanged: (Boolean) -> Unit = {},
+    onOpenLocationSettings: () -> Unit = {},
     onSelectCity: (CityLocation) -> Unit,
     onPrevDay: () -> Unit,
     onNextDay: () -> Unit,
@@ -187,32 +191,34 @@ fun MikatAppRoot(
                         }
                     },
                     actions = {
+                        val isGpsGreen = gps.state == GpsState.LOCKED || gps.state == GpsState.SEARCHING
                         Surface(
                             onClick = onToggleGps,
                             shape = CircleShape,
-                            color = if (gps.state == GpsState.LOCKED) extras.alignedSoft else cs.surface,
+                            color = if (isGpsGreen) extras.alignedSoft else cs.surface,
                             border = BorderStroke(
-                                1.dp,
-                                if (gps.state == GpsState.LOCKED) extras.aligned else extras.border
+                                1.2.dp,
+                                when {
+                                    isGpsGreen -> extras.aligned
+                                    gps.state == GpsState.NO_PERMISSION || gps.state == GpsState.PROVIDER_DISABLED -> extras.warn.copy(alpha = 0.7f)
+                                    else -> extras.border
+                                }
                             )
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when (gps.state) {
-                                                GpsState.LOCKED -> extras.aligned
-                                                GpsState.SEARCHING -> extras.brass
-                                                GpsState.NO_PERMISSION, GpsState.PROVIDER_DISABLED -> extras.warn
-                                                GpsState.IDLE -> cs.onSurfaceVariant
-                                            }
-                                        )
+                                Icon(
+                                    imageVector = Icons.Rounded.MyLocation,
+                                    contentDescription = "GPS",
+                                    tint = when {
+                                        isGpsGreen -> extras.aligned
+                                        gps.state == GpsState.NO_PERMISSION || gps.state == GpsState.PROVIDER_DISABLED -> extras.warn
+                                        else -> cs.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = when (gps.state) {
@@ -222,13 +228,17 @@ fun MikatAppRoot(
                                     },
                                     fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (gps.state == GpsState.LOCKED) extras.aligned else cs.onSurface
+                                    color = if (isGpsGreen) extras.aligned else cs.onSurface
                                 )
                             }
                         }
 
                         IconButton(onClick = { showLocationDialog = true }) {
-                            Icon(Icons.Rounded.LocationOn, contentDescription = "Konum Seç", tint = extras.brass)
+                            Icon(
+                                Icons.Rounded.LocationOn,
+                                contentDescription = "Konum Seç",
+                                tint = if (isGpsGreen) extras.aligned else extras.brass
+                            )
                         }
                         IconButton(onClick = { showSettingsDialog = true }) {
                             Icon(Icons.Rounded.Settings, contentDescription = "Ayarlar")
@@ -427,6 +437,11 @@ fun MikatAppRoot(
                         kaabaDistanceKm = kaabaDistanceKm,
                         solarHint = solarHint,
                         onToggleGps = onToggleGps,
+                        onQiblaActiveChanged = onQiblaActiveChanged,
+                        onRecalibrateCompass = onRecalibrateCompass,
+                        onArVerticalModeChanged = onArVerticalModeChanged,
+                        onOpenLocationSettings = onOpenLocationSettings,
+                        onOpenLocationPicker = { showLocationDialog = true },
                         onOpenCalibration = { showCalibrationDialog = true }
                     )
                     MainTab.IBADET -> IbadetHubScreen(
@@ -1870,6 +1885,11 @@ private fun CompassTab(
     kaabaDistanceKm: Double,
     solarHint: SolarQiblaHint,
     onToggleGps: () -> Unit,
+    onQiblaActiveChanged: (Boolean) -> Unit = {},
+    onRecalibrateCompass: () -> Unit = {},
+    onArVerticalModeChanged: (Boolean) -> Unit = {},
+    onOpenLocationSettings: () -> Unit = {},
+    onOpenLocationPicker: () -> Unit = {},
     onOpenCalibration: () -> Unit
 ) {
     val extras = LocalMikatColors.current
@@ -1877,6 +1897,17 @@ private fun CompassTab(
     // 0 = Kıble, 1 = Harita, 2 = AR Kamera, 3 = Pusula
     var viewMode by remember { mutableIntStateOf(0) }
     var showSolarGuide by remember { mutableStateOf(false) }
+
+    // Sayfa açılınca GPS ve otomatik pusula kalibrasyonu başlar; sayfadan çıkınca GPS kapanır
+    DisposableEffect(Unit) {
+        onQiblaActiveChanged(true)
+        onDispose { onQiblaActiveChanged(false) }
+    }
+
+    // Yalnızca AR Kamera görünümünde dikey eksen eşlemesini zorla
+    LaunchedEffect(viewMode) {
+        onArVerticalModeChanged(viewMode == 2)
+    }
 
     val heading = compass.trueHeading
     val dir = QiblaMath.getCardinalDirection(heading)
@@ -1904,6 +1935,118 @@ private fun CompassTab(
                 ModeChip(IkraI18n.pick(cLang, "Harita", "Map"), selected = viewMode == 1, modifier = Modifier.weight(1f)) { viewMode = 1 }
                 ModeChip(IkraI18n.pick(cLang, "AR Kamera", "AR Camera"), selected = viewMode == 2, modifier = Modifier.weight(1.15f)) { viewMode = 2 }
                 ModeChip(IkraI18n.pick(cLang, "Pusula", "Compass"), selected = viewMode == 3, modifier = Modifier.weight(1f)) { viewMode = 3 }
+            }
+        }
+
+        // Konum Durumu / Kapalıysa Net Uyarı Şeridi (Kıble açısı konuma göre değişir!)
+        when (gps.state) {
+            GpsState.NO_PERMISSION, GpsState.PROVIDER_DISABLED -> {
+                val isPerm = gps.state == GpsState.NO_PERMISSION
+                Surface(
+                    shape = RoundedCornerShape(13.dp),
+                    color = extras.warnSoft,
+                    border = BorderStroke(1.1.dp, extras.warn.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.LocationOff, contentDescription = null, tint = extras.warn, modifier = Modifier.size(19.dp))
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (isPerm) "Konum izni kapalı — Kıble yanlış hesaplanabilir!"
+                                    else "Telefonun konum (GPS) servisi kapalı!",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = extras.warn
+                                )
+                                Text(
+                                    text = "Kıble açısı şu an kayıtlı '${prefs.location.name}' konumuna göre hesaplanıyor. Doğru yön için konumu açın veya GPS yoksa bulunduğunuz yeri manuel olarak doğru girin.",
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    color = cs.onSurface
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { if (isPerm) onToggleGps() else onOpenLocationSettings() },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                            ) {
+                                Text(if (isPerm) "Konum İzni Ver" else "Konumu Aç", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = onOpenLocationPicker,
+                                shape = CircleShape,
+                                border = BorderStroke(1.dp, extras.warn.copy(alpha = 0.55f)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                            ) {
+                                Text("Konumu Manuel Gir", fontSize = 11.sp, color = cs.onSurface)
+                            }
+                        }
+                    }
+                }
+            }
+            GpsState.IDLE -> {
+                Surface(
+                    onClick = onOpenLocationPicker,
+                    shape = RoundedCornerShape(12.dp),
+                    color = extras.brassSoft,
+                    border = BorderStroke(1.dp, extras.brass.copy(alpha = 0.42f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = extras.brass, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "GPS kapalı — Kıble '${prefs.location.name}' konumuna göre hesaplanıyor. GPS yoksa şehrinizi doğru girin.",
+                            fontSize = 11.sp,
+                            lineHeight = 14.5.sp,
+                            color = cs.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            GpsState.SEARCHING, GpsState.LOCKED -> {
+                Surface(
+                    shape = CircleShape,
+                    color = extras.alignedSoft,
+                    border = BorderStroke(1.dp, extras.aligned.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Rounded.MyLocation, contentDescription = null, tint = extras.aligned, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (gps.state == GpsState.LOCKED) {
+                                "Canlı konum aktif • ${prefs.location.name}${gps.accuracyMeters?.let { " (±${it}m)" } ?: ""}"
+                            } else {
+                                "Canlı konum alınıyor • ${prefs.location.name}..."
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = extras.aligned,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
 
@@ -1961,10 +2104,11 @@ private fun CompassTab(
                         color = if (isQiblaMode && guidance.aligned) extras.aligned else cs.onSurface
                     )
                     Text(
-                        text = if (isQiblaMode) guidance.sublabel
+                        text = if (compass.isAutoCalibrating) "Pusula otomatik kalibre ediliyor…"
+                        else if (isQiblaMode) guidance.sublabel
                         else "Gerçek Kuzeye sapma: %.1f°".format(Locale.US, abs(QiblaMath.signedAngleDiff(0.0, heading))),
                         fontSize = 11.5.sp,
-                        color = cs.onSurfaceVariant
+                        color = if (compass.isAutoCalibrating) extras.aligned else cs.onSurfaceVariant
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
@@ -1981,7 +2125,10 @@ private fun CompassTab(
 
         if (compass.needsCalibration || compass.magneticInterference || !compass.sensorAvailable) {
             Surface(
-                onClick = onOpenCalibration,
+                onClick = {
+                    onRecalibrateCompass()
+                    onOpenCalibration()
+                },
                 shape = RoundedCornerShape(12.dp),
                 color = extras.warnSoft,
                 border = BorderStroke(1.dp, extras.warn.copy(alpha = 0.4f))
@@ -1997,8 +2144,8 @@ private fun CompassTab(
                     Text(
                         text = when {
                             !compass.sensorAvailable -> "Manyetometre sensörü yok — Harita sekmesinden Kıble hattını görebilirsiniz."
-                            compass.magneticInterference -> "Manyetik parazit (${compass.magneticFieldMicroTesla.roundToInt()} µT / normal ~${compass.expectedFieldMicroTesla.roundToInt()} µT)! Metalden uzaklaşıp 8 çizerek kalibre edin."
-                            else -> "Pusula hassasiyeti düşük — telefonu havada 8 çizerek kalibre edin."
+                            compass.magneticInterference -> "Manyetik parazit (${compass.magneticFieldMicroTesla.roundToInt()} µT / normal ~${compass.expectedFieldMicroTesla.roundToInt()} µT)! Metalden uzaklaşıp telefonu havada 8 çizerek kalibre edin."
+                            else -> "Manyetometre hassasiyeti düşük — telefonu havada 8 çizerek kalibrasyonu tamamlayın."
                         },
                         fontSize = 11.5.sp,
                         color = extras.warn,
@@ -2043,30 +2190,30 @@ private fun CompassTab(
             textAlign = TextAlign.Center
         )
 
+        // GPS üst çubuktan yönetildiği için burada tekrar GPS butonu yok; sadece isteğe bağlı yeniden kalibre & rehber
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Button(
-                onClick = onToggleGps,
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 40.dp),
-                shape = CircleShape
+            OutlinedButton(
+                onClick = onRecalibrateCompass,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, extras.border),
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 38.dp)
             ) {
-                Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = if (gps.state == GpsState.LOCKED || gps.state == GpsState.SEARCHING) "GPS Durdur" else "Canlı GPS",
-                    fontSize = 12.5.sp,
-                    maxLines = 1
-                )
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(5.dp))
+                Text("Kalibrasyonu Yenile", fontSize = 12.sp, maxLines = 1)
             }
             OutlinedButton(
                 onClick = onOpenCalibration,
                 shape = CircleShape,
                 border = BorderStroke(1.dp, extras.border),
-                modifier = Modifier.defaultMinSize(minHeight = 40.dp)
+                modifier = Modifier.defaultMinSize(minHeight = 38.dp)
             ) {
-                Text("Kalibrasyon", fontSize = 12.5.sp, maxLines = 1)
+                Icon(Icons.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.size(15.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Rehber", fontSize = 12.sp, maxLines = 1)
             }
         }
 

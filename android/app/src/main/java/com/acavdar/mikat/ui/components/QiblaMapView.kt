@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.view.MotionEvent
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.Mosque
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SatelliteAlt
@@ -22,7 +24,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,15 +37,46 @@ import com.acavdar.mikat.ui.theme.LocalMikatColors
 import java.util.Locale
 import kotlin.math.roundToInt
 
+private data class NearestMosqueInfo(
+    val name: String,
+    val lat: Double,
+    val lng: Double,
+    val distanceMeters: Int
+)
+
+private fun launchTurnByTurnDirections(context: android.content.Context, destLat: Double, destLng: Double, label: String) {
+    val navUri = Uri.parse(
+        String.format(Locale.US, "google.navigation:q=%.6f,%.6f&mode=w", destLat, destLng)
+    )
+    val navIntent = Intent(Intent.ACTION_VIEW, navUri).apply {
+        setPackage("com.google.android.apps.maps")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val launchedNav = runCatching { context.startActivity(navIntent); true }.getOrDefault(false)
+    if (!launchedNav) {
+        val encodedLabel = Uri.encode(label.ifBlank { "Cami" })
+        val geoUri = Uri.parse(
+            String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", destLat, destLng, destLat, destLng, encodedLabel)
+        )
+        val geoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val launchedGeo = runCatching { context.startActivity(geoIntent); true }.getOrDefault(false)
+        if (!launchedGeo) {
+            val webUri = Uri.parse(
+                String.format(Locale.US, "https://www.google.com/maps/dir/?api=1&destination=%.6f,%.6f", destLat, destLng)
+            )
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
+}
+
 /**
  * Bulunduğunuz noktadan Kâbe'ye uzanan gerçek büyük daire (great-circle) Kıble hattını
- * uydu/sokak haritası üzerinde çizen ve 1.5 km içindeki camileri işaretleyen harita görünümü.
- *
- * Düzeltmeler (v3.0.0):
- * - WebView'a açık MATCH_PARENT LayoutParams verilerek 0px yükseklik çökmesi önlendi.
- * - Leaflet doğrudan file:///android_asset/ üzerinden yüklendi (dev inline script hatası yok).
- * - tileLayer crossOrigin kaldırıldı + 3 kademeli harita karosu yedeği (Esri -> Google -> CartoDB/OSM).
- * - map.invalidateSize() + ResizeObserver ile tüm ekran boyutlarında anında çizim garantisi.
+ * uydu/sokak haritası üzerinde çizen, en yakın camiyi özel olarak vurgulayan ve
+ * işaretli bir camiye dokunulduğunda doğrudan yol tarifi (navigasyon) başlatan harita görünümü.
  */
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -56,18 +92,36 @@ fun QiblaMapSection(
     val cs = MaterialTheme.colorScheme
     var satelliteMode by remember { mutableStateOf(true) }
     var reloadNonce by remember { mutableIntStateOf(0) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var nearestMosque by remember { mutableStateOf<NearestMosqueInfo?>(null) }
 
-    val mapKey = remember(lat, lng, satelliteMode, reloadNonce) {
-        String.format(Locale.US, "%.4f_%.4f_%b_%d", lat, lng, satelliteMode, reloadNonce)
-    }
-
-    val mapHtml = remember(mapKey) {
+    val initialHtml = remember(reloadNonce) {
         buildQiblaLeafletHtml(
             lat = lat,
             lng = lng,
             qiblaBearing = qiblaBearing,
             satellite = satelliteMode
         )
+    }
+
+    // Harita tipini (Uydu <-> Sokak) WebView'ı sıfırlamadan Leaflet katmanı üzerinden ANINDA değiştir
+    LaunchedEffect(satelliteMode, webViewRef) {
+        webViewRef?.evaluateJavascript(
+            "if (window.setMapMode) window.setMapMode(${if (satelliteMode) "true" else "false"});",
+            null
+        )
+    }
+
+    // Canlı GPS konumu değiştiğinde haritayı karartmadan yeni konuma ve Kıble hattına güncelle
+    LaunchedEffect(lat, lng, qiblaBearing, webViewRef) {
+        val js = String.format(
+            Locale.US,
+            "if (window.updateQiblaLocation) window.updateQiblaLocation(%.6f, %.6f, %.1f);",
+            lat,
+            lng,
+            qiblaBearing
+        )
+        webViewRef?.evaluateJavascript(js, null)
     }
 
     Column(
@@ -79,7 +133,7 @@ fun QiblaMapSection(
             border = BorderStroke(1.dp, extras.border),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(360.dp)
+                .height(355.dp)
                 .clip(RoundedCornerShape(16.dp))
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -90,7 +144,38 @@ fun QiblaMapSection(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
-                            webViewClient = WebViewClient()
+                            addJavascriptInterface(
+                                object {
+                                    @JavascriptInterface
+                                    fun openDirections(destLat: Double, destLng: Double, label: String) {
+                                        post {
+                                            launchTurnByTurnDirections(ctx, destLat, destLng, label)
+                                        }
+                                    }
+
+                                    @JavascriptInterface
+                                    fun onNearestMosqueFound(destLat: Double, destLng: Double, label: String, distMeters: Int) {
+                                        post {
+                                            nearestMosque = NearestMosqueInfo(
+                                                name = label.ifBlank { "En Yakın Cami" },
+                                                lat = destLat,
+                                                lng = destLng,
+                                                distanceMeters = distMeters.coerceAtLeast(1)
+                                            )
+                                        }
+                                    }
+                                },
+                                "AndroidMapBridge"
+                            )
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    super.onPageFinished(view, url)
+                                    view?.evaluateJavascript(
+                                        "if (window.setMapMode) window.setMapMode(${if (satelliteMode) "true" else "false"});",
+                                        null
+                                    )
+                                }
+                            }
                             webChromeClient = WebChromeClient()
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
@@ -111,14 +196,16 @@ fun QiblaMapSection(
                                 }
                                 false
                             }
-                            tag = mapKey
-                            loadDataWithBaseURL("file:///android_asset/", mapHtml, "text/html", "UTF-8", null)
+                            tag = reloadNonce
+                            loadDataWithBaseURL("file:///android_asset/", initialHtml, "text/html", "UTF-8", null)
+                            webViewRef = this
                         }
                     },
                     update = { webView ->
-                        if (webView.tag != mapKey) {
-                            webView.tag = mapKey
-                            webView.loadDataWithBaseURL("file:///android_asset/", mapHtml, "text/html", "UTF-8", null)
+                        webViewRef = webView
+                        if (webView.tag != reloadNonce) {
+                            webView.tag = reloadNonce
+                            webView.loadDataWithBaseURL("file:///android_asset/", initialHtml, "text/html", "UTF-8", null)
                         }
                     },
                     modifier = Modifier.fillMaxSize()
@@ -133,6 +220,75 @@ fun QiblaMapSection(
                         .padding(8.dp)
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Haritayı Yenile", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        // En Yakın Cami Özel Vurgu & Tek Dokunuşla Yol Tarifi Kartı
+        nearestMosque?.let { nm ->
+            val walkMin = (nm.distanceMeters / 75.0).roundToInt().coerceAtLeast(1)
+            val distLabel = if (nm.distanceMeters >= 1000) {
+                String.format(Locale("tr", "TR"), "%.1f km", nm.distanceMeters / 1000.0)
+            } else {
+                "${nm.distanceMeters} m"
+            }
+            Surface(
+                onClick = { launchTurnByTurnDirections(context, nm.lat, nm.lng, nm.name) },
+                shape = RoundedCornerShape(15.dp),
+                color = extras.alignedSoft,
+                border = BorderStroke(1.3.dp, extras.aligned),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = extras.aligned,
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Mosque, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = "EN YAKIN CAMİ",
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.7.sp,
+                            color = extras.aligned
+                        )
+                        Text(
+                            text = nm.name,
+                            fontFamily = FontFamily.Serif,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "~$distLabel • Yürüyerek ~$walkMin dk",
+                            fontSize = 11.5.sp,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = extras.aligned
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                        ) {
+                            Icon(Icons.Rounded.Directions, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Text("Yol Tarifi", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
         }
@@ -160,11 +316,16 @@ fun QiblaMapSection(
 
             Button(
                 onClick = {
-                    val uri = Uri.parse(
-                        String.format(Locale.US, "geo:%.5f,%.5f?q=cami", lat, lng)
-                    )
-                    val intent = Intent(Intent.ACTION_VIEW, uri)
-                    runCatching { context.startActivity(intent) }
+                    val nm = nearestMosque
+                    if (nm != null) {
+                        launchTurnByTurnDirections(context, nm.lat, nm.lng, nm.name)
+                    } else {
+                        val uri = Uri.parse(
+                            String.format(Locale.US, "geo:%.5f,%.5f?q=cami", lat, lng)
+                        )
+                        val intent = Intent(Intent.ACTION_VIEW, uri)
+                        runCatching { context.startActivity(intent) }
+                    }
                 },
                 shape = CircleShape,
                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 40.dp)
@@ -172,7 +333,7 @@ fun QiblaMapSection(
                 Icon(Icons.Rounded.Mosque, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    text = "Yakındaki Camiler",
+                    text = if (nearestMosque != null) "En Yakına Git" else "Yakındaki Camiler",
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -185,7 +346,7 @@ fun QiblaMapSection(
             color = extras.brassSoft
         ) {
             Text(
-                text = "Altın çizgi bulunduğunuz noktadan Kâbe’ye (%.2f° • %,d km) giden WGS-84 büyük daire hattını gösterir. Pusuladan emin olmak için evinizin/sokağınızın duvarlarını çizgiyle karşılaştırabilirsiniz."
+                text = "Altın çizgi bulunduğunuz noktadan Kâbe’ye (%.2f° • %,d km) giden WGS-84 büyük daire hattını gösterir. En yakın cami altın halkayla vurgulanır; herhangi bir camiye dokunduğunuzda yol tarifi açılır."
                     .format(Locale("tr", "TR"), qiblaBearing, kaabaDistanceKm.roundToInt()),
                 fontSize = 12.sp,
                 color = cs.onSurface,
@@ -206,16 +367,6 @@ private fun buildQiblaLeafletHtml(
     val brgS = String.format(Locale.US, "%.1f", qiblaBearing)
     val kLat = String.format(Locale.US, "%.6f", QiblaMath.KAABA_LAT)
     val kLng = String.format(Locale.US, "%.6f", QiblaMath.KAABA_LNG)
-    val primaryUrl = if (satellite) {
-        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-    } else {
-        "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png"
-    }
-    val fallbackUrl = if (satellite) {
-        "https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}"
-    } else {
-        "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-    }
 
     return """
 <!DOCTYPE html>
@@ -244,20 +395,50 @@ private fun buildQiblaLeafletHtml(
         statusEl.textContent = 'Harita kütüphanesi yüklenemedi.';
         return;
       }
-      var lat1 = $latS, lng1 = $lngS;
+      var lat1 = $latS, lng1 = $lngS, curBrg = '$brgS';
       var lat2 = $kLat, lng2 = $kLng;
       var map = L.map('map', { zoomControl: true, attributionControl: false }).setView([lat1, lng1], 17);
 
-      var primary = L.tileLayer('$primaryUrl', { maxZoom: 19 }).addTo(map);
-      var errorCount = 0;
-      var switched = false;
-      primary.on('tileerror', function() {
-        errorCount++;
-        if (!switched && errorCount >= 2) {
-          switched = true;
-          L.tileLayer('$fallbackUrl', { maxZoom: 19 }).addTo(map);
+      var satSources = [
+        { url: 'https://mt{s}.google.com/vt/lyrs=y&hl=tr&x={x}&y={y}&z={z}', opts: { subdomains: '0123', maxZoom: 20 } },
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', opts: { maxZoom: 19 } }
+      ];
+      var streetSources = [
+        { url: 'https://mt{s}.google.com/vt/lyrs=m&hl=tr&x={x}&y={y}&z={z}', opts: { subdomains: '0123', maxZoom: 20 } },
+        { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', opts: { maxZoom: 19 } },
+        { url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png', opts: { subdomains: 'abcd', maxZoom: 19 } }
+      ];
+
+      var activeBaseLayer = null;
+      var currentIsSat = ${if (satellite) "true" else "false"};
+
+      function attachResilientLayer(sources, idx) {
+        if (idx >= sources.length) return;
+        if (activeBaseLayer) {
+          map.removeLayer(activeBaseLayer);
         }
-      });
+        var src = sources[idx];
+        var layer = L.tileLayer(src.url, src.opts);
+        var errs = 0;
+        var fellBack = false;
+        layer.on('tileerror', function() {
+          errs++;
+          if (!fellBack && errs >= 3 && idx + 1 < sources.length) {
+            fellBack = true;
+            attachResilientLayer(sources, idx + 1);
+          }
+        });
+        layer.addTo(map);
+        layer.bringToBack();
+        activeBaseLayer = layer;
+      }
+
+      window.setMapMode = function(isSat) {
+        currentIsSat = !!isSat;
+        document.getElementById('map').style.background = currentIsSat ? '#153d34' : '#e8eceb';
+        attachResilientLayer(currentIsSat ? satSources : streetSources, 0);
+        setTimeout(function() { map.invalidateSize(); }, 80);
+      };
 
       function geodesicPoints(aLat, aLng, bLat, bLng, steps) {
         var D = Math.PI / 180, R = 180 / Math.PI;
@@ -278,44 +459,133 @@ private fun buildQiblaLeafletHtml(
       }
 
       var linePts = geodesicPoints(lat1, lng1, lat2, lng2, 72);
-      L.polyline(linePts, { color: '#103b31', weight: 7, opacity: 0.48 }).addTo(map);
-      L.polyline(linePts, { color: '#f3d078', weight: 4, opacity: 0.98 }).addTo(map);
+      var lineShadow = L.polyline(linePts, { color: '#103b31', weight: 7, opacity: 0.48 }).addTo(map);
+      var lineGold = L.polyline(linePts, { color: '#f3d078', weight: 4, opacity: 0.98 }).addTo(map);
 
-      L.circleMarker([lat1, lng1], { radius: 8, color: '#ffffff', fillColor: '#0f6b50', fillOpacity: 1, weight: 2.5 })
+      var userMarker = L.circleMarker([lat1, lng1], { radius: 8, color: '#ffffff', fillColor: '#0f6b50', fillOpacity: 1, weight: 2.5 })
         .addTo(map).bindPopup('<b>Konumunuz</b>');
       L.circleMarker([lat2, lng2], { radius: 8, color: '#f3d078', fillColor: '#181b1a', fillOpacity: 1, weight: 2.5 })
         .addTo(map).bindPopup('<b>Kâbe-i Muazzama</b>');
 
+      var mosqueLayer = L.layerGroup().addTo(map);
+      var lastMosqueLat = null, lastMosqueLng = null;
+
+      function fetchMosques(cLat, cLng) {
+        if (lastMosqueLat !== null && Math.hypot(cLat - lastMosqueLat, cLng - lastMosqueLng) < 0.0015) return;
+        lastMosqueLat = cLat;
+        lastMosqueLng = cLng;
+        var query = '[out:json][timeout:8];(' +
+          'node["amenity"="place_of_worship"]["religion"="muslim"](around:2500,' + cLat + ',' + cLng + ');' +
+          'way["amenity"="place_of_worship"]["religion"="muslim"](around:2500,' + cLat + ',' + cLng + ');' +
+          'node["building"="mosque"](around:2500,' + cLat + ',' + cLng + ');' +
+          'way["building"="mosque"](around:2500,' + cLat + ',' + cLng + ');' +
+          ');out center 30;';
+        fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query))
+          .then(function(r) { return r.json(); })
+          .then(function(data) {
+            mosqueLayer.clearLayers();
+            var els = data.elements || [];
+            var found = [];
+            var seen = {};
+            for (var i = 0; i < els.length; i++) {
+              var el = els[i];
+              var mLat = el.lat || (el.center && el.center.lat);
+              var mLng = el.lon || (el.center && el.center.lon);
+              if (!mLat || !mLng) continue;
+              var dedupKey = mLat.toFixed(4) + '_' + mLng.toFixed(4);
+              if (seen[dedupKey]) continue;
+              seen[dedupKey] = true;
+              var name = (el.tags && (el.tags.name || el.tags['name:tr'])) ? (el.tags.name || el.tags['name:tr']) : 'Cami';
+              var dLat = (mLat - cLat) * 111320;
+              var dLng = (mLng - cLng) * 111320 * Math.cos(cLat * Math.PI / 180);
+              var distM = Math.max(1, Math.round(Math.hypot(dLat, dLng)));
+              found.push({ lat: mLat, lng: mLng, name: name, distM: distM });
+            }
+            found.sort(function(a, b) { return a.distM - b.distM; });
+
+            function fmtDist(m) {
+              return m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : m + ' m';
+            }
+
+            if (found.length > 0) {
+              var nearest = found[0];
+              if (window.AndroidMapBridge && window.AndroidMapBridge.onNearestMosqueFound) {
+                window.AndroidMapBridge.onNearestMosqueFound(nearest.lat, nearest.lng, nearest.name, nearest.distM);
+              }
+              // En yakın camiye yönlendiren kesikli zümrüt rehber çizgisi
+              L.polyline([[cLat, cLng], [nearest.lat, nearest.lng]], {
+                color: '#10b981',
+                weight: 3.2,
+                opacity: 0.9,
+                dashArray: '7, 7'
+              }).addTo(mosqueLayer);
+            }
+
+            for (var j = found.length - 1; j >= 0; j--) {
+              (function(item, isNearest) {
+                if (isNearest) {
+                  // Altın parlayan dış halka
+                  L.circleMarker([item.lat, item.lng], {
+                    radius: 17,
+                    color: '#f3d078',
+                    fillColor: '#f3d078',
+                    fillOpacity: 0.28,
+                    weight: 2.2
+                  }).addTo(mosqueLayer);
+                }
+                var mk = L.circleMarker([item.lat, item.lng], {
+                  radius: isNearest ? 10.5 : 8,
+                  color: isNearest ? '#f3d078' : '#ffffff',
+                  fillColor: isNearest ? '#0f8a5f' : '#2ea06f',
+                  fillOpacity: 0.98,
+                  weight: isNearest ? 3 : 2
+                }).addTo(mosqueLayer);
+
+                if (isNearest) {
+                  mk.bindTooltip('★ ' + item.name + ' • ' + fmtDist(item.distM), {
+                    permanent: true,
+                    direction: 'top',
+                    offset: [0, -12]
+                  });
+                } else {
+                  mk.bindPopup('<b>' + item.name + '</b><br/>~' + fmtDist(item.distM) + ' • Yol tarifi açılıyor...');
+                }
+                mk.on('click', function() {
+                  if (window.AndroidMapBridge && window.AndroidMapBridge.openDirections) {
+                    window.AndroidMapBridge.openDirections(item.lat, item.lng, item.name);
+                  }
+                });
+              })(found[j], j === 0);
+            }
+
+            statusEl.textContent = found.length > 0
+              ? 'En yakın: ' + found[0].name + ' (' + fmtDist(found[0].distM) + ') • Dokun = Yol Tarifi'
+              : 'Kıble hattı (' + curBrg + '°) çizildi • Altın çizgi Kâbe yönüdür';
+          })
+          .catch(function() {
+            statusEl.textContent = 'Kıble hattı (' + curBrg + '°) çizildi • Altın çizgi Kâbe yönüdür';
+          });
+      }
+
+      window.updateQiblaLocation = function(nLat, nLng, nBrg) {
+        if (Math.hypot(nLat - lat1, nLng - lng1) < 0.00005) return;
+        lat1 = nLat;
+        lng1 = nLng;
+        curBrg = nBrg.toFixed(1);
+        var pts = geodesicPoints(lat1, lng1, lat2, lng2, 72);
+        lineShadow.setLatLngs(pts);
+        lineGold.setLatLngs(pts);
+        userMarker.setLatLng([lat1, lng1]);
+        map.panTo([lat1, lng1]);
+        statusEl.textContent = 'Kıble hattı (' + curBrg + '°) güncellendi';
+        fetchMosques(lat1, lng1);
+      };
+
+      window.setMapMode(currentIsSat);
       setTimeout(function() { map.invalidateSize(); }, 200);
       setTimeout(function() { map.invalidateSize(); }, 700);
       window.addEventListener('resize', function() { map.invalidateSize(); });
-
-      var query = '[out:json][timeout:6];(node["amenity"="place_of_worship"]["religion"="muslim"](around:1800,' + lat1 + ',' + lng1 + ');way["amenity"="place_of_worship"]["religion"="muslim"](around:1800,' + lat1 + ',' + lng1 + '););out center 20;';
-      fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query))
-        .then(function(r) { return r.json(); })
-        .then(function(data) {
-          var els = data.elements || [];
-          var count = 0;
-          for (var i = 0; i < els.length; i++) {
-            var el = els[i];
-            var mLat = el.lat || (el.center && el.center.lat);
-            var mLng = el.lon || (el.center && el.center.lon);
-            if (!mLat || !mLng) continue;
-            count++;
-            var name = (el.tags && el.tags.name) ? el.tags.name : 'Cami';
-            var dLat = (mLat - lat1) * 111320;
-            var dLng = (mLng - lng1) * 111320 * Math.cos(lat1 * Math.PI / 180);
-            var distM = Math.round(Math.hypot(dLat, dLng));
-            L.circleMarker([mLat, mLng], { radius: 6.5, color: '#ffffff', fillColor: '#2ea06f', fillOpacity: 0.96, weight: 2 })
-              .addTo(map).bindPopup('<b>' + name + '</b><br/>~' + distM + ' m');
-          }
-          statusEl.textContent = count > 0
-            ? 'Kıble hattı ($brgS°) • ' + count + ' yakın cami işaretlendi'
-            : 'Kıble hattı ($brgS°) çizildi • Altın çizgi Kâbe yönüdür';
-        })
-        .catch(function() {
-          statusEl.textContent = 'Kıble hattı ($brgS°) çizildi • Altın çizgi Kâbe yönüdür';
-        });
+      fetchMosques(lat1, lng1);
     } catch (err) {
       statusEl.textContent = 'Harita hatası: ' + err.message;
     }

@@ -44,6 +44,8 @@ class MainActivity : ComponentActivity() {
     private val prefsFlow = MutableStateFlow(AppPreferences())
     private var lastSyncedCoord: Pair<Double, Double>? = null
     private var wasAligned = false
+    private var isOnQiblaTab = false
+    private var askedQiblaPermissionOnce = false
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -52,6 +54,8 @@ class MainActivity : ComponentActivity() {
             result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
             locationManager.start()
+        } else {
+            locationManager.refreshState()
         }
         requestNotificationPermissionIfNeeded()
     }
@@ -97,18 +101,7 @@ class MainActivity : ComponentActivity() {
 
         PrayerAlarmScheduler.scheduleAlarms(this, initialPrefs)
         IkraPrayerWidgetProvider.updateAllWidgets(this)
-
-        if (locationManager.hasLocationPermission()) {
-            locationManager.start()
-            requestNotificationPermissionIfNeeded()
-        } else {
-            locationPermissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION
-                )
-            )
-        }
+        requestNotificationPermissionIfNeeded()
 
         setContent {
             val prefs by prefsFlow.collectAsState()
@@ -230,15 +223,54 @@ class MainActivity : ComponentActivity() {
                     onToggleGps = {
                         if (gps.state == GpsState.LOCKED || gps.state == GpsState.SEARCHING) {
                             locationManager.stop()
-                        } else if (locationManager.hasLocationPermission()) {
-                            locationManager.start()
-                        } else {
+                        } else if (!locationManager.hasLocationPermission()) {
                             locationPermissionLauncher.launch(
                                 arrayOf(
                                     Manifest.permission.ACCESS_FINE_LOCATION,
                                     Manifest.permission.ACCESS_COARSE_LOCATION
                                 )
                             )
+                        } else if (!locationManager.isAnyProviderEnabled()) {
+                            runCatching {
+                                startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                            }
+                            locationManager.refreshState()
+                        } else {
+                            locationManager.start()
+                        }
+                    },
+                    onQiblaActiveChanged = { active ->
+                        isOnQiblaTab = active
+                        if (active) {
+                            compassManager.recalibrate()
+                            if (locationManager.hasLocationPermission()) {
+                                locationManager.start()
+                            } else {
+                                locationManager.refreshState()
+                                if (!askedQiblaPermissionOnce) {
+                                    askedQiblaPermissionOnce = true
+                                    locationPermissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
+                                    )
+                                }
+                            }
+                        } else {
+                            compassManager.setArVerticalMode(false)
+                            locationManager.stop()
+                        }
+                    },
+                    onRecalibrateCompass = {
+                        compassManager.recalibrate()
+                    },
+                    onArVerticalModeChanged = { isAr ->
+                        compassManager.setArVerticalMode(isAr)
+                    },
+                    onOpenLocationSettings = {
+                        runCatching {
+                            startActivity(android.content.Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS))
                         }
                     },
                     onSelectCity = { city ->
@@ -381,7 +413,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        compassManager.start()
+        if (isOnQiblaTab) {
+            compassManager.recalibrate()
+            if (locationManager.hasLocationPermission()) {
+                locationManager.start()
+            } else {
+                locationManager.refreshState()
+            }
+        } else {
+            compassManager.start()
+        }
         PrayerAlarmScheduler.scheduleAlarms(this, prefsFlow.value)
         IkraPrayerWidgetProvider.updateAllWidgets(this)
     }
@@ -389,6 +430,9 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         compassManager.stop()
+        if (isOnQiblaTab) {
+            locationManager.stop()
+        }
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {

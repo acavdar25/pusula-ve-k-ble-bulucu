@@ -468,7 +468,49 @@ class MikatCoreTest {
         assertNull(QuranRepository.secdeInfoFor(1, 1))
         assertNull(QuranRepository.secdeInfoFor(29, 2))
     }
+
+    @Test
+    fun knuthPlassLineBreakingBalancesGapsWithoutOverlap() {
+        // maxWidth = 500, baseSpace = 16 -> widths: [150, 150, 170, 110, 110, 110, 110] (total 910px)
+        // Greedy with strict 16px space: 150 + 16 + 150 + 16 + 170 = 502 > 500 -> breaks after 2 words,
+        // leaving a 200px monster river gap on line 1!
+        // Knuth-Plass gently compresses line 1 to 15px gaps (470 + 30 = 500) and line 2 to 20px gaps!
+        val widths = listOf(150f, 150f, 170f, 110f, 110f, 110f, 110f)
+        val tokens = widths.mapIndexed { idx, w ->
+            MushafMeasureToken(
+                text = "w$idx",
+                ayahGlobalNumber = 1,
+                word1Based = idx + 1,
+                isAllah = false,
+                isRosette = false,
+                attachToPrevious = false,
+                widthPx = w,
+                heightPx = 48f,
+                baselinePx = 36f
+            )
+        }
+        val paragraph = MushafJustifiedLayout.packJustifiedRtlLines(
+            tokens = tokens,
+            maxWidthPx = 500f,
+            baseSpacePx = 16f,
+            minLineHeightPx = 72f,
+            justifyFinalLineWhenFull = true
+        )
+        assertEquals(2, paragraph.lines.size)
+        for (line in paragraph.lines) {
+            assertEquals(500f, line.tokens.first().rightPx, 0.01f)
+            if (line.isJustified) {
+                assertEquals(0f, line.tokens.last().leftPx, 0.01f)
+            }
+            for (k in 0 until line.tokens.lastIndex) {
+                val gap = line.tokens[k].leftPx - line.tokens[k + 1].rightPx
+                assertTrue("Gap must never collapse/overlap (got $gap)", gap >= 12f)
+                assertTrue("Knuth-Plass must avoid extreme river gaps (got $gap)", gap <= 30f)
+            }
+        }
+    }
 }
+
 
 
 

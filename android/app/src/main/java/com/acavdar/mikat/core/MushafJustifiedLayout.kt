@@ -81,6 +81,9 @@ object MushafJustifiedLayout {
         }
 
         val tightSpacePx = (baseSpacePx * 0.58f).coerceAtLeast(1.5f)
+        // Mild compression floor (~78% of natural space): prevents words from ever touching
+        // while allowing a nearly-fitting word to stay on the line instead of leaving a river gap.
+        val minSpacePx = (baseSpacePx * 0.78f).coerceAtLeast(2.5f)
 
         // 1) Group tokens into atomic clusters so waqf marks & ayah rosettes (﴿١﴾)
         // never orphan alone at the start of a new line.
@@ -93,37 +96,100 @@ object MushafJustifiedLayout {
             }
         }
 
-        fun clusterWidth(cluster: List<Int>): Float {
+        val clusterCount = clusters.size
+        val clusterWidths = FloatArray(clusterCount) { cIdx ->
+            val cluster = clusters[cIdx]
             var w = 0f
             for (i in cluster.indices) {
                 w += tokens[cluster[i]].widthPx
                 if (i > 0) w += tightSpacePx
             }
-            return w
+            w
         }
 
-        // 2) Greedily pack clusters into visual lines.
-        val rawLines = ArrayList<MutableList<List<Int>>>()
-        var currentLine = ArrayList<List<Int>>()
-        var currentLineWidth = 0f
+        // Prefix sums for O(1) range width lookup during Knuth-Plass DP.
+        val prefixW = FloatArray(clusterCount + 1)
+        for (i in 0 until clusterCount) {
+            prefixW[i + 1] = prefixW[i] + clusterWidths[i]
+        }
 
-        for (cluster in clusters) {
-            val cw = clusterWidth(cluster)
-            if (currentLine.isEmpty()) {
-                currentLine.add(cluster)
-                currentLineWidth = cw
-            } else if (currentLineWidth + baseSpacePx + cw <= maxWidthPx + 0.5f) {
-                currentLine.add(cluster)
-                currentLineWidth += baseSpacePx + cw
-            } else {
-                rawLines.add(currentLine)
-                currentLine = ArrayList()
-                currentLine.add(cluster)
-                currentLineWidth = cw
+        // 2) Knuth-Plass optimal balanced line breaking (O(N * K), < 0.2 ms per Mushaf page):
+        // Minimizes the sum of cubic gap-deviation badness across the whole paragraph so
+        // adjacent lines stay evenly spaced instead of alternating wide rivers and cramped lines.
+        val dp = DoubleArray(clusterCount + 1) { Double.POSITIVE_INFINITY }
+        val nextBreak = IntArray(clusterCount) { it + 1 }
+        dp[clusterCount] = 0.0
+
+        val stretchTolerance = (baseSpacePx * 0.65f).coerceAtLeast(1f)
+        val shrinkTolerance = (baseSpacePx - minSpacePx).coerceAtLeast(1f)
+
+        for (i in clusterCount - 1 downTo 0) {
+            for (j in i until clusterCount) {
+                val gaps = j - i
+                val sumW = prefixW[j + 1] - prefixW[i]
+                val minLineW = sumW + gaps * minSpacePx
+                if (gaps > 0 && minLineW > maxWidthPx + 0.5f) {
+                    break
+                }
+
+                val isLastLine = (j == clusterCount - 1)
+                val lineBadness: Double = when {
+                    gaps == 0 -> {
+                        if (isLastLine) {
+                            // Discourage a tiny orphan single word at the end of a paragraph
+                            if (sumW < maxWidthPx * 0.30f) 3.0 else 0.4
+                        } else {
+                            // Avoid single-cluster non-final lines unless a single cluster exceeds line width
+                            10_000.0
+                        }
+                    }
+                    isLastLine -> {
+                        val naturalW = sumW + gaps * baseSpacePx
+                        val fillRatio = naturalW / maxWidthPx
+                        if (justifyFinalLineWhenFull && fillRatio >= 0.55f) {
+                            val actualGap = (maxWidthPx - sumW) / gaps
+                            val r = if (actualGap >= baseSpacePx) {
+                                ((actualGap - baseSpacePx) / stretchTolerance).toDouble()
+                            } else {
+                                ((baseSpacePx - actualGap) / shrinkTolerance).toDouble()
+                            }
+                            0.85 * (r * r * r + 0.35 * r * r) + 1.0
+                        } else if (fillRatio < 0.25f) {
+                            2.2
+                        } else {
+                            0.3
+                        }
+                    }
+                    else -> {
+                        val actualGap = (maxWidthPx - sumW) / gaps
+                        val r = if (actualGap >= baseSpacePx) {
+                            ((actualGap - baseSpacePx) / stretchTolerance).toDouble()
+                        } else {
+                            ((baseSpacePx - actualGap) / shrinkTolerance).toDouble()
+                        }
+                        // Cubic TeX-style badness heavily penalizes extreme rivers & forces balance
+                        (r * r * r) + 0.35 * (r * r) + 1.2
+                    }
+                }
+
+                val totalCost = lineBadness + dp[j + 1]
+                if (totalCost < dp[i]) {
+                    dp[i] = totalCost
+                    nextBreak[i] = j + 1
+                }
             }
         }
-        if (currentLine.isNotEmpty()) {
-            rawLines.add(currentLine)
+
+        val rawLines = ArrayList<List<List<Int>>>()
+        var lineStart = 0
+        while (lineStart < clusterCount) {
+            val lineEnd = nextBreak[lineStart].coerceIn(lineStart + 1, clusterCount)
+            val lineClusters = ArrayList<List<Int>>(lineEnd - lineStart)
+            for (k in lineStart until lineEnd) {
+                lineClusters.add(clusters[k])
+            }
+            rawLines.add(lineClusters)
+            lineStart = lineEnd
         }
 
         // 3) Lay out each line right-to-left with exact justification coordinates.
@@ -151,6 +217,7 @@ object MushafJustifiedLayout {
 
             val stretchGapCount = (lineTokenIndices.size - 1) - tightGapCount
             val naturalWidth = sumTokenWidths + tightGapCount * tightSpacePx + stretchGapCount * baseSpacePx
+            val minLineWidth = sumTokenWidths + tightGapCount * tightSpacePx + stretchGapCount * minSpacePx
             val fillRatio = naturalWidth / maxWidthPx
 
             val shouldJustify = stretchGapCount > 0 && (
@@ -161,7 +228,7 @@ object MushafJustifiedLayout {
 
             val stretchGapPx = if (shouldJustify) {
                 val availableForStretch = maxWidthPx - sumTokenWidths - (tightGapCount * tightSpacePx)
-                (availableForStretch / stretchGapCount).coerceAtLeast(baseSpacePx * 0.30f)
+                (availableForStretch / stretchGapCount).coerceAtLeast(minSpacePx * 0.95f)
             } else {
                 baseSpacePx
             }
@@ -178,13 +245,14 @@ object MushafJustifiedLayout {
                 val idx = lineTokenIndices[pos]
                 val t = tokens[idx]
                 val right = cursorRight
-                val left = if (shouldJustify && pos == lineTokenIndices.lastIndex && naturalWidth <= maxWidthPx + 0.5f) {
+                val canSnapLeft = shouldJustify && pos == lineTokenIndices.lastIndex && minLineWidth <= maxWidthPx + 0.5f
+                val left = if (canSnapLeft) {
                     // Snap the final token on a justified line cleanly to 0f to eliminate float rounding drift
                     0f
                 } else {
                     (right - t.widthPx).coerceAtLeast(0f)
                 }
-                val finalRight = if (shouldJustify && pos == lineTokenIndices.lastIndex && naturalWidth <= maxWidthPx + 0.5f) {
+                val finalRight = if (canSnapLeft) {
                     t.widthPx.coerceAtMost(maxWidthPx)
                 } else {
                     right

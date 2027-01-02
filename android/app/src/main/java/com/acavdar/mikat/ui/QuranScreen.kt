@@ -36,6 +36,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -2948,6 +2950,8 @@ private fun SingleScreenMushafPage(
     onFontChange: (Int) -> Unit
 ) {
     val segments = remember(pageGroup.ayahs) { buildSurahSegments(pageGroup.ayahs, surahMap) }
+    val pageSecdeAyahs = remember(pageGroup.ayahs) { QuranRepository.secdeAyahsOnPage(pageGroup.ayahs) }
+    var showSecdeDialog by remember(pageGroup.pageNumber) { mutableStateOf(false) }
     val hasBookmarkOnPage = pageGroup.ayahs.any { it.surahNumber == bookmarkedSurah && it.numberInSurah == bookmarkedAyah }
     val pageSurahLabel = segments.map { it.surahNameTr }.distinct().joinToString(" • ")
 
@@ -3224,6 +3228,15 @@ private fun SingleScreenMushafPage(
                                 .padding(horizontal = 11.dp, vertical = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
+                            if (pageSecdeAyahs.isNotEmpty()) {
+                                SecdePageBanner(
+                                    secdeAyahs = pageSecdeAyahs,
+                                    allahRed = allahRed,
+                                    goldColor = goldColor,
+                                    primaryText = primaryText,
+                                    onClick = { showSecdeDialog = true }
+                                )
+                            }
                             MushafArabicSegmentsContent(
                                 segments = segments,
                                 mushafFont = mushafFont,
@@ -3250,6 +3263,15 @@ private fun SingleScreenMushafPage(
                 }
             }
         }
+    }
+
+    if (showSecdeDialog && pageSecdeAyahs.isNotEmpty()) {
+        TilavetSecdesiDialog(
+            secdeAyahs = pageSecdeAyahs,
+            allahRed = allahRed,
+            goldColor = goldColor,
+            onDismiss = { showSecdeDialog = false }
+        )
     }
 }
 
@@ -3301,6 +3323,9 @@ private fun SinglePageAyahByAyahMealView(
 ) {
     val pageSurahLabel = remember(pageGroup.ayahs) {
         pageGroup.ayahs.map { it.surahNameTr }.distinct().joinToString(" • ")
+    }
+    var secdeDialogItems by remember(pageGroup.pageNumber) {
+        mutableStateOf<List<Pair<QuranAyah, SecdeAyahInfo>>?>(null)
     }
     val hasBookmarkOnPage = pageGroup.ayahs.any {
         it.surahNumber == bookmarkedSurah && it.numberInSurah == bookmarkedAyah
@@ -3624,20 +3649,23 @@ private fun SinglePageAyahByAyahMealView(
                                     }
                                 }
 
+                                val secdeInfo = QuranRepository.secdeInfoFor(ayah.surahNumber, ayah.numberInSurah)
                                 Surface(
                                     onClick = { onTapAyah(ayah.globalNumber) },
                                     shape = RoundedCornerShape(14.dp),
                                     color = when {
                                         isPlayingThis && !isPlayingBismillah -> accentColor.copy(alpha = 0.09f)
                                         isSelectedThis -> goldColor.copy(alpha = 0.11f)
+                                        secdeInfo != null -> allahRed.copy(alpha = 0.055f)
                                         else -> cardBg
                                     },
                                     border = BorderStroke(
-                                        if (isPlayingThis || isSelectedThis || isBookmarked) 1.6.dp else 1.dp,
+                                        if (isPlayingThis || isSelectedThis || isBookmarked || secdeInfo != null) 1.6.dp else 1.dp,
                                         when {
                                             isPlayingThis -> accentColor
                                             isSelectedThis -> goldColor
                                             isBookmarked -> brassColor
+                                            secdeInfo != null -> allahRed.copy(alpha = 0.55f)
                                             else -> borderCol
                                         }
                                     ),
@@ -3652,27 +3680,56 @@ private fun SinglePageAyahByAyahMealView(
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = when {
-                                                    isSelectedThis -> goldColor
-                                                    isBookmarked -> brassColor
-                                                    else -> accentColor.copy(alpha = 0.12f)
-                                                }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             ) {
-                                                Text(
-                                                    text = if (isSelectedThis) {
-                                                        "✓ ${ayah.surahNameTr} • ${ayah.numberInSurah} (Başlangıç)"
-                                                    } else {
-                                                        "${ayah.surahNameTr} • ${ayah.numberInSurah}. Ayet"
-                                                    },
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = if (isSelectedThis || isBookmarked) Color.White else accentColor,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                                                )
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = when {
+                                                        isSelectedThis -> goldColor
+                                                        isBookmarked -> brassColor
+                                                        else -> accentColor.copy(alpha = 0.12f)
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        text = if (isSelectedThis) {
+                                                            "✓ ${ayah.surahNameTr} • ${ayah.numberInSurah} (Başlangıç)"
+                                                        } else {
+                                                            "${ayah.surahNameTr} • ${ayah.numberInSurah}. Ayet"
+                                                        },
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isSelectedThis || isBookmarked) Color.White else accentColor,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                                if (secdeInfo != null) {
+                                                    Surface(
+                                                        onClick = { secdeDialogItems = listOf(ayah to secdeInfo) },
+                                                        shape = CircleShape,
+                                                        color = allahRed.copy(alpha = 0.14f),
+                                                        border = BorderStroke(1.dp, allahRed.copy(alpha = 0.55f))
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            SecdeMihrabIcon(color = allahRed, modifier = Modifier.size(12.dp))
+                                                            Text(
+                                                                text = if (secdeInfo.type == SecdeType.SHAFII_EXTRA) "Secde (Şâfiî)" else "Secde Ayeti",
+                                                                fontSize = 10.5.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = allahRed,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
 
                                             Row(
@@ -3760,6 +3817,15 @@ private fun SinglePageAyahByAyahMealView(
             }
         }
     }
+
+    secdeDialogItems?.let { items ->
+        TilavetSecdesiDialog(
+            secdeAyahs = items,
+            allahRed = allahRed,
+            goldColor = goldColor,
+            onDismiss = { secdeDialogItems = null }
+        )
+    }
 }
 
 /**
@@ -3786,6 +3852,10 @@ private fun QuickAyahMealDialog(
     val (_, cleanArabic) = remember(ayah.globalNumber) {
         QuranRepository.stripLeadingBismillah(ayah.surahNumber, ayah.numberInSurah, ayah.arabic)
     }
+    val secdeInfo = remember(ayah.surahNumber, ayah.numberInSurah) {
+        QuranRepository.secdeInfoFor(ayah.surahNumber, ayah.numberInSurah)
+    }
+    var showSecdeGuide by remember(ayah.globalNumber) { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -3809,6 +3879,65 @@ private fun QuickAyahMealDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (secdeInfo != null) {
+                    Surface(
+                        onClick = { showSecdeGuide = !showSecdeGuide },
+                        shape = RoundedCornerShape(10.dp),
+                        color = allahRed.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, allahRed.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    SecdeMihrabIcon(color = allahRed, modifier = Modifier.size(14.dp))
+                                    Text(
+                                        text = if (secdeInfo.type == SecdeType.SHAFII_EXTRA) {
+                                            "Secde Ayeti (Şâfiî)"
+                                        } else {
+                                            "Tilâvet Secdesi Ayeti"
+                                        },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = allahRed
+                                    )
+                                }
+                                Text(
+                                    text = if (showSecdeGuide) "Gizle ▲" else "Nasıl yapılır? ▾",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = allahRed
+                                )
+                            }
+                            Text(
+                                text = secdeInfo.noteTr,
+                                fontSize = 11.sp,
+                                color = cs.onSurfaceVariant,
+                                lineHeight = 15.sp
+                            )
+                            if (showSecdeGuide) {
+                                HorizontalDivider(color = allahRed.copy(alpha = 0.25f))
+                                Text(
+                                    text = QuranRepository.TILAVET_SECDESI_GUIDE_TR,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 17.sp,
+                                    color = cs.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = goldColor.copy(alpha = 0.08f),
@@ -4371,6 +4500,11 @@ private fun JustifiedMushafSegmentCanvas(
             it.surahNumber == bookmarkedSurah && it.numberInSurah == bookmarkedAyah
         }?.globalNumber
     }
+    val secdeGlobals = remember(bodyAyahs) {
+        bodyAyahs.filter { QuranRepository.isSecdeAyah(it.surahNumber, it.numberInSurah) }
+            .map { it.globalNumber }
+            .toSet()
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val maxWidthPx = constraints.maxWidth.toFloat()
@@ -4382,6 +4516,7 @@ private fun JustifiedMushafSegmentCanvas(
         val layoutData = remember(
             bodyAyahs,
             fontStyle,
+            secdeGlobals,
             justifyFinalLineWhenFull,
             maxWidthPx,
             normalStyle,
@@ -4433,15 +4568,21 @@ private fun JustifiedMushafSegmentCanvas(
                     )
                 }
 
+                val isSecdeRosette = ayah.globalNumber in secdeGlobals
                 val rosetteText = "﴿${toArabicDigits(ayah.numberInSurah)}﴾"
-                val rosetteLr = textMeasurer.measure(AnnotatedString(rosetteText), style = rosetteStyle, softWrap = false, maxLines = 1)
+                val rosetteLr = textMeasurer.measure(
+                    AnnotatedString(rosetteText),
+                    style = if (isSecdeRosette) allahStyle else rosetteStyle,
+                    softWrap = false,
+                    maxLines = 1
+                )
                 measuredLayouts.add(rosetteLr)
                 measureTokens.add(
                     MushafMeasureToken(
                         text = rosetteText,
                         ayahGlobalNumber = ayah.globalNumber,
                         word1Based = null,
-                        isAllah = false,
+                        isAllah = isSecdeRosette,
                         isRosette = true,
                         attachToPrevious = true,
                         widthPx = rosetteLr.size.width.toFloat(),
@@ -4528,8 +4669,9 @@ private fun JustifiedMushafSegmentCanvas(
         ) {
             val bgPadX = 3.dp.toPx()
             val sharedCorner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
+            val secdeLineStroke = 1.6.dp.toPx()
 
-            // 1) Kesintisiz ayet arka plan vurgusu (üst ve alt sınırları takip imleciyle birebir örtüşür!)
+            // 1) Kesintisiz ayet arka plan vurgusu + klasik Mushaf secde üst çizgisi
             for (line in paragraph.lines) {
                 val (bandTop, bandBottom) = lineVerticalBand(line)
                 val bandHeight = (bandBottom - bandTop).coerceAtMost((size.height - bandTop).coerceAtLeast(16f))
@@ -4541,21 +4683,34 @@ private fun JustifiedMushafSegmentCanvas(
                     while (j + 1 < line.tokens.size && line.tokens[j + 1].ayahGlobalNumber == gNum) {
                         j++
                     }
+                    val isSecdeRun = gNum in secdeGlobals
                     val bgColor = when {
                         gNum == playingAyahGlobal -> highlightColor
                         gNum == selectedAyahGlobal -> goldColor.copy(alpha = 0.16f)
                         gNum == bookmarkedGlobal -> goldColor.copy(alpha = 0.20f)
+                        isSecdeRun -> allahRed.copy(alpha = 0.06f)
                         else -> Color.Transparent
                     }
+                    // RTL sırasında line.tokens[i] en sağda, line.tokens[j] en soldadır
+                    val runLeft = (line.tokens[j].leftPx - bgPadX).coerceAtLeast(0f)
+                    val runRight = (line.tokens[i].rightPx + bgPadX).coerceAtMost(size.width)
                     if (bgColor != Color.Transparent) {
-                        // RTL sırasında line.tokens[i] en sağda, line.tokens[j] en soldadır
-                        val runLeft = (line.tokens[j].leftPx - bgPadX).coerceAtLeast(0f)
-                        val runRight = (line.tokens[i].rightPx + bgPadX).coerceAtMost(size.width)
                         drawRoundRect(
                             color = bgColor,
                             topLeft = Offset(runLeft, bandTop),
                             size = Size((runRight - runLeft).coerceAtLeast(8f), bandHeight),
                             cornerRadius = sharedCorner
+                        )
+                    }
+                    if (isSecdeRun) {
+                        // Basılı Türkiye Diyanet Mushaflarındaki geleneksel kırmızı secde üst çizgisi
+                        val overlineY = (bandTop + 1.dp.toPx()).coerceAtLeast(1f)
+                        drawLine(
+                            color = allahRed.copy(alpha = 0.72f),
+                            start = Offset(runLeft + 2.dp.toPx(), overlineY),
+                            end = Offset((runRight - 2.dp.toPx()).coerceAtLeast(runLeft + 4.dp.toPx()), overlineY),
+                            strokeWidth = secdeLineStroke,
+                            cap = StrokeCap.Round
                         )
                     }
                     i = j + 1
@@ -4585,7 +4740,7 @@ private fun JustifiedMushafSegmentCanvas(
                 )
             }
 
-            // 3) İki yana yaslı Mushaf kelimelerini ve ayet güllerini çiz
+            // 3) İki yana yaslı Mushaf kelimelerini, ayet güllerini ve secde mihrap nişanını çiz
             for (line in paragraph.lines) {
                 for (tok in line.tokens) {
                     val lr = measuredLayouts.getOrNull(tok.tokenIndex) ?: continue
@@ -4593,6 +4748,28 @@ private fun JustifiedMushafSegmentCanvas(
                         textLayoutResult = lr,
                         topLeft = Offset(tok.leftPx, tok.topPx)
                     )
+                    if (tok.isRosette && tok.ayahGlobalNumber in secdeGlobals) {
+                        val cx = (tok.leftPx + tok.rightPx) * 0.5f
+                        val archW = 6.dp.toPx()
+                        val archH = 5.5.dp.toPx()
+                        val baseY = (tok.topPx + 4.dp.toPx()).coerceAtLeast(archH + 2f)
+                        val mihrab = Path().apply {
+                            moveTo(cx - archW, baseY)
+                            lineTo(cx - archW, baseY - archH * 0.45f)
+                            quadraticTo(cx, baseY - archH * 1.35f, cx + archW, baseY - archH * 0.45f)
+                            lineTo(cx + archW, baseY)
+                        }
+                        drawPath(
+                            path = mihrab,
+                            color = allahRed,
+                            style = Stroke(width = 1.35.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawCircle(
+                            color = allahRed,
+                            radius = 1.3.dp.toPx(),
+                            center = Offset(cx, baseY - archH * 0.22f)
+                        )
+                    }
                 }
             }
 
@@ -4760,3 +4937,200 @@ private fun toArabicDigits(n: Int): String {
     val digits = charArrayOf('٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩')
     return n.toString().map { c -> if (c in '0'..'9') digits[c - '0'] else c }.joinToString("")
 }
+
+/** Fonttan bağımsız, her hatta aynı keskinlikte çizilen geleneksel Mushaf secde mihrap nişanı (۩). */
+@Composable
+private fun SecdeMihrabIcon(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val strokeW = (w * 0.13f).coerceAtLeast(1.2.dp.toPx())
+        val pad = strokeW * 0.7f
+        val path = Path().apply {
+            moveTo(pad, h - pad)
+            lineTo(pad, h * 0.45f)
+            quadraticTo(w * 0.5f, -h * 0.08f, w - pad, h * 0.45f)
+            lineTo(w - pad, h - pad)
+        }
+        drawPath(path = path, color = color, style = Stroke(width = strokeW, cap = StrokeCap.Round))
+        drawLine(
+            color = color,
+            start = Offset(pad * 0.6f, h - pad),
+            end = Offset(w - pad * 0.6f, h - pad),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Round
+        )
+        drawCircle(
+            color = color,
+            radius = (w * 0.11f).coerceAtLeast(1.3.dp.toPx()),
+            center = Offset(w * 0.5f, h * 0.62f)
+        )
+    }
+}
+
+/** Yalnızca secde ayeti bulunan 15 Mushaf sayfasının üstünde beliren zarif tilâvet secdesi şeridi. */
+@Composable
+private fun SecdePageBanner(
+    secdeAyahs: List<Pair<QuranAyah, SecdeAyahInfo>>,
+    allahRed: Color,
+    goldColor: Color,
+    primaryText: Color,
+    onClick: () -> Unit
+) {
+    val label = secdeAyahs.joinToString(" • ") { (_, info) ->
+        if (info.type == SecdeType.SHAFII_EXTRA) {
+            "${info.surahNameTr} ${info.ayahNumber} (Şâfiî)"
+        } else {
+            "${info.surahNameTr} ${info.ayahNumber}"
+        }
+    }
+    val allShafii = secdeAyahs.all { it.second.type == SecdeType.SHAFII_EXTRA }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = allahRed.copy(alpha = 0.09f),
+        border = BorderStroke(1.dp, allahRed.copy(alpha = 0.42f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                SecdeMihrabIcon(color = allahRed, modifier = Modifier.size(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = if (allShafii) "Secde Ayeti (Şâfiî) • $label" else "Secde Ayeti • $label",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = allahRed,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Bu sayfada tilâvet secdesi ayeti var",
+                        fontSize = 10.sp,
+                        color = primaryText.copy(alpha = 0.72f),
+                        maxLines = 1
+                    )
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = goldColor.copy(alpha = 0.16f),
+                border = BorderStroke(0.8.dp, allahRed.copy(alpha = 0.35f))
+            ) {
+                Text(
+                    text = "Tilâvet Secdesi ⓘ",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = allahRed,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Tilâvet Secdesi kısa rehberi ve sayfadaki secde ayetlerinin Diyanet notu. */
+@Composable
+private fun TilavetSecdesiDialog(
+    secdeAyahs: List<Pair<QuranAyah, SecdeAyahInfo>>,
+    allahRed: Color,
+    goldColor: Color,
+    onDismiss: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SecdeMihrabIcon(color = allahRed, modifier = Modifier.size(20.dp))
+                Text(
+                    text = "Tilâvet Secdesi",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = allahRed
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                secdeAyahs.forEach { (ayah, info) ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = allahRed.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, allahRed.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "${ayah.surahNameTr} Sûresi • ${ayah.numberInSurah}. Ayet (Sayfa ${ayah.page})",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = allahRed
+                            )
+                            Text(
+                                text = info.noteTr,
+                                fontSize = 11.5.sp,
+                                color = cs.onSurfaceVariant,
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = goldColor.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, goldColor.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = "Tilâvet Secdesi Nasıl Yapılır?",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface
+                        )
+                        Text(
+                            text = QuranRepository.TILAVET_SECDESI_GUIDE_TR,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp,
+                            color = cs.onSurface
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Anladım", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+

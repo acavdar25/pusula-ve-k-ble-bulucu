@@ -448,7 +448,28 @@ class MikatCoreTest {
         assertTrue(QuranRepository.matchesActiveWordSlot(mergedSlot, 4))
         assertFalse(QuranRepository.matchesActiveWordSlot(mergedSlot, 2))
     }
+
+    @Test
+    fun diyanetSecdeAyahsRegistryIsCompleteAndAccurate() {
+        val hanefiCount = QuranRepository.SECDE_AYAH_LIST.count { it.type == SecdeType.DIYANET_HANEFI }
+        val shafiiExtraCount = QuranRepository.SECDE_AYAH_LIST.count { it.type == SecdeType.SHAFII_EXTRA }
+        assertEquals(14, hanefiCount)
+        assertEquals(1, shafiiExtraCount)
+
+        val expectedDiyanet = listOf(
+            7 to 206, 13 to 15, 16 to 49, 17 to 107, 19 to 58, 22 to 18, 25 to 60,
+            27 to 25, 32 to 15, 38 to 24, 41 to 37, 53 to 62, 84 to 21, 96 to 19
+        )
+        for ((s, a) in expectedDiyanet) {
+            val info = QuranRepository.secdeInfoFor(s, a)
+            assertTrue("Expected secde at $s:$a", info != null && info.type == SecdeType.DIYANET_HANEFI)
+        }
+        assertEquals(SecdeType.SHAFII_EXTRA, QuranRepository.secdeInfoFor(22, 77)?.type)
+        assertNull(QuranRepository.secdeInfoFor(1, 1))
+        assertNull(QuranRepository.secdeInfoFor(29, 2))
+    }
 }
+
 
 
 

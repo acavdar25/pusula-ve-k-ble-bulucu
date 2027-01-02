@@ -126,6 +126,19 @@ data class CevsenBab(
     val duaTurkish: String
 )
 
+enum class SecdeType {
+    DIYANET_HANEFI,
+    SHAFII_EXTRA
+}
+
+data class SecdeAyahInfo(
+    val surahNumber: Int,
+    val ayahNumber: Int,
+    val surahNameTr: String,
+    val type: SecdeType,
+    val noteTr: String
+)
+
 data class RichHadith(
     val text: String,
     val source: String
@@ -136,6 +149,47 @@ data class RichHadith(
  * Cevşen-i Kebir (100 Bâb + Hatim Duası) ve 500 Riyâzü's-Sâlihîn sahih hadis deposu.
  */
 object QuranRepository {
+
+    /**
+     * Diyanet İşleri Başkanlığı Resmî Mushafı'nda yer alan 14 tilâvet secdesi ayeti
+     * (+ Şâfiî mezhebine göre ayrıca secde edilen Hac 22:77 notu).
+     */
+    val SECDE_AYAH_LIST: List<SecdeAyahInfo> = listOf(
+        SecdeAyahInfo(7, 206, "A'râf", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (1/14)"),
+        SecdeAyahInfo(13, 15, "Ra'd", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (2/14)"),
+        SecdeAyahInfo(16, 49, "Nahl", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (3/14) • 50. ayetle birlikte okunur"),
+        SecdeAyahInfo(17, 107, "İsrâ", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (4/14) • 109. ayete kadar okunur"),
+        SecdeAyahInfo(19, 58, "Meryem", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (5/14)"),
+        SecdeAyahInfo(22, 18, "Hac", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (6/14)"),
+        SecdeAyahInfo(22, 77, "Hac", SecdeType.SHAFII_EXTRA, "Şâfiî mezhebine göre 2. secde ayetidir (Hanefî mezhebinde tilâvet secdesi gerekmez)"),
+        SecdeAyahInfo(25, 60, "Furkân", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (7/14)"),
+        SecdeAyahInfo(27, 25, "Neml", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (8/14) • 26. ayetle birlikte okunur"),
+        SecdeAyahInfo(32, 15, "Secde", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (9/14)"),
+        SecdeAyahInfo(38, 24, "Sâd", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (10/14)"),
+        SecdeAyahInfo(41, 37, "Fussilet", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (11/14) • 38. ayetle birlikte okunur"),
+        SecdeAyahInfo(53, 62, "Necm", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (12/14)"),
+        SecdeAyahInfo(84, 21, "İnşikâk", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (13/14)"),
+        SecdeAyahInfo(96, 19, "Alak", SecdeType.DIYANET_HANEFI, "Diyanet Mushafı Secde Ayeti (14/14)")
+    )
+
+    private val secdeByKey: Map<Pair<Int, Int>, SecdeAyahInfo> =
+        SECDE_AYAH_LIST.associateBy { it.surahNumber to it.ayahNumber }
+
+    fun secdeInfoFor(surahNumber: Int, ayahNumber: Int): SecdeAyahInfo? =
+        secdeByKey[surahNumber to ayahNumber]
+
+    fun isSecdeAyah(surahNumber: Int, ayahNumber: Int): Boolean =
+        secdeByKey.containsKey(surahNumber to ayahNumber)
+
+    fun secdeAyahsOnPage(ayahs: List<QuranAyah>): List<Pair<QuranAyah, SecdeAyahInfo>> =
+        ayahs.mapNotNull { a -> secdeInfoFor(a.surahNumber, a.numberInSurah)?.let { a to it } }
+
+    const val TILAVET_SECDESI_GUIDE_TR =
+        "• Hüküm: Secde ayetini okuyan veya dinleyen müslümana Hanefî mezhebine göre vacip, diğer mezheplere göre sünnettir.\n" +
+            "• Nasıl Yapılır? Abdestli olarak kıbleye dönülür, \"Niyet ettim Allah rızası için tilâvet secdesi yapmaya\" diye niyet edilir.\n" +
+            "• Eller kaldırılmadan \"Allâhü Ekber\" diyerek doğrudan secdeye varılır ve secdede 3 defa \"Sübhâne Rabbiye'l-a'lâ\" denir.\n" +
+            "• Yine \"Allâhü Ekber\" diyerek ayağa kalkılır ve kalkarken \"Gufrâneke Rabbenâ ve ileyke'l-masîr\" (Rabbimiz, bağışlamanı dileriz; dönüş yalnız Sanadır) okunur.\n" +
+            "• Namaz dışında yapılan tilâvet secdesinde oturup teşehhüt okunmaz ve selam verilmez."
 
     const val SUBHANEKE_REFRAIN_AR = "سُبْحَانَكَ يَا لَٓا اِلٰهَ اِلَّٓا اَنْتَ الْاَمَانَ الْاَمَانَ خَلِّصْنَا مِنَ النَّارِ"
     const val SUBHANEKE_REFRAIN_TR = "Sübhâneke yâ lâ ilâhe illâ ente'l-emâne'l-emâne hallisnâ mine'n-nâr."

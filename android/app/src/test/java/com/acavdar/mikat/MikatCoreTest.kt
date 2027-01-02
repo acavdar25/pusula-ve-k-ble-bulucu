@@ -684,6 +684,21 @@ class MikatCoreTest {
         assertEquals(1, updated.takenNotDoneCount)
         assertEquals(25, updated.emptyCount)
     }
+
+    @Test
+    fun mosqueMapRouteUrlShowsOriginToDestinationWithoutNavigation() {
+        val url = com.acavdar.mikat.ui.components.buildMosqueMapRouteUrl(
+            originLat = 40.205123,
+            originLng = 32.683456,
+            destLat = 40.207890,
+            destLng = 32.686123
+        )
+        assertTrue(url.startsWith("https://www.google.com/maps/dir/?api=1"))
+        assertTrue(url.contains("origin=40.205123,32.683456"))
+        assertTrue(url.contains("destination=40.207890,32.686123"))
+        assertTrue(url.contains("travelmode=walking"))
+        assertFalse("Must NOT launch turn-by-turn navigation", url.contains("dir_action=navigate"))
+    }
 }
 
 

@@ -44,27 +44,47 @@ private data class NearestMosqueInfo(
     val distanceMeters: Int
 )
 
-private fun openMosqueOnMap(context: android.content.Context, destLat: Double, destLng: Double, label: String) {
-    val encodedLabel = Uri.encode(label.ifBlank { "Cami" })
-    val geoUri = Uri.parse(
-        String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", destLat, destLng, destLat, destLng, encodedLabel)
-    )
-    val mapsIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+internal fun buildMosqueMapRouteUrl(
+    originLat: Double,
+    originLng: Double,
+    destLat: Double,
+    destLng: Double
+): String = String.format(
+    Locale.US,
+    "https://www.google.com/maps/dir/?api=1&origin=%.6f,%.6f&destination=%.6f,%.6f&travelmode=walking",
+    originLat,
+    originLng,
+    destLat,
+    destLng
+)
+
+private fun openMosqueOnMap(
+    context: android.content.Context,
+    originLat: Double,
+    originLng: Double,
+    destLat: Double,
+    destLng: Double,
+    label: String
+) {
+    // dir_action=navigate KULLANMADAN: mevcut konumdan camiye yürüyüş rotasını haritada gösterir, sesli navigasyon başlatmaz
+    val dirUri = Uri.parse(buildMosqueMapRouteUrl(originLat, originLng, destLat, destLng))
+    val mapsIntent = Intent(Intent.ACTION_VIEW, dirUri).apply {
         setPackage("com.google.android.apps.maps")
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     val launchedMaps = runCatching { context.startActivity(mapsIntent); true }.getOrDefault(false)
     if (!launchedMaps) {
-        val genericGeoIntent = Intent(Intent.ACTION_VIEW, geoUri).apply {
+        val genericDirIntent = Intent(Intent.ACTION_VIEW, dirUri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        val launchedGeo = runCatching { context.startActivity(genericGeoIntent); true }.getOrDefault(false)
-        if (!launchedGeo) {
-            val webUri = Uri.parse(
-                String.format(Locale.US, "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f", destLat, destLng)
+        val launchedGeneric = runCatching { context.startActivity(genericDirIntent); true }.getOrDefault(false)
+        if (!launchedGeneric) {
+            val encodedLabel = Uri.encode(label.ifBlank { "Cami" })
+            val geoUri = Uri.parse(
+                String.format(Locale.US, "geo:%.6f,%.6f?q=%.6f,%.6f(%s)", destLat, destLng, destLat, destLng, encodedLabel)
             )
             runCatching {
-                context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                context.startActivity(Intent(Intent.ACTION_VIEW, geoUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
     }
@@ -73,7 +93,7 @@ private fun openMosqueOnMap(context: android.content.Context, destLat: Double, d
 /**
  * Bulunduğunuz noktadan Kâbe'ye uzanan gerçek büyük daire (great-circle) Kıble hattını
  * uydu/sokak haritası üzerinde çizen, en yakın camiyi özel olarak vurgulayan ve
- * işaretli bir camiye dokunulduğunda harita uygulamasında caminin konumunu açan görünüm.
+ * işaretli bir camiye dokunulduğunda navigasyon başlatmadan haritada konumunuzdan camiyi gösteren görünüm.
  */
 @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
@@ -91,6 +111,8 @@ fun QiblaMapSection(
     var reloadNonce by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var nearestMosque by remember { mutableStateOf<NearestMosqueInfo?>(null) }
+    val liveLat by rememberUpdatedState(lat)
+    val liveLng by rememberUpdatedState(lng)
 
     val initialHtml = remember(reloadNonce) {
         buildQiblaLeafletHtml(
@@ -146,7 +168,7 @@ fun QiblaMapSection(
                                     @JavascriptInterface
                                     fun openDirections(destLat: Double, destLng: Double, label: String) {
                                         post {
-                                            openMosqueOnMap(ctx, destLat, destLng, label)
+                                            openMosqueOnMap(ctx, liveLat, liveLng, destLat, destLng, label)
                                         }
                                     }
 
@@ -221,7 +243,7 @@ fun QiblaMapSection(
             }
         }
 
-        // En Yakın Cami Özel Vurgu & Tek Dokunuşla Yol Tarifi Kartı
+        // En Yakın Cami Özel Vurgu & Haritada Gösterim Kartı
         nearestMosque?.let { nm ->
             val walkMin = (nm.distanceMeters / 75.0).roundToInt().coerceAtLeast(1)
             val distLabel = if (nm.distanceMeters >= 1000) {
@@ -230,7 +252,7 @@ fun QiblaMapSection(
                 "${nm.distanceMeters} m"
             }
             Surface(
-                onClick = { openMosqueOnMap(context, nm.lat, nm.lng, nm.name) },
+                onClick = { openMosqueOnMap(context, lat, lng, nm.lat, nm.lng, nm.name) },
                 shape = RoundedCornerShape(15.dp),
                 color = extras.alignedSoft,
                 border = BorderStroke(1.3.dp, extras.aligned),
@@ -315,12 +337,14 @@ fun QiblaMapSection(
                 onClick = {
                     val nm = nearestMosque
                     if (nm != null) {
-                        openMosqueOnMap(context, nm.lat, nm.lng, nm.name)
+                        openMosqueOnMap(context, lat, lng, nm.lat, nm.lng, nm.name)
                     } else {
                         val uri = Uri.parse(
                             String.format(Locale.US, "geo:%.5f,%.5f?q=cami", lat, lng)
                         )
-                        val intent = Intent(Intent.ACTION_VIEW, uri)
+                        val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
                         runCatching { context.startActivity(intent) }
                     }
                 },
@@ -343,7 +367,7 @@ fun QiblaMapSection(
             color = extras.brassSoft
         ) {
             Text(
-                text = "Altın çizgi bulunduğunuz noktadan Kâbe’ye (%.2f° • %,d km) giden WGS-84 büyük daire hattını gösterir. En yakın cami altın halkayla vurgulanır; herhangi bir camiye dokunduğunuzda yol tarifi açılır."
+                text = "Altın çizgi bulunduğunuz noktadan Kâbe’ye (%.2f° • %,d km) giden WGS-84 büyük daire hattını gösterir. En yakın cami altın halkayla vurgulanır; bir camiye dokunduğunuzda navigasyon başlatılmadan konumunuzdan camiye olan rota haritada gösterilir."
                     .format(Locale("tr", "TR"), qiblaBearing, kaabaDistanceKm.roundToInt()),
                 fontSize = 12.sp,
                 color = cs.onSurface,
@@ -556,7 +580,7 @@ private fun buildQiblaLeafletHtml(
             }
 
             statusEl.textContent = found.length > 0
-              ? 'En yakın: ' + found[0].name + ' (' + fmtDist(found[0].distM) + ') • Dokun = Yol Tarifi'
+              ? 'En yakın: ' + found[0].name + ' (' + fmtDist(found[0].distM) + ') • Dokun = Haritada Gör'
               : 'Kıble hattı (' + curBrg + '°) çizildi • Altın çizgi Kâbe yönüdür';
           })
           .catch(function() {

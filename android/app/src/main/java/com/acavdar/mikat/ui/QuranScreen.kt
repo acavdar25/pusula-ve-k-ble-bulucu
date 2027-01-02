@@ -1,6 +1,5 @@
 package com.acavdar.mikat.ui
 
-import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -2272,19 +2271,37 @@ private fun shareHatimTextToWhatsApp(context: Context, text: String) {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
     }
-    val whatsappPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
-    for (pkg in whatsappPackages) {
-        try {
-            val waIntent = Intent(baseIntent).apply { setPackage(pkg) }
-            context.startActivity(waIntent)
-            return
-        } catch (_: ActivityNotFoundException) {
-            // Try next package or fallback chooser
+
+    // Yüklü WhatsApp paketlerini kontrol et (<queries> ile Android 11+ uyumlu)
+    val resolvedWhatsappIntents = listOf("com.whatsapp", "com.whatsapp.w4b").mapNotNull { pkg ->
+        val candidate = Intent(baseIntent).apply {
+            setPackage(pkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        val canHandle = runCatching {
+            candidate.resolveActivity(context.packageManager) != null
+        }.getOrDefault(false)
+        if (canHandle) candidate else null
     }
-    try {
-        context.startActivity(Intent.createChooser(baseIntent, "Hatim Listesini Paylaş"))
-    } catch (_: Exception) {
+
+    // Tek WhatsApp kuruluysa doğrudan aç; birden fazla (WhatsApp + Business) veya hiçbiri yoksa Paylaş menüsünü aç
+    if (resolvedWhatsappIntents.size == 1) {
+        val launchedDirect = runCatching {
+            context.startActivity(resolvedWhatsappIntents.first())
+            true
+        }.getOrDefault(false)
+        if (launchedDirect) return
+    }
+
+    val launchedChooser = runCatching {
+        val chooser = Intent.createChooser(baseIntent, "Hatim Listesini Paylaş").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(chooser)
+        true
+    }.getOrDefault(false)
+
+    if (!launchedChooser) {
         copyHatimTextToClipboard(context, text)
     }
 }

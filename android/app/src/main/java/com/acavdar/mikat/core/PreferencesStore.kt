@@ -170,8 +170,10 @@ data class HatimList(
  */
 object HatimShareCodec {
 
+    // Not: Android ICU4C regex motorunda "[:...:]" POSIX sınıfı olarak yorumlandığından
+    // karakter sınıflarında "[:..." dizilimi kullanılmaz ve '-' daima başta veya sonda yer alır.
     private val JUZ_LINE_REGEX = Regex(
-        """^\s*(?:[📖📌🔹🔸▪️•*-]\s*)?(\d{1,2})\s*(?:\.?\s*c[üu]z[üu]?\s*[:\-–—]?|[.)\-:]\s+)\s*(.*)$""",
+        """^\s*(?:[📖📌🔹🔸▪️•*-]\s*)?(\d{1,2})\s*(?:\.?\s*c[üu]z[üu]?\s*[-–—:]?|[.):-]\s+)\s*(.*)$""",
         RegexOption.IGNORE_CASE
     )
     private val DONE_MARKER_REGEX = Regex(

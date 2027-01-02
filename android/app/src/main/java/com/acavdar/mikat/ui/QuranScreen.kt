@@ -1,5 +1,6 @@
 package com.acavdar.mikat.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -198,6 +199,12 @@ fun QuranTabScreen(
 
     LaunchedEffect(activeTarget != null) {
         onReaderActiveChanged(activeTarget != null)
+    }
+
+    BackHandler(enabled = activeTarget != null) {
+        onFullscreenChanged(false)
+        com.acavdar.mikat.notifications.StreamAudioPlayer.stop()
+        activeTarget = null
     }
 
     LaunchedEffect(reloadKey) {

@@ -1,5 +1,6 @@
 package com.acavdar.mikat.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
@@ -98,7 +99,8 @@ fun MikatAppRoot(
     val extras = LocalMikatColors.current
     val cs = MaterialTheme.colorScheme
     var currentTab by remember { mutableStateOf(MainTab.VAKITLER) }
-    var ibadetSection by remember { mutableStateOf(IbadetSection.CEVSEN) }
+    var ibadetSection by remember { mutableStateOf<IbadetSection?>(null) }
+    var ibadetResetNonce by remember { mutableIntStateOf(0) }
     var quranJumpSurah by remember { mutableStateOf<Int?>(null) }
     var quranJumpAyah by remember { mutableStateOf<Int?>(null) }
     var quranReaderActive by remember { mutableStateOf(false) }
@@ -109,6 +111,15 @@ fun MikatAppRoot(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showCalibrationDialog by remember { mutableStateOf(false) }
     var showSplash by remember { mutableStateOf(true) }
+
+    BackHandler(enabled = currentTab != MainTab.VAKITLER) {
+        quranReaderActive = false
+        quranFullscreen = false
+        ibadetReaderActive = false
+        ibadetFullscreen = false
+        ibadetSection = null
+        currentTab = MainTab.VAKITLER
+    }
 
     LaunchedEffect(currentTab) {
         if (currentTab != MainTab.KURAN) {
@@ -259,7 +270,13 @@ fun MikatAppRoot(
                         )
                         NavigationBarItem(
                             selected = currentTab == MainTab.IBADET,
-                            onClick = { currentTab = MainTab.IBADET },
+                            onClick = {
+                                ibadetSection = null
+                                ibadetResetNonce++
+                                ibadetReaderActive = false
+                                ibadetFullscreen = false
+                                currentTab = MainTab.IBADET
+                            },
                             icon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
                             label = { Text(IkraI18n.pick(lang, "İbadet", "Worship"), fontSize = 10.5.sp, maxLines = 1, softWrap = false) }
                         )
@@ -416,6 +433,7 @@ fun MikatAppRoot(
                         prefs = prefs,
                         currentPrayer = liveStatus.current.key,
                         initialSection = ibadetSection,
+                        resetToGridNonce = ibadetResetNonce,
                         isFullscreen = ibadetFullscreen,
                         onFullscreenChanged = { ibadetFullscreen = it },
                         onReaderActiveChanged = { active ->
@@ -444,6 +462,7 @@ fun MikatAppRoot(
                                 quranFullscreen = false
                                 ibadetReaderActive = false
                                 ibadetFullscreen = false
+                                ibadetSection = null
                                 currentTab = MainTab.VAKITLER
                             },
                             shape = CircleShape,
@@ -645,24 +664,24 @@ private fun PrayerTimesTab(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 14.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         // 1) İnce Tarih Şeridi
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(13.dp),
             color = cs.surface,
             border = BorderStroke(1.dp, extras.border)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onPrevDay, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Önceki gün", modifier = Modifier.size(20.dp))
+                IconButton(onClick = onPrevDay, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Önceki gün", modifier = Modifier.size(19.dp))
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -671,22 +690,24 @@ private fun PrayerTimesTab(
                     Text(
                         text = PrayerCalculator.formatGregorianTr(selectedDate),
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp
+                        fontSize = 12.5.sp,
+                        lineHeight = 15.sp
                     )
                     Text(
                         text = PrayerCalculator.formatHijriTr(selectedDate),
-                        fontSize = 11.5.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = extras.brass
                     )
                 }
-                IconButton(onClick = onNextDay, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Sonraki gün", modifier = Modifier.size(20.dp))
+                IconButton(onClick = onNextDay, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.ChevronRight, contentDescription = "Sonraki gün", modifier = Modifier.size(19.dp))
                 }
             }
         }
 
-        // 2) ÇİFT GÜNEŞLİ HERO KARTI (Aynı Hizada Saatler + Büyütülmüş Güneş & Ay + Kıble Rozeti)
+        // 2) ÇİFT GÜNEŞLİ HERO KARTI (Kompakt, Dengeli Orantı — Vakitler İlk Ekranda Belirgin Görünür)
         val heroColors = if (isDayNow) {
             listOf(extras.heroStart, extras.heroEnd)
         } else {
@@ -695,11 +716,11 @@ private fun PrayerTimesTab(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(Brush.linearGradient(heroColors))
-                .padding(horizontal = 15.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 9.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -710,15 +731,17 @@ private fun PrayerTimesTab(
                     Column(horizontalAlignment = Alignment.Start) {
                         Text(
                             text = "ŞU AN: ${curName.uppercase(Locale("tr", "TR"))}",
-                            fontSize = 10.sp,
-                            letterSpacing = 0.8.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 0.7.sp,
                             color = Color.White.copy(alpha = 0.78f),
                             maxLines = 1
                         )
                         Text(
                             text = localClockStr,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 23.sp,
+                            fontSize = 21.sp,
+                            lineHeight = 24.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             maxLines = 1
@@ -727,15 +750,17 @@ private fun PrayerTimesTab(
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "${nextName.uppercase(Locale("tr", "TR"))} VAKTİNE KALAN",
-                            fontSize = 10.sp,
-                            letterSpacing = 0.7.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 12.sp,
+                            letterSpacing = 0.6.sp,
                             color = extras.heroAccent,
                             maxLines = 1
                         )
                         Text(
                             text = PrayerCalculator.formatCountdown(liveStatus.remainingSeconds),
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 23.sp,
+                            fontSize = 21.sp,
+                            lineHeight = 24.sp,
                             fontWeight = FontWeight.Bold,
                             color = extras.heroAccent,
                             maxLines = 1

@@ -49,15 +49,15 @@ fun SolarArcCanvas(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(124.dp)
+            .height(88.dp)
     ) {
         val density = this.density
         val padX = 18f * density / 2f + 14f
         val cx = size.width / 2f
         val horizonY = size.height * 0.50f
         val rx = (size.width / 2f - padX).coerceAtLeast(40f)
-        val ryDay = (horizonY - 15f * density / 1.5f).coerceAtLeast(24f)
-        val ryNight = (size.height - horizonY - 15f * density / 1.5f).coerceAtLeast(24f)
+        val ryDay = (horizonY - 12f * density / 1.5f).coerceAtLeast(20f)
+        val ryNight = (size.height - horizonY - 12f * density / 1.5f).coerceAtLeast(20f)
 
         fun orbitPhase(frac: Float, isDay: Boolean): Float =
             if (isDay) frac.coerceIn(0f, 1f) else 1f + frac.coerceIn(0f, 1f)
@@ -205,7 +205,7 @@ fun SolarArcCanvas(
 
         val pNow = pointOnOrbit(pNowPhase)
         val pNext = pointOnOrbit(pNextPhase)
-        val bodyScale = (density / 2.2f).coerceAtLeast(1f)
+        val bodyScale = (density / 2.55f).coerceAtLeast(0.86f)
 
         // 8) Sıradaki Vakit Gök Cismi (Kesikli halka + mini güneş/hilâl)
         val nextTint = if (isDayNext) accentColor else Color(0xFF9ED0FF)

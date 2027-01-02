@@ -339,6 +339,59 @@ class MikatCoreTest {
         assertEquals("Elmalılı metni" to "Elmalılı Hamdi Yazır", QuranRepository.mealTextFor(ayah, MealSource.YAZIR))
         assertEquals("Vakıf metni" to "Türkiye Diyanet Vakfı", QuranRepository.mealTextFor(ayah, MealSource.VAKFI))
     }
+
+    @Test
+    fun cevsenAudioCursorTracksBismillahLinesAndRefrain() {
+        val bab1 = CevsenBab(
+            babNumber = 1,
+            arabicLines = listOf(
+                "اَللّٰهُمَّ اِنِّٓى اَسْئَلُكَ بِاَسْمَٓائِكَ",
+                "يَا اَللّٰهُ", "يَا رَحْمٰنُ", "يَا رَحِيمُ", "يَا عَلِيمُ", "يَا حَلِيمُ",
+                "يَا عَظِيمُ", "يَا حَكِيمُ", "يَا قَدِيمُ", "يَا مُقِيمُ", "يَا كَرِيمُ"
+            ),
+            translitLines = emptyList(),
+            turkishLines = emptyList(),
+            duaArabic = "سُبْحَانَكَ يَا لَٓا اِلٰهَ اِلَّٓا اَنْتَ الْاَمَانَ الْاَمَانَ خَلِّصْنَا مِنَ النَّارِ",
+            duaTranslit = "",
+            duaTurkish = ""
+        )
+        // Bab 1 starts with Bismillah (-2) for the first ~6.1s
+        assertEquals(-2, QuranRepository.computeCevsenTrackedSlot(bab1, 0L, 33959L))
+        assertEquals(-2, QuranRepository.computeCevsenTrackedSlot(bab1, 3500L, 33959L))
+        // 6.1s..11.6s -> Allahümme innî... (line 0)
+        assertEquals(0, QuranRepository.computeCevsenTrackedSlot(bab1, 8000L, 33959L))
+        // 11.6s..13.8s -> Yâ Allâh (line 1)
+        assertEquals(1, QuranRepository.computeCevsenTrackedSlot(bab1, 12500L, 33959L))
+        // 13.8s..23.6s -> 9 short names (lines 2..10)
+        assertTrue(QuranRepository.computeCevsenTrackedSlot(bab1, 18500L, 33959L) in 2..10)
+        // >= 23.6s -> Sübhâneke refrain (slot 11)
+        assertEquals(11, QuranRepository.computeCevsenTrackedSlot(bab1, 25000L, 33959L))
+
+        val bab2 = CevsenBab(
+            babNumber = 2,
+            arabicLines = List(10) { "يَا سَيِّدَ السَّادَاتِ" },
+            translitLines = emptyList(),
+            turkishLines = emptyList(),
+            duaArabic = bab1.duaArabic,
+            duaTranslit = "",
+            duaTurkish = ""
+        )
+        // Bab 2 has no Bismillah: starts immediately at line 0 and enters refrain in last ~9.5s
+        assertEquals(0, QuranRepository.computeCevsenTrackedSlot(bab2, 800L, 34272L))
+        assertEquals(10, QuranRepository.computeCevsenTrackedSlot(bab2, 26000L, 34272L))
+    }
+
+    @Test
+    fun cevsenRefrainDiffWordsAndDefaultPageCount() {
+        assertTrue(QuranRepository.isCevsenRefrainDiffWord("خَلِّصْنَا"))
+        assertTrue(QuranRepository.isCevsenRefrainDiffWord("اَجِرْنَا"))
+        assertTrue(QuranRepository.isCevsenRefrainDiffWord("أَجِرْنَا"))
+        assertTrue(QuranRepository.isCevsenRefrainDiffWord("نَجِّنَا"))
+        assertFalse(QuranRepository.isCevsenRefrainDiffWord("سُبْحَانَكَ"))
+        assertFalse(QuranRepository.isCevsenRefrainDiffWord("الْاَمَانَ"))
+        assertFalse(QuranRepository.isCevsenRefrainDiffWord("النَّارِ"))
+        assertEquals(1, AppPreferences().cevsenBabsPerPage)
+    }
 }
 
 

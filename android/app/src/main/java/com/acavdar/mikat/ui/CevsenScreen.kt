@@ -1,6 +1,8 @@
 package com.acavdar.mikat.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +13,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
@@ -30,6 +36,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -133,6 +140,58 @@ private fun buildMushafSingleText(
     appendMushafStyledSegment(rawText, normalColor, allahRed, goldColor, highlightBg)
 }
 
+/**
+ * Cevşenü'l-Kebîr yeşil nakaratında bâbdan bâba değişen kelimeyi
+ * (خَلِّصْنَا / اَجِرْنَا / نَجِّنَا) belirgin kırmızı renkle vurgular.
+ */
+private fun buildCevsenRefrainAnnotated(
+    rawText: String,
+    greenColor: Color,
+    diffRedColor: Color,
+    goldColor: Color
+): AnnotatedString {
+    val formatted = QuranRepository.formatTurkishMushafArabic(rawText)
+    return buildAnnotatedString {
+        val tokens = formatted.split(" ")
+        tokens.forEachIndexed { idx, tok ->
+            if (idx > 0) append(" ")
+            when {
+                QuranRepository.isCevsenRefrainDiffWord(tok) -> {
+                    withStyle(SpanStyle(color = diffRedColor, fontWeight = FontWeight.Bold)) {
+                        append(tok)
+                    }
+                }
+                ORNATE_MARKER_REGEX.containsMatchIn(tok) -> {
+                    withStyle(SpanStyle(color = goldColor)) { append(tok) }
+                }
+                else -> {
+                    withStyle(SpanStyle(color = greenColor)) { append(tok) }
+                }
+            }
+        }
+    }
+}
+
+private val CEVSEN_TRANSLIT_DIFF_REGEX = Regex("(hallisn[âa]|ecirn[âa]|neccin[âa])", RegexOption.IGNORE_CASE)
+
+private fun buildCevsenRefrainTranslitAnnotated(
+    rawText: String,
+    normalColor: Color,
+    diffRedColor: Color
+): AnnotatedString = buildAnnotatedString {
+    var cursor = 0
+    for (m in CEVSEN_TRANSLIT_DIFF_REGEX.findAll(rawText)) {
+        if (m.range.first > cursor) {
+            withStyle(SpanStyle(color = normalColor)) { append(rawText.substring(cursor, m.range.first)) }
+        }
+        withStyle(SpanStyle(color = diffRedColor, fontWeight = FontWeight.ExtraBold)) { append(m.value) }
+        cursor = m.range.last + 1
+    }
+    if (cursor < rawText.length) {
+        withStyle(SpanStyle(color = normalColor)) { append(rawText.substring(cursor)) }
+    }
+}
+
 private fun isPureBismillahRow(arabic: String): Boolean {
     val tokens = arabic.trim().split(Regex("\\s+"))
     if (tokens.size !in 4..5) return false
@@ -227,6 +286,7 @@ fun CevsenUnifiedScreen(
     isFullscreen: Boolean,
     onFullscreenChanged: (Boolean) -> Unit,
     onReaderActiveChanged: (Boolean) -> Unit,
+    onExitToIbadetGrid: () -> Unit = {},
     onUpdatePrefs: (AppPreferences) -> Unit,
     onHapticTick: (Boolean) -> Unit,
     onOpenQuranSurah: (Int, Int) -> Unit
@@ -243,7 +303,7 @@ fun CevsenUnifiedScreen(
     var loadError by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
 
-    // Navigasyon durumları: Fihrist -> (Cevşen-i Kebîr 100 Bâb Dizini) -> Okuyucu (Cevşen-i Kebîr veya Bölüm)
+    // Navigasyon durumları: İbadet Döşeli -> Cevşen Fihristi -> (100 Bâb Dizini) -> Okuyucu
     var showKebirIndex by remember { mutableStateOf(false) }
     var openCevsenStartBab by remember { mutableStateOf<Int?>(null) }
     var openBookSection by remember { mutableStateOf<Pair<BuyukCevsenBookSection, Int>?>(null) }
@@ -255,6 +315,27 @@ fun CevsenUnifiedScreen(
     LaunchedEffect(isReaderOpen) {
         onReaderActiveChanged(isReaderOpen)
         if (!isReaderOpen) onFullscreenChanged(false)
+    }
+
+    // Telefondaki geri tuşu her zaman bir önceki menüye döner
+    BackHandler {
+        when {
+            openCevsenStartBab != null -> {
+                StreamAudioPlayer.stop()
+                onFullscreenChanged(false)
+                openCevsenStartBab = null
+            }
+            openBookSection != null -> {
+                onFullscreenChanged(false)
+                openBookSection = null
+            }
+            showKebirIndex -> {
+                showKebirIndex = false
+            }
+            else -> {
+                onExitToIbadetGrid()
+            }
+        }
     }
 
     LaunchedEffect(reloadKey) {
@@ -337,50 +418,26 @@ fun CevsenUnifiedScreen(
         return
     }
 
-    // 3) CEVŞENÜ'L-KEBÎR 100 BÂB DİZİNİ (Tek Cevşen içinden seçilince açılır)
+    // 3) CEVŞENÜ'L-KEBÎR 100 BÂB DİZİNİ (Sağa kaydırma veya geri tuşu ile Cevşen fihristine döner)
     if (showKebirIndex) {
-        val babsPerPage = prefs.cevsenBabsPerPage.let { if (it in listOf(1, 2, 3, 5)) it else 2 }
-        val totalPagesPreview = (allBabs.size + babsPerPage - 1) / babsPerPage
         val hasCevsenBm = prefs.cevsenBookmarkBab in 1..101
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+                .swipeRightToGoBack { showKebirIndex = false }
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Üst Geri + Başlık
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Surface(
-                    onClick = { showKebirIndex = false },
-                    shape = CircleShape,
-                    color = cs.surface,
-                    border = BorderStroke(1.dp, extras.border)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Geri", tint = cs.primary, modifier = Modifier.size(16.dp))
-                        Text("Cevşen Fihristi", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = cs.primary)
-                    }
-                }
-                Text(
-                    text = "Cevşenü'l-Kebîr (100 Bâb)",
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+            Text(
+                text = "Cevşenü'l-Kebîr (100 Bâb)",
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
 
             if (hasCevsenBm) {
                 val bmLabel = if (prefs.cevsenBookmarkBab == 101) "Hatim Duası" else "${prefs.cevsenBookmarkBab}. Bâb"
@@ -389,18 +446,18 @@ fun CevsenUnifiedScreen(
                         onHapticTick(false)
                         openCevsenStartBab = prefs.cevsenBookmarkBab
                     },
-                    shape = RoundedCornerShape(15.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = cs.primary,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = extras.heroAccent, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = extras.heroAccent, modifier = Modifier.size(19.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("KALDIĞIM YER", fontSize = 9.5.sp, letterSpacing = 0.7.sp, color = Color.White.copy(alpha = 0.8f))
+                            Text("KALDIĞIM YER", fontSize = 9.sp, letterSpacing = 0.7.sp, color = Color.White.copy(alpha = 0.8f))
                             Text("Cevşenü'l-Kebîr • $bmLabel", fontFamily = FontFamily.Serif, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color.White)
                         }
                         IconButton(
@@ -408,9 +465,9 @@ fun CevsenUnifiedScreen(
                                 onHapticTick(false)
                                 onUpdatePrefs(prefs.copy(cevsenBookmarkBab = 0))
                             },
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         ) {
-                            Icon(Icons.Rounded.BookmarkRemove, contentDescription = "Ayracı Kaldır", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.BookmarkRemove, contentDescription = "Ayracı Kaldır", tint = Color.White, modifier = Modifier.size(17.dp))
                         }
                         Surface(shape = CircleShape, color = extras.heroAccent) {
                             Text(
@@ -418,70 +475,54 @@ fun CevsenUnifiedScreen(
                                 color = Color(0xFF1A221F),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
                     }
                 }
             }
 
-            // Sayfada Kaç Bâb Gösterilsin?
+            // Standart, Kompakt Bâb Arama Kutusu
             Surface(
-                shape = RoundedCornerShape(13.dp),
-                color = extras.subtleSurface,
+                shape = RoundedCornerShape(12.dp),
+                color = cs.surface,
                 border = BorderStroke(1.dp, extras.border),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().height(42.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Sayfada Bâb Sayısı", fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp, color = cs.onSurface)
-                        Text("$totalPagesPreview sayfa • Kur'an Mushaf düzeni", fontSize = 10.sp, color = cs.onSurfaceVariant)
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = "Bâb ara (ör. 1, 36, 100, Rahmân, Hatim)…",
+                                fontSize = 12.5.sp,
+                                color = cs.onSurfaceVariant.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = LocalTextStyle.current.copy(color = cs.onSurface, fontSize = 13.sp),
+                            cursorBrush = SolidColor(cs.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        listOf(1, 2, 3, 5).forEach { cnt ->
-                            val sel = babsPerPage == cnt
-                            Surface(
-                                onClick = { onUpdatePrefs(prefs.copy(cevsenBabsPerPage = cnt)) },
-                                shape = CircleShape,
-                                color = if (sel) cs.primary else cs.surface,
-                                border = BorderStroke(1.dp, if (sel) cs.primary else extras.border)
-                            ) {
-                                Text(
-                                    text = "$cnt",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (sel) Color.White else cs.onSurface,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
-                            }
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(26.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Temizle", tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
             }
-
-            // Arama Kutusu
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Bâb ara (ör. 1, 36, 100, Rahmân, Hatim)…", fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Temizle", modifier = Modifier.size(18.dp))
-                        }
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
 
             val filteredBabs = remember(allBabs, searchQuery) {
                 val raw = searchQuery.trim()
@@ -660,7 +701,9 @@ fun CevsenUnifiedScreen(
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(9.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier
+            .fillMaxSize()
+            .swipeRightToGoBack { onExitToIbadetGrid() }
     ) {
         // Kaldığım Yer (Ayraç) Kartı — Varsa tek dokunuşla aç & kaldır
         item {
@@ -1019,23 +1062,31 @@ private fun CevsenOrnamentalHeader(
 private fun CevsenBismillahLine(
     mushafFont: FontFamily,
     fontSizeSp: Int,
-    pal: CevsenMushafPalette
+    pal: CevsenMushafPalette,
+    isHighlighted: Boolean = false
 ) {
     val size = (fontSizeSp + 1).coerceIn(20, 34)
-    Text(
-        text = buildMushafSingleText(
-            rawText = QuranRepository.BISMILLAH_DISPLAY,
-            normalColor = pal.primaryText,
-            allahRed = pal.allahRed,
-            goldColor = pal.goldColor
-        ),
-        fontFamily = mushafFont,
-        fontSize = size.sp,
-        lineHeight = (size * 1.85f).sp,
-        textAlign = TextAlign.Center,
-        style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-    )
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (isHighlighted) pal.cursorBg else Color.Transparent,
+        border = if (isHighlighted) BorderStroke(1.2.dp, pal.cursorAccent) else null,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = buildMushafSingleText(
+                rawText = QuranRepository.BISMILLAH_DISPLAY,
+                normalColor = pal.primaryText,
+                allahRed = pal.allahRed,
+                goldColor = pal.goldColor
+            ),
+            fontFamily = mushafFont,
+            fontSize = size.sp,
+            lineHeight = (size * 1.85f).sp,
+            textAlign = TextAlign.Center,
+            style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+        )
+    }
 }
 
 /**
@@ -1053,6 +1104,7 @@ private fun MushafFramedPageContainer(
     isBookmarked: Boolean,
     fontSizeSp: Int,
     accentColor: Color,
+    scrollState: ScrollState = rememberScrollState(),
     onTogglePlayback: () -> Unit,
     onToggleMeal: () -> Unit,
     onFontChange: (Int) -> Unit,
@@ -1282,7 +1334,7 @@ private fun MushafFramedPageContainer(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(scrollState)
                             .padding(horizontal = if (isFullscreen) 11.dp else 13.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = content
@@ -1296,7 +1348,7 @@ private fun MushafFramedPageContainer(
 /**
  * Kur'an Mushaf Sayfası ile birebir aynı Cevşenü'l-Kebîr (100 Bâb + Hatim Duası) Okuyucu:
  * - Mushaf modunda: İki yana yaslı (TextAlign.Justify) kesintisiz Arapça metin, altın ﴿١﴾..﴿١٠﴾ durakları, kırmızı Lafzatullah,
- *   üstte tek satır Besmele, altta sahih Cevşen nakaratı, canlı yeşil sesli takip vurgusu!
+ *   üstte tek satır Besmele, altta yeşil nakaratta değişen kelime (خَلِّصْنَا / اَجِرْنَا / نَجِّنَا) kırmızı, canlı sesli takip vurgusu!
  * - Meal modunda: Fıkra fıkra Arapça + isteğe bağlı Okunuş + Türkçe Meal.
  */
 @Composable
@@ -1318,7 +1370,7 @@ private fun CevsenKebirMushafReader(
     val scope = rememberCoroutineScope()
 
     val pal = remember(prefs.quranThemeMode) { cevsenPaletteFor(prefs.quranThemeMode) }
-    val babsPerPage = prefs.cevsenBabsPerPage.let { if (it in listOf(1, 2, 3, 5)) it else 2 }
+    val babsPerPage = prefs.cevsenBabsPerPage.coerceIn(1, 10)
     val pages = remember(allBabs, babsPerPage) { allBabs.chunked(babsPerPage) }
     val initialPageIndex = remember(pages, initialBabNumber) {
         pages.indexOfFirst { pg -> pg.any { it.babNumber == initialBabNumber } }.coerceAtLeast(0)
@@ -1330,6 +1382,24 @@ private fun CevsenKebirMushafReader(
     var styleMenuExpanded by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
 
+    // Sayfada kaç bâb olursa olsun hedef bâbın tam başlangıcına (sayfa + dikey konum) gitmek için
+    var pendingJumpBab by remember { mutableStateOf<Int?>(initialBabNumber) }
+    var pendingJumpNonce by remember { mutableIntStateOf(1) }
+
+    fun jumpToBab(targetBab: Int) {
+        val safeBab = targetBab.coerceIn(1, allBabs.size.coerceAtLeast(1))
+        pendingJumpBab = safeBab
+        pendingJumpNonce++
+    }
+
+    LaunchedEffect(pages, pendingJumpNonce) {
+        val targetBab = pendingJumpBab ?: return@LaunchedEffect
+        val targetIdx = pages.indexOfFirst { pg -> pg.any { it.babNumber == targetBab } }
+        if (targetIdx >= 0 && targetIdx != pagerState.currentPage) {
+            pagerState.scrollToPage(targetIdx)
+        }
+    }
+
     val currentPageBabs = pages.getOrNull(pagerState.currentPage).orEmpty()
     val firstBabOnPage = currentPageBabs.firstOrNull()?.babNumber ?: 1
     val lastBabOnPage = currentPageBabs.lastOrNull()?.babNumber ?: firstBabOnPage
@@ -1338,44 +1408,39 @@ private fun CevsenKebirMushafReader(
         playback.activeKey?.removePrefix("cevsen_")?.toIntOrNull()
     }
 
+    // -2: 1. Bâb Besmele, 0..N-1: fıkra/satır, N: Sübhâneke nakaratı
     var activeTrackedLineIdx by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(playback.activeKey, playback.isPlaying, playback.durationMs) {
+    LaunchedEffect(playback.activeKey, playback.isPlaying, playback.isLoading, playback.durationMs) {
         val babNum = activeAudioBabNum
         if (babNum == null || (!playback.isPlaying && !playback.isLoading)) {
             activeTrackedLineIdx = -1
             return@LaunchedEffect
         }
         val babObj = allBabs.firstOrNull { it.babNumber == babNum }
-        val totalSlots = if (babObj != null) {
-            if (babObj.babNumber <= 100) (babObj.arabicLines.size + 1).coerceAtLeast(1)
-            else babObj.arabicLines.size.coerceAtLeast(1)
-        } else 1
+        if (babObj == null) {
+            activeTrackedLineIdx = -1
+            return@LaunchedEffect
+        }
+        // Yüklenme veya 0. saniye anında: 1. Bâb'da Besmeleden, diğerlerinde 1. fıkradan başlat
+        if (playback.isLoading) {
+            activeTrackedLineIdx = if (babNum == 1) -2 else 0
+            return@LaunchedEffect
+        }
 
         while (true) {
             val pos = StreamAudioPlayer.currentPositionMs()
             val dur = playback.durationMs.toLong()
             if (pos >= 0L && dur > 1500L) {
-                val ratio = (pos.toFloat() / dur.toFloat()).coerceIn(0f, 0.999f)
-                val idx = if (babNum <= 100 && totalSlots > 1) {
-                    val lineCount = totalSlots - 1
-                    if (ratio >= 0.84f) lineCount
-                    else ((ratio / 0.84f) * lineCount).toInt().coerceIn(0, lineCount - 1)
-                } else {
-                    (ratio * totalSlots).toInt().coerceIn(0, totalSlots - 1)
-                }
-                activeTrackedLineIdx = idx
+                activeTrackedLineIdx = QuranRepository.computeCevsenTrackedSlot(babObj, pos, dur)
             } else if (playback.isPlaying) {
-                activeTrackedLineIdx = 0
+                activeTrackedLineIdx = if (babNum == 1) -2 else 0
             }
-            delay(90L)
+            delay(80L)
         }
     }
 
     fun playFromBab(bab: CevsenBab) {
-        val targetPage = pages.indexOfFirst { pg -> pg.any { it.babNumber == bab.babNumber } }
-        if (targetPage >= 0 && targetPage != pagerState.currentPage) {
-            scope.launch { pagerState.animateScrollToPage(targetPage) }
-        }
+        jumpToBab(bab.babNumber)
         val key = "cevsen_${bab.babNumber}"
         val label = if (bab.babNumber == 101) "Cevşen Hatim Duası • İshak Danış" else "Cevşen ${bab.babNumber}. Bâb • İshak Danış"
         StreamAudioPlayer.playUrl(
@@ -1504,7 +1569,7 @@ private fun CevsenKebirMushafReader(
                             }
                         }
 
-                        // Hat & Sayfada Bâb Menüsü
+                        // Hat & Okunuş Menüsü (Kur'an'daki Hat seçicisi ile aynı düzen)
                         Box(modifier = Modifier.weight(0.95f)) {
                             Surface(
                                 onClick = { styleMenuExpanded = !styleMenuExpanded },
@@ -1519,7 +1584,7 @@ private fun CevsenKebirMushafReader(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "$babsPerPage Bâb • ${prefs.quranFontStyle.shortTr}",
+                                        text = "Hat: ${prefs.quranFontStyle.shortTr}",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = pal.primaryText,
@@ -1529,7 +1594,7 @@ private fun CevsenKebirMushafReader(
                                     )
                                     Icon(
                                         imageVector = if (styleMenuExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = "Ayar",
+                                        contentDescription = "Hat Seç",
                                         tint = pal.secondaryText,
                                         modifier = Modifier.size(17.dp)
                                     )
@@ -1538,33 +1603,8 @@ private fun CevsenKebirMushafReader(
                             DropdownMenu(
                                 expanded = styleMenuExpanded,
                                 onDismissRequest = { styleMenuExpanded = false },
-                                modifier = Modifier.widthIn(min = 230.dp)
+                                modifier = Modifier.widthIn(min = 210.dp)
                             ) {
-                                listOf(1, 2, 3, 5).forEach { cnt ->
-                                    val sel = babsPerPage == cnt
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = "Sayfada $cnt Bâb (${(allBabs.size + cnt - 1) / cnt} sayfa)",
-                                                fontSize = 12.5.sp,
-                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (sel) cs.primary else cs.onSurface
-                                            )
-                                        },
-                                        trailingIcon = if (sel) {
-                                            { Icon(Icons.Rounded.Check, contentDescription = null, tint = cs.primary, modifier = Modifier.size(16.dp)) }
-                                        } else null,
-                                        onClick = {
-                                            val keepBab = firstBabOnPage
-                                            onUpdatePrefs(prefs.copy(cevsenBabsPerPage = cnt))
-                                            styleMenuExpanded = false
-                                            val nextPages = allBabs.chunked(cnt)
-                                            val targetIdx = nextPages.indexOfFirst { pg -> pg.any { it.babNumber == keepBab } }.coerceAtLeast(0)
-                                            scope.launch { pagerState.scrollToPage(targetIdx) }
-                                        }
-                                    )
-                                }
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
                                 QuranFontStyle.entries.forEach { fs ->
                                     val sel = prefs.quranFontStyle == fs
                                     DropdownMenuItem(
@@ -1672,6 +1712,33 @@ private fun CevsenKebirMushafReader(
             }
             val pageBookmarked = pageBabs.any { it.babNumber == prefs.cevsenBookmarkBab }
 
+            val pageScrollState = rememberScrollState()
+            val babYOffsets = remember(pageBabs) { mutableStateMapOf<Int, Int>() }
+
+            // Hedef bâba gidildiğinde (sayfada birden fazla bâb olsa bile!) doğrudan o bâbın başına kaydır
+            LaunchedEffect(pagerState.currentPage, pendingJumpBab, pendingJumpNonce, pageBabs, babYOffsets.size) {
+                if (pagerState.currentPage != pageIdx) return@LaunchedEffect
+                val target = pendingJumpBab ?: return@LaunchedEffect
+                if (pageBabs.any { it.babNumber == target }) {
+                    val y = if (target == pFirst) 0 else babYOffsets[target]
+                    if (y != null) {
+                        pageScrollState.scrollTo(y.coerceAtLeast(0))
+                        pendingJumpBab = null
+                    }
+                }
+            }
+
+            // Sesli takip bir sonraki bâba geçtiğinde o bâb aynı sayfadaysa görünür alana kaydır
+            LaunchedEffect(activeAudioBabNum, pageBabs) {
+                val aBab = activeAudioBabNum ?: return@LaunchedEffect
+                if (pageBabs.any { it.babNumber == aBab }) {
+                    val y = if (aBab == pFirst) 0 else babYOffsets[aBab]
+                    if (y != null) {
+                        pageScrollState.animateScrollTo(y.coerceAtLeast(0))
+                    }
+                }
+            }
+
             MushafFramedPageContainer(
                 pal = pal,
                 headerLeft = hdrLeft,
@@ -1683,6 +1750,7 @@ private fun CevsenKebirMushafReader(
                 isBookmarked = pageBookmarked,
                 fontSizeSp = prefs.quranFontSizeSp,
                 accentColor = cs.primary,
+                scrollState = pageScrollState,
                 onTogglePlayback = {
                     onHapticTick(false)
                     if (isAudioActive) StreamAudioPlayer.stop()
@@ -1707,207 +1775,228 @@ private fun CevsenKebirMushafReader(
                     val isThisBabPlaying = activeAudioBabNum == bab.babNumber
                     val babTitle = if (bab.babNumber == 101) "Cevşen Hatim Duası" else "${bab.babNumber}. Bâb"
                     val arBadge = if (bab.babNumber == 101) "دُعَاءُ الْخَتْمِ" else "اَلْبَابُ ${toArabicDigitsCevsen(bab.babNumber)}"
+                    val refrainGreen = if (pal.isNight) Color(0xFF9BE6C2) else cs.primary
 
-                    // 1) Altın Tezhipli Bâb Başlık Şeridi (Sure başlığı gibi)
-                    CevsenOrnamentalHeader(
-                        title = babTitle,
-                        arabicBadge = arBadge,
-                        goldColor = pal.goldColor,
-                        primaryText = pal.primaryText,
-                        mushafFont = mushafFont,
-                        trailingAction = {
-                            IconButton(
-                                onClick = {
-                                    onHapticTick(false)
-                                    if (isThisBabPlaying) StreamAudioPlayer.stop()
-                                    else playFromBab(bab)
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isThisBabPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
-                                    contentDescription = "Bâbı Dinle",
-                                    tint = if (isThisBabPlaying) Color(0xFFC62828) else cs.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coords ->
+                                babYOffsets[bab.babNumber] = coords.positionInParent().y.toInt()
                             }
-                        }
-                    )
-
-                    // 2) 1. Bâb ve Hatim Duası başında ortalanmış Besmele-i Şerîfe
-                    if (bab.babNumber == 1 || bab.babNumber == 101) {
-                        CevsenBismillahLine(mushafFont = mushafFont, fontSizeSp = prefs.quranFontSizeSp, pal = pal)
-                    }
-
-                    if (!showMeal) {
-                        // =========================================================
-                        // MUSHAF MODU: İKİ YANA YASLI KESİNTİSİZ KUR'AN DÜZENİ!
-                        // =========================================================
-                        if (bab.arabicLines.isNotEmpty()) {
-                            val justifiedBabText = buildAnnotatedString {
-                                bab.arabicLines.forEachIndexed { idx, line ->
-                                    if (idx > 0) append(" ")
-                                    val bg = if (isThisBabPlaying && activeTrackedLineIdx == idx) pal.cursorBg else Color.Transparent
-                                    appendMushafStyledSegment(
-                                        rawText = line,
-                                        normalColor = pal.primaryText,
-                                        allahRed = pal.allahRed,
-                                        goldColor = pal.goldColor,
-                                        highlightBg = bg
+                    ) {
+                        // 1) Altın Tezhipli Bâb Başlık Şeridi (Sure başlığı gibi)
+                        CevsenOrnamentalHeader(
+                            title = babTitle,
+                            arabicBadge = arBadge,
+                            goldColor = pal.goldColor,
+                            primaryText = pal.primaryText,
+                            mushafFont = mushafFont,
+                            trailingAction = {
+                                IconButton(
+                                    onClick = {
+                                        onHapticTick(false)
+                                        if (isThisBabPlaying) StreamAudioPlayer.stop()
+                                        else playFromBab(bab)
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isThisBabPlaying) Icons.Rounded.Stop else Icons.Rounded.VolumeUp,
+                                        contentDescription = "Bâbı Dinle",
+                                        tint = if (isThisBabPlaying) Color(0xFFC62828) else cs.primary,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    val marker = " ﴿${toArabicDigitsCevsen(idx + 1)}﴾"
-                                    withStyle(SpanStyle(color = pal.goldColor, background = bg)) {
-                                        append(marker)
-                                    }
                                 }
                             }
-                            Text(
-                                text = justifiedBabText,
-                                fontFamily = mushafFont,
-                                fontSize = prefs.quranFontSizeSp.sp,
-                                lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
-                                textAlign = TextAlign.Justify,
-                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { if (!isThisBabPlaying) playFromBab(bab) }
-                            )
-                        } else if (bab.duaArabic.isNotBlank()) {
-                            Text(
-                                text = buildMushafSingleText(
-                                    rawText = bab.duaArabic,
-                                    normalColor = pal.primaryText,
-                                    allahRed = pal.allahRed,
-                                    goldColor = pal.goldColor
-                                ),
-                                fontFamily = mushafFont,
-                                fontSize = prefs.quranFontSizeSp.sp,
-                                lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
-                                textAlign = TextAlign.Justify,
-                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                modifier = Modifier.fillMaxWidth()
+                        )
+
+                        // 2) 1. Bâb ve Hatim Duası başında ortalanmış Besmele-i Şerîfe (1. Bâb'da sesli takip Besmeleden başlar!)
+                        if (bab.babNumber == 1 || bab.babNumber == 101) {
+                            CevsenBismillahLine(
+                                mushafFont = mushafFont,
+                                fontSizeSp = prefs.quranFontSizeSp,
+                                pal = pal,
+                                isHighlighted = isThisBabPlaying && activeTrackedLineIdx == -2
                             )
                         }
 
-                        // Sahih Cevşen Nakaratı (Sübhâneke yâ lâ ilâhe illâ ente'l-emâne'l-emâne hallisnâ mine'n-nâr)
-                        if (bab.babNumber <= 100) {
-                            val refrainAr = bab.duaArabic.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_AR }
-                            val isRefrainTracked = isThisBabPlaying && activeTrackedLineIdx >= bab.arabicLines.size
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isRefrainTracked) pal.cursorBg else pal.goldColor.copy(alpha = 0.09f),
-                                border = BorderStroke(
-                                    width = if (isRefrainTracked) 1.3.dp else 0.9.dp,
-                                    color = if (isRefrainTracked) pal.cursorAccent else pal.goldColor.copy(alpha = 0.35f)
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
+                        if (!showMeal) {
+                            // =========================================================
+                            // MUSHAF MODU: İKİ YANA YASLI KESİNTİSİZ KUR'AN DÜZENİ!
+                            // =========================================================
+                            if (bab.arabicLines.isNotEmpty()) {
+                                val justifiedBabText = buildAnnotatedString {
+                                    bab.arabicLines.forEachIndexed { idx, line ->
+                                        if (idx > 0) append(" ")
+                                        val bg = if (isThisBabPlaying && activeTrackedLineIdx == idx) pal.cursorBg else Color.Transparent
+                                        appendMushafStyledSegment(
+                                            rawText = line,
+                                            normalColor = pal.primaryText,
+                                            allahRed = pal.allahRed,
+                                            goldColor = pal.goldColor,
+                                            highlightBg = bg
+                                        )
+                                        val marker = " ﴿${toArabicDigitsCevsen(idx + 1)}﴾"
+                                        withStyle(SpanStyle(color = pal.goldColor, background = bg)) {
+                                            append(marker)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = justifiedBabText,
+                                    fontFamily = mushafFont,
+                                    fontSize = prefs.quranFontSizeSp.sp,
+                                    lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
+                                    textAlign = TextAlign.Justify,
+                                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { if (!isThisBabPlaying) playFromBab(bab) }
+                                )
+                            } else if (bab.duaArabic.isNotBlank()) {
                                 Text(
                                     text = buildMushafSingleText(
-                                        rawText = refrainAr,
-                                        normalColor = if (pal.isNight) Color(0xFF9BE6C2) else cs.primary,
+                                        rawText = bab.duaArabic,
+                                        normalColor = pal.primaryText,
                                         allahRed = pal.allahRed,
                                         goldColor = pal.goldColor
                                     ),
                                     fontFamily = mushafFont,
-                                    fontSize = (prefs.quranFontSizeSp - 1).coerceAtLeast(18).sp,
-                                    lineHeight = ((prefs.quranFontSizeSp - 1).coerceAtLeast(18) * 1.88f).sp,
-                                    textAlign = TextAlign.Center,
-                                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        // =========================================================
-                        // MEAL MODU: FIKRA BAZINDA ARAPÇA + OKUNUŞ + MEAL
-                        // =========================================================
-                        if (bab.arabicLines.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                bab.arabicLines.forEachIndexed { idx, arLine ->
-                                    val isTracked = isThisBabPlaying && activeTrackedLineIdx == idx
-                                    val trLine = bab.translitLines.getOrNull(idx).orEmpty()
-                                    val meLine = bab.turkishLines.getOrNull(idx).orEmpty()
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = if (isTracked) pal.cursorBg else pal.pageBg.copy(alpha = 0.55f),
-                                        border = BorderStroke(
-                                            if (isTracked) 1.3.dp else 0.8.dp,
-                                            if (isTracked) pal.cursorAccent else pal.borderCol
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                text = buildAnnotatedString {
-                                                    appendMushafStyledSegment(arLine, pal.primaryText, pal.allahRed, pal.goldColor)
-                                                    withStyle(SpanStyle(color = pal.goldColor)) {
-                                                        append(" ﴿${toArabicDigitsCevsen(idx + 1)}﴾")
-                                                    }
-                                                },
-                                                fontFamily = mushafFont,
-                                                fontSize = prefs.quranFontSizeSp.sp,
-                                                lineHeight = (prefs.quranFontSizeSp * 1.90f).sp,
-                                                textAlign = TextAlign.Right,
-                                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
-                                            if (showTranslit && trLine.isNotBlank()) {
-                                                Text(trLine, fontSize = (mealFontSp - 0.5f).coerceAtLeast(11.5f).sp, lineHeight = (mealFontSp * 1.45f).sp, color = pal.goldColor, fontWeight = FontWeight.Medium)
-                                            }
-                                            if (meLine.isNotBlank()) {
-                                                Text(meLine, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.52f).sp, color = pal.secondaryText)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } else if (bab.duaArabic.isNotBlank()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    text = buildMushafSingleText(bab.duaArabic, pal.primaryText, pal.allahRed, pal.goldColor),
-                                    fontFamily = mushafFont,
                                     fontSize = prefs.quranFontSizeSp.sp,
-                                    lineHeight = (prefs.quranFontSizeSp * 1.92f).sp,
+                                    lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
                                     textAlign = TextAlign.Justify,
                                     style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                     modifier = Modifier.fillMaxWidth()
                                 )
-                                if (showTranslit && bab.duaTranslit.isNotBlank()) {
-                                    Text(bab.duaTranslit, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.5f).sp, color = pal.goldColor)
-                                }
-                                if (bab.duaTurkish.isNotBlank()) {
-                                    Text(bab.duaTurkish, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.55f).sp, color = pal.secondaryText)
-                                }
                             }
-                        }
 
-                        if (bab.babNumber <= 100) {
-                            val refrainAr = bab.duaArabic.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_AR }
-                            val refrainTr = bab.duaTranslit.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_TR }
-                            val refrainMeal = bab.duaTurkish.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_MEAL }
-                            val isRefrainTracked = isThisBabPlaying && activeTrackedLineIdx >= bab.arabicLines.size
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isRefrainTracked) pal.cursorBg else pal.goldColor.copy(alpha = 0.09f),
-                                border = BorderStroke(if (isRefrainTracked) 1.3.dp else 1.dp, if (isRefrainTracked) pal.cursorAccent else pal.goldColor.copy(alpha = 0.35f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // Sahih Cevşen Nakaratı — Bâblara göre değişen kelime (خَلِّصْنَا / اَجِرْنَا / نَجِّنَا) KIRMIZI!
+                            if (bab.babNumber <= 100) {
+                                val refrainAr = bab.duaArabic.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_AR }
+                                val isRefrainTracked = isThisBabPlaying && activeTrackedLineIdx >= bab.arabicLines.size
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isRefrainTracked) pal.cursorBg else pal.goldColor.copy(alpha = 0.09f),
+                                    border = BorderStroke(
+                                        width = if (isRefrainTracked) 1.3.dp else 0.9.dp,
+                                        color = if (isRefrainTracked) pal.cursorAccent else pal.goldColor.copy(alpha = 0.35f)
+                                    ),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
                                     Text(
-                                        text = buildMushafSingleText(refrainAr, if (pal.isNight) Color(0xFF9BE6C2) else cs.primary, pal.allahRed, pal.goldColor),
+                                        text = buildCevsenRefrainAnnotated(
+                                            rawText = refrainAr,
+                                            greenColor = refrainGreen,
+                                            diffRedColor = pal.allahRed,
+                                            goldColor = pal.goldColor
+                                        ),
                                         fontFamily = mushafFont,
                                         fontSize = (prefs.quranFontSizeSp - 1).coerceAtLeast(18).sp,
                                         lineHeight = ((prefs.quranFontSizeSp - 1).coerceAtLeast(18) * 1.88f).sp,
-                                        textAlign = TextAlign.Right,
+                                        textAlign = TextAlign.Center,
+                                        style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            // =========================================================
+                            // MEAL MODU: FIKRA BAZINDA ARAPÇA + OKUNUŞ + MEAL
+                            // =========================================================
+                            if (bab.arabicLines.isNotEmpty()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    bab.arabicLines.forEachIndexed { idx, arLine ->
+                                        val isTracked = isThisBabPlaying && activeTrackedLineIdx == idx
+                                        val trLine = bab.translitLines.getOrNull(idx).orEmpty()
+                                        val meLine = bab.turkishLines.getOrNull(idx).orEmpty()
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isTracked) pal.cursorBg else pal.pageBg.copy(alpha = 0.55f),
+                                            border = BorderStroke(
+                                                if (isTracked) 1.3.dp else 0.8.dp,
+                                                if (isTracked) pal.cursorAccent else pal.borderCol
+                                            ),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    text = buildAnnotatedString {
+                                                        appendMushafStyledSegment(arLine, pal.primaryText, pal.allahRed, pal.goldColor)
+                                                        withStyle(SpanStyle(color = pal.goldColor)) {
+                                                            append(" ﴿${toArabicDigitsCevsen(idx + 1)}﴾")
+                                                        }
+                                                    },
+                                                    fontFamily = mushafFont,
+                                                    fontSize = prefs.quranFontSizeSp.sp,
+                                                    lineHeight = (prefs.quranFontSizeSp * 1.90f).sp,
+                                                    textAlign = TextAlign.Right,
+                                                    style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                if (showTranslit && trLine.isNotBlank()) {
+                                                    Text(trLine, fontSize = (mealFontSp - 0.5f).coerceAtLeast(11.5f).sp, lineHeight = (mealFontSp * 1.45f).sp, color = pal.goldColor, fontWeight = FontWeight.Medium)
+                                                }
+                                                if (meLine.isNotBlank()) {
+                                                    Text(meLine, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.52f).sp, color = pal.secondaryText)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (bab.duaArabic.isNotBlank()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = buildMushafSingleText(bab.duaArabic, pal.primaryText, pal.allahRed, pal.goldColor),
+                                        fontFamily = mushafFont,
+                                        fontSize = prefs.quranFontSizeSp.sp,
+                                        lineHeight = (prefs.quranFontSizeSp * 1.92f).sp,
+                                        textAlign = TextAlign.Justify,
                                         style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
                                         modifier = Modifier.fillMaxWidth()
                                     )
-                                    if (showTranslit) Text(refrainTr, fontSize = (mealFontSp - 0.5f).coerceAtLeast(11.5f).sp, fontWeight = FontWeight.SemiBold, color = pal.goldColor)
-                                    Text(refrainMeal, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.5f).sp, color = pal.secondaryText)
+                                    if (showTranslit && bab.duaTranslit.isNotBlank()) {
+                                        Text(bab.duaTranslit, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.5f).sp, color = pal.goldColor)
+                                    }
+                                    if (bab.duaTurkish.isNotBlank()) {
+                                        Text(bab.duaTurkish, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.55f).sp, color = pal.secondaryText)
+                                    }
+                                }
+                            }
+
+                            if (bab.babNumber <= 100) {
+                                val refrainAr = bab.duaArabic.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_AR }
+                                val refrainTr = bab.duaTranslit.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_TR }
+                                val refrainMeal = bab.duaTurkish.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_MEAL }
+                                val isRefrainTracked = isThisBabPlaying && activeTrackedLineIdx >= bab.arabicLines.size
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isRefrainTracked) pal.cursorBg else pal.goldColor.copy(alpha = 0.09f),
+                                    border = BorderStroke(if (isRefrainTracked) 1.3.dp else 1.dp, if (isRefrainTracked) pal.cursorAccent else pal.goldColor.copy(alpha = 0.35f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = buildCevsenRefrainAnnotated(refrainAr, refrainGreen, pal.allahRed, pal.goldColor),
+                                            fontFamily = mushafFont,
+                                            fontSize = (prefs.quranFontSizeSp - 1).coerceAtLeast(18).sp,
+                                            lineHeight = ((prefs.quranFontSizeSp - 1).coerceAtLeast(18) * 1.88f).sp,
+                                            textAlign = TextAlign.Right,
+                                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        if (showTranslit) {
+                                            Text(
+                                                text = buildCevsenRefrainTranslitAnnotated(refrainTr, pal.goldColor, pal.allahRed),
+                                                fontSize = (mealFontSp - 0.5f).coerceAtLeast(11.5f).sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        Text(refrainMeal, fontSize = mealFontSp.sp, lineHeight = (mealFontSp * 1.5f).sp, color = pal.secondaryText)
+                                    }
                                 }
                             }
                         }
@@ -1916,47 +2005,76 @@ private fun CevsenKebirMushafReader(
             }
         }
 
-        // Alt Ortalanmış Sayfa Geçiş Çubuğu (Kur'an okuyucu ile birebir aynı!)
+        // Alt Ortalanmış Sayfa Geçiş Çubuğu: [ X. Bâb ▾ ]  [ ◀ S.x/y ▶ ]  [ − 1 Bâb + ]
         Row(
-            modifier = Modifier.fillMaxWidth().background(pal.pageBg).padding(horizontal = 10.dp, vertical = if (isFullscreen) 4.dp else 5.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(pal.pageBg)
+                .padding(horizontal = 8.dp, vertical = if (isFullscreen) 4.dp else 5.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // 1) Bâba Git butonu
             Surface(
                 onClick = { showJumpDialog = true },
                 shape = CircleShape,
                 color = cs.primary.copy(alpha = 0.12f),
                 border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.40f))
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
-                    Text(if (firstBabOnPage == 101) "Hatim" else "$firstBabOnPage. Bâb", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = cs.primary)
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Bâb Seç", tint = cs.primary, modifier = Modifier.size(15.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = if (firstBabOnPage == 101) "Hatim" else "$firstBabOnPage. Bâb",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.primary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Bâba Git", tint = cs.primary, modifier = Modifier.size(14.dp))
                 }
             }
-            Spacer(Modifier.width(8.dp))
+
+            Spacer(Modifier.width(6.dp))
+
+            // 2) Sayfa Geçiş Hapı
             Surface(
                 shape = CircleShape,
                 color = pal.cardBg,
                 border = BorderStroke(1.dp, pal.goldColor.copy(alpha = 0.48f))
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp)
+                ) {
                     IconButton(
                         enabled = pagerState.currentPage > 0,
                         onClick = {
                             onHapticTick(false)
                             scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
                         },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(26.dp)
                     ) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Önceki", tint = if (pagerState.currentPage > 0) pal.goldColor else pal.secondaryText.copy(alpha = 0.35f), modifier = Modifier.size(19.dp))
+                        Icon(
+                            Icons.Rounded.ChevronLeft,
+                            contentDescription = "Önceki",
+                            tint = if (pagerState.currentPage > 0) pal.goldColor else pal.secondaryText.copy(alpha = 0.35f),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                     Text(
-                        text = "S.${pagerState.currentPage + 1} / ${pages.size}",
+                        text = "${pagerState.currentPage + 1}/${pages.size}",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         color = pal.primaryText,
-                        modifier = Modifier.clickable { showJumpDialog = true }.padding(horizontal = 8.dp, vertical = 3.dp)
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.clickable { showJumpDialog = true }.padding(horizontal = 5.dp, vertical = 3.dp)
                     )
                     IconButton(
                         enabled = pagerState.currentPage + 1 < pages.size,
@@ -1964,9 +2082,75 @@ private fun CevsenKebirMushafReader(
                             onHapticTick(false)
                             scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(pages.size - 1)) }
                         },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(26.dp)
                     ) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Sonraki", tint = if (pagerState.currentPage + 1 < pages.size) pal.goldColor else pal.secondaryText.copy(alpha = 0.35f), modifier = Modifier.size(19.dp))
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = "Sonraki",
+                            tint = if (pagerState.currentPage + 1 < pages.size) pal.goldColor else pal.secondaryText.copy(alpha = 0.35f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.width(6.dp))
+
+            // 3) Sayfada Bâb Sayısı Artır/Azalt Hapı (Varsayılan: 1 Bâb, sonraki girişte hatırlanır)
+            Surface(
+                shape = CircleShape,
+                color = pal.cardBg,
+                border = BorderStroke(1.dp, pal.goldColor.copy(alpha = 0.48f))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp)
+                ) {
+                    IconButton(
+                        enabled = babsPerPage > 1,
+                        onClick = {
+                            onHapticTick(false)
+                            val keepBab = firstBabOnPage
+                            val nextCnt = (babsPerPage - 1).coerceAtLeast(1)
+                            onUpdatePrefs(prefs.copy(cevsenBabsPerPage = nextCnt))
+                            jumpToBab(keepBab)
+                        },
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Remove,
+                            contentDescription = "Sayfadaki Bâb Sayısını Azalt",
+                            tint = if (babsPerPage > 1) pal.goldColor else pal.secondaryText.copy(alpha = 0.35f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                    Text(
+                        text = "$babsPerPage Bâb",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = pal.primaryText,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 3.dp)
+                    )
+                    IconButton(
+                        enabled = babsPerPage < 10,
+                        onClick = {
+                            onHapticTick(false)
+                            val keepBab = firstBabOnPage
+                            val nextCnt = (babsPerPage + 1).coerceAtMost(10)
+                            onUpdatePrefs(prefs.copy(cevsenBabsPerPage = nextCnt))
+                            jumpToBab(keepBab)
+                        },
+                        modifier = Modifier.size(26.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "Sayfadaki Bâb Sayısını Artır",
+                            tint = if (babsPerPage < 10) pal.goldColor else pal.secondaryText.copy(alpha = 0.35f),
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
                 }
             }
@@ -1974,7 +2158,15 @@ private fun CevsenKebirMushafReader(
     }
 
     if (showJumpDialog) {
-        var inputBab by remember { mutableStateOf(firstBabOnPage.toString()) }
+        var inputBab by remember { mutableStateOf("") }
+        fun commitJump() {
+            val bNum = inputBab.toIntOrNull()?.coerceIn(1, 101)
+            if (bNum != null) {
+                onHapticTick(false)
+                jumpToBab(bNum)
+            }
+            showJumpDialog = false
+        }
         AlertDialog(
             onDismissRequest = { showJumpDialog = false },
             title = { Text("Bâba Git (1 – 101)", fontFamily = FontFamily.Serif) },
@@ -1986,19 +2178,21 @@ private fun CevsenKebirMushafReader(
                         onValueChange = { inputBab = it.filter { ch -> ch.isDigit() }.take(3) },
                         singleLine = true,
                         label = { Text("Bâb No") },
+                        placeholder = { Text("1 – 101 (Şu an: $firstBabOnPage)") },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Go
+                        ),
+                        keyboardActions = KeyboardActions(onGo = { commitJump() }),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val bNum = inputBab.toIntOrNull()?.coerceIn(1, 101)
-                    if (bNum != null) {
-                        val targetIdx = pages.indexOfFirst { pg -> pg.any { it.babNumber == bNum } }.coerceAtLeast(0)
-                        scope.launch { pagerState.scrollToPage(targetIdx) }
-                    }
-                    showJumpDialog = false
-                }) { Text("Git") }
+                TextButton(
+                    enabled = inputBab.toIntOrNull() != null,
+                    onClick = { commitJump() }
+                ) { Text("Git") }
             },
             dismissButton = { TextButton(onClick = { showJumpDialog = false }) { Text("İptal") } }
         )

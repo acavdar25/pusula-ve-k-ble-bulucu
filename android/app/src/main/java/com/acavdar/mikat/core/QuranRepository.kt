@@ -786,6 +786,97 @@ object QuranRepository {
         for (i in 0 until arr.length()) list.add(arr.getString(i))
         return list
     }
+
+    /**
+     * Cevşenü'l-Kebîr nakaratında (Sübhâneke yâ lâ ilâhe illâ ente'l-emâne'l-emâne ... mine'n-nâr)
+     * bâblara göre değişen kelimenin (خَلِّصْنَا / اَجِرْنَا / نَجِّنَا) olup olmadığını belirler.
+     */
+    fun isCevsenRefrainDiffWord(token: String): Boolean {
+        val norm = normalizeArabicForMatch(token)
+            .replace('أ', 'ا')
+            .replace('إ', 'ا')
+            .replace('آ', 'ا')
+            .trim { !it.isLetter() }
+        return norm == "خلصنا" || norm == "اجرنا" || norm == "نجنا"
+    }
+
+    private fun spokenArabicLetterWeight(text: String): Double {
+        val clean = normalizeArabicForMatch(text)
+        var count = 0
+        for (ch in clean) {
+            if (ch in '\u0621'..'\u064A') count++
+        }
+        return count.coerceAtLeast(1).toDouble()
+    }
+
+    /**
+     * İshak Danış Cevşenü'l-Kebîr (001.mp3..101.mp3) canlı sesli takip slotunu hesaplar:
+     * - `-2`: 1. Bâb başındaki Besmele-i Şerîfe (0..6.1 sn)
+     * - `0..arabicLines.lastIndex`: okunan fıkra/satır
+     * - `arabicLines.size`: Bâb sonundaki Sübhâneke nakaratı (~son 9.5 sn)
+     */
+    fun computeCevsenTrackedSlot(bab: CevsenBab, positionMs: Long, durationMs: Long): Int {
+        val lines = bab.arabicLines
+        if (lines.isEmpty()) return 0
+        if (durationMs <= 1500L) return if (bab.babNumber == 1) -2 else 0
+        val pos = positionMs.coerceIn(0L, durationMs)
+
+        // 1. Bâb: İshak Danış 001.mp3 (33.96 sn) birebir ölçümlenmiş zaman sınırları:
+        // 0..6.1s Besmele | 6.1..11.6s Allahümme innî... | 11.6..13.8s Yâ Allâh | 13.8..23.6s 9 esmâ | 23.6..33.96s Sübhâneke
+        if (bab.babNumber == 1 && lines.size >= 11) {
+            val scale = durationMs.toDouble() / 33959.0
+            val bismillahEnd = (6100.0 * scale).toLong()
+            val introEnd = (11600.0 * scale).toLong()
+            val yaAllahEnd = (13800.0 * scale).toLong()
+            val refrainStart = (23600.0 * scale).toLong()
+            return when {
+                pos < bismillahEnd -> -2
+                pos < introEnd -> 0
+                pos < yaAllahEnd -> 1
+                pos >= refrainStart -> lines.size
+                else -> {
+                    val remCount = (lines.size - 2).coerceAtLeast(1)
+                    val frac = ((pos - yaAllahEnd).toDouble() / (refrainStart - yaAllahEnd).coerceAtLeast(1L)).coerceIn(0.0, 0.9999)
+                    (2 + (frac * remCount).toInt()).coerceIn(2, lines.lastIndex)
+                }
+            }
+        }
+
+        // 101. Bâb (Hatim Duası): paragraf harf yoğunluğuna göre ağırlıklı dağılım
+        if (bab.babNumber == 101) {
+            val startMs = 300L
+            val span = (durationMs - startMs).coerceAtLeast(1000L)
+            val weights = lines.map { spokenArabicLetterWeight(it) + 8.0 }
+            val totalW = weights.sum().coerceAtLeast(1.0)
+            val targetW = ((pos - startMs).coerceAtLeast(0L).toDouble() / span) * totalW
+            var acc = 0.0
+            for (i in lines.indices) {
+                acc += weights[i]
+                if (targetW < acc) return i
+            }
+            return lines.lastIndex
+        }
+
+        // 2..100. Bâblar: Nakarat (Sübhâneke...) sonda ~9.5 sn sürer; fıkralar harf ağırlığına göre ilerler
+        val refrainMs = minOf(9500L, (durationMs * 0.31).toLong())
+        val bodyStartMs = 250L
+        val bodyEndMs = (durationMs - refrainMs).coerceAtLeast(bodyStartMs + 1000L)
+        if (pos >= bodyEndMs) return lines.size
+
+        val weights = lines.mapIndexed { idx, line ->
+            val base = spokenArabicLetterWeight(line) + 5.0
+            if (idx == lines.lastIndex) base * 1.15 else base
+        }
+        val totalW = weights.sum().coerceAtLeast(1.0)
+        val bodySpan = (bodyEndMs - bodyStartMs).coerceAtLeast(1L)
+        val targetW = ((pos - bodyStartMs).coerceAtLeast(0L).toDouble() / bodySpan) * totalW
+        var acc = 0.0
+        for (i in lines.indices) {
+            acc += weights[i]
+            if (targetW < acc) return i
+        }
+        return lines.lastIndex
+    }
 }
 
 data class BuyukCevsenRow(

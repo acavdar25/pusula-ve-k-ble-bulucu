@@ -1,8 +1,12 @@
 package com.acavdar.mikat.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,7 +28,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
@@ -52,27 +65,71 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
-enum class IbadetSection(val label: String) {
-    CEVSEN("Cevşen"),
-    TESBIHAT("Tesbihat"),
-    ZIKIR("Zikir & Kaza"),
-    ESMA("99 İsim"),
-    DUA_ILMIHAL("Dua & İlmihal"),
-    IMSAKIYE("İmsakiye")
+enum class IbadetSection(val label: String, val subtitle: String) {
+    CEVSEN("Cevşen", "Cevşenü'l-Kebîr & Büyük Cevşen"),
+    TESBIHAT("Tesbihat", "5 Vakit Namaz Tesbihatı"),
+    ZIKIR("Zikir & Kaza", "Tesbih Zikirmatik & Kaza"),
+    ESMA("99 İsim", "Esmâü'l-Hüsnâ & Faziletleri"),
+    DUA_ILMIHAL("Dua & İlmihal", "Dualar & Pratik İlmihal"),
+    IMSAKIYE("İmsakiye", "Aylık İmsakiye & Oruç")
+}
+
+/**
+ * Dikey kaydırmayı bozmadan sağa kaydırma hareketiyle bir önceki menüye dönmeyi sağlayan yardımcı modifier.
+ */
+internal fun Modifier.swipeRightToGoBack(
+    enabled: Boolean = true,
+    onBack: () -> Unit
+): Modifier {
+    if (!enabled) return this
+    return this.pointerInput(enabled, onBack) {
+        val thresholdPx = 110.dp.toPx()
+        val verticalCancelPx = 42.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var totalDx = 0f
+            var totalDy = 0f
+            var lastPos = down.position
+            var cancelled = false
+            while (true) {
+                val event = awaitPointerEvent()
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val delta = change.position - lastPos
+                lastPos = change.position
+                totalDx += delta.x
+                totalDy += delta.y
+                if (abs(totalDy) > verticalCancelPx && abs(totalDy) > totalDx) {
+                    cancelled = true
+                    break
+                }
+                if (totalDx > thresholdPx && totalDx > abs(totalDy) * 1.7f) {
+                    change.consume()
+                    onBack()
+                    break
+                }
+            }
+            if (cancelled) return@awaitEachGesture
+        }
+    }
 }
 
 /**
  * İkra Namaz — İbadet Merkezi:
- * - Tek birleşik Cevşen (Cevşenü'l-Kebîr 100 Bâb + Hatim Duası ve Büyük Cevşen evrâd/münâcât bölümleri, Kur'an Mushaf düzeninde)
- * - Namaz Tesbihatı (5 Vakit Tam Arapça Mushaf + İsteğe Bağlı Meal/Okunuş + Kısa Tesbihat)
- * - Zikirmatik & Kaza Takibi, 99 Esmâü'l-Hüsnâ, Dualar & Pratik İlmihal, Aylık İmsakiye
+ * - İbadet sekmesine basınca 6 bölüm yaratıcı simgelerle döşeli kartlar halinde açılır (üstte kalabalık sekme çubuğu yok).
+ * - Geri tuşu veya sağa kaydırma her zaman bir önceki menüye döner.
  */
 @Composable
 fun IbadetHubScreen(
     prefs: AppPreferences,
     currentPrayer: PrayerKey,
-    initialSection: IbadetSection = IbadetSection.CEVSEN,
+    initialSection: IbadetSection? = null,
+    resetToGridNonce: Int = 0,
     isFullscreen: Boolean = false,
     onFullscreenChanged: (Boolean) -> Unit = {},
     onReaderActiveChanged: (Boolean) -> Unit = {},
@@ -92,8 +149,16 @@ fun IbadetHubScreen(
         QuranFontStyle.SCHEHERAZADE -> fontScheherazade
     }
 
-    var section by remember(initialSection) { mutableStateOf(initialSection) }
+    var section by remember(initialSection, resetToGridNonce) { mutableStateOf(initialSection) }
     var cevsenReaderActive by remember { mutableStateOf(false) }
+
+    fun returnToGrid() {
+        StreamAudioPlayer.stop()
+        cevsenReaderActive = false
+        onFullscreenChanged(false)
+        onReaderActiveChanged(false)
+        section = null
+    }
 
     LaunchedEffect(section, cevsenReaderActive) {
         val active = section == IbadetSection.CEVSEN && cevsenReaderActive
@@ -111,85 +176,66 @@ fun IbadetHubScreen(
         }
     }
 
-    val hideSectionStrip = (section == IbadetSection.CEVSEN && cevsenReaderActive) || isFullscreen
+    // Alt bölümlerden (Cevşen dışındakiler) telefon geri tuşu ile döşeli İbadet ekranına dön
+    BackHandler(enabled = section != null && section != IbadetSection.CEVSEN) {
+        returnToGrid()
+    }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Cevşen okuyucu açıldığında veya tam ekranda üst İbadet şeridi tamamen gizlenir
-        if (!hideSectionStrip) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                IbadetSection.entries.forEach { item ->
-                    val sel = section == item
-                    Surface(
-                        onClick = {
-                            if (section != item) {
-                                StreamAudioPlayer.stop()
-                                cevsenReaderActive = false
-                                onFullscreenChanged(false)
-                                onReaderActiveChanged(false)
-                                section = item
-                            }
-                        },
-                        shape = CircleShape,
-                        color = if (sel) cs.primary else cs.surface,
-                        border = BorderStroke(1.dp, if (sel) cs.primary else extras.border),
-                        modifier = Modifier.defaultMinSize(minHeight = 36.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)) {
-                            Text(
-                                text = item.label,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (sel) Color.White else cs.onSurface,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (val activeSection = section) {
+            null -> IbadetTileGridHome(
+                prefs = prefs,
+                mushafFont = mushafFont,
+                onSelectSection = { chosen ->
+                    onHapticTick(false)
+                    section = chosen
                 }
-            }
-        }
-
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            when (section) {
-                IbadetSection.CEVSEN -> CevsenUnifiedScreen(
-                    prefs = prefs,
-                    mushafFont = mushafFont,
-                    isFullscreen = isFullscreen,
-                    onFullscreenChanged = onFullscreenChanged,
-                    onReaderActiveChanged = { active ->
-                        cevsenReaderActive = active
-                        onReaderActiveChanged(active)
-                        if (!active) onFullscreenChanged(false)
-                    },
-                    onUpdatePrefs = onUpdatePrefs,
-                    onHapticTick = onHapticTick,
-                    onOpenQuranSurah = { s, a ->
-                        cevsenReaderActive = false
-                        onFullscreenChanged(false)
-                        onReaderActiveChanged(false)
-                        StreamAudioPlayer.stop()
-                        onOpenQuranSurah(s, a)
-                    }
-                )
-                IbadetSection.TESBIHAT -> TesbihatSection(
+            )
+            IbadetSection.CEVSEN -> CevsenUnifiedScreen(
+                prefs = prefs,
+                mushafFont = mushafFont,
+                isFullscreen = isFullscreen,
+                onFullscreenChanged = onFullscreenChanged,
+                onReaderActiveChanged = { active ->
+                    cevsenReaderActive = active
+                    onReaderActiveChanged(active)
+                    if (!active) onFullscreenChanged(false)
+                },
+                onExitToIbadetGrid = { returnToGrid() },
+                onUpdatePrefs = onUpdatePrefs,
+                onHapticTick = onHapticTick,
+                onOpenQuranSurah = { s, a ->
+                    cevsenReaderActive = false
+                    onFullscreenChanged(false)
+                    onReaderActiveChanged(false)
+                    StreamAudioPlayer.stop()
+                    onOpenQuranSurah(s, a)
+                }
+            )
+            IbadetSection.TESBIHAT -> Box(
+                modifier = Modifier.fillMaxSize().swipeRightToGoBack { returnToGrid() }
+            ) {
+                TesbihatSection(
                     prefs = prefs,
                     defaultPrayer = currentPrayer,
                     mushafFont = mushafFont,
                     onUpdatePrefs = onUpdatePrefs,
                     onHapticTick = onHapticTick
                 )
-                IbadetSection.ZIKIR -> ZikirKazaTab(
+            }
+            IbadetSection.ZIKIR -> Box(
+                modifier = Modifier.fillMaxSize().swipeRightToGoBack { returnToGrid() }
+            ) {
+                ZikirKazaTab(
                     prefs = prefs,
                     onUpdatePrefs = onUpdatePrefs,
                     onHapticTick = onHapticTick
                 )
-                IbadetSection.ESMA -> EsmaSection(
+            }
+            IbadetSection.ESMA -> Box(
+                modifier = Modifier.fillMaxSize().swipeRightToGoBack { returnToGrid() }
+            ) {
+                EsmaSection(
                     mushafFont = mushafFont,
                     onSendToZikir = { esma ->
                         onHapticTick(true)
@@ -206,13 +252,434 @@ fun IbadetHubScreen(
                         section = IbadetSection.ZIKIR
                     }
                 )
-                IbadetSection.DUA_ILMIHAL -> DuaAndIlmihalSection(mushafFont = mushafFont)
-                IbadetSection.IMSAKIYE -> ImsakiyeAndFastSection(
+            }
+            IbadetSection.DUA_ILMIHAL -> Box(
+                modifier = Modifier.fillMaxSize().swipeRightToGoBack { returnToGrid() }
+            ) {
+                DuaAndIlmihalSection(mushafFont = mushafFont)
+            }
+            IbadetSection.IMSAKIYE -> Box(
+                modifier = Modifier.fillMaxSize().swipeRightToGoBack { returnToGrid() }
+            ) {
+                ImsakiyeAndFastSection(
                     prefs = prefs,
                     onUpdatePrefs = onUpdatePrefs
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun IbadetTileGridHome(
+    prefs: AppPreferences,
+    mushafFont: FontFamily,
+    onSelectSection: (IbadetSection) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalMikatColors.current
+    val isDark = prefs.darkTheme
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Zarif Üst Başlık
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "İbadet Merkezi",
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 19.sp,
+                color = cs.onBackground
+            )
+            Text(
+                text = "Okumak veya takip etmek istediğiniz bölümü seçin",
+                fontSize = 12.sp,
+                color = cs.onSurfaceVariant
+            )
+        }
+
+        // 2 Sütunlu Döşeli Kartlar (6 Bölüm — Her biri özel çizilmiş yaratıcı simgeyle)
+        val rows = remember { IbadetSection.entries.chunked(2) }
+        rows.forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
+                pair.forEach { sec ->
+                    IbadetCreativeTileCard(
+                        section = sec,
+                        isDark = isDark,
+                        primaryColor = cs.primary,
+                        goldColor = extras.brass,
+                        surfaceColor = cs.surface,
+                        borderColor = extras.border,
+                        mushafFont = mushafFont,
+                        onClick = { onSelectSection(sec) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (pair.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun IbadetCreativeTileCard(
+    section: IbadetSection,
+    isDark: Boolean,
+    primaryColor: Color,
+    goldColor: Color,
+    surfaceColor: Color,
+    borderColor: Color,
+    mushafFont: FontFamily,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    val (accentA, accentB) = when (section) {
+        IbadetSection.CEVSEN -> Color(0xFF0E6B4B) to Color(0xFFC59639)
+        IbadetSection.TESBIHAT -> Color(0xFF1F5D7A) to Color(0xFFD1A44A)
+        IbadetSection.ZIKIR -> Color(0xFF2E6F40) to Color(0xFFD4A244)
+        IbadetSection.ESMA -> Color(0xFF7B4E1D) to Color(0xFFD4A43C)
+        IbadetSection.DUA_ILMIHAL -> Color(0xFF4A3D7A) to Color(0xFFC99D4A)
+        IbadetSection.IMSAKIYE -> Color(0xFF1B3B68) to Color(0xFFE0B354)
+    }
+
+    val badgeBg = if (isDark) accentA.copy(alpha = 0.24f) else accentA.copy(alpha = 0.10f)
+    val cardBorder = if (isDark) accentB.copy(alpha = 0.34f) else borderColor
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = surfaceColor,
+        border = BorderStroke(1.1.dp, cardBorder),
+        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+        modifier = modifier.height(152.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            accentA.copy(alpha = if (isDark) 0.14f else 0.05f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Özel Çizilmiş Yaratıcı Simge Rozeti
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = badgeBg,
+                border = BorderStroke(1.dp, accentB.copy(alpha = 0.42f)),
+                modifier = Modifier.size(64.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    when (section) {
+                        IbadetSection.CEVSEN -> CevsenEmblemArt(primary = accentA, gold = accentB)
+                        IbadetSection.TESBIHAT -> TesbihatEmblemArt(primary = accentA, gold = accentB)
+                        IbadetSection.ZIKIR -> TesbihEmblemArt(primary = accentA, gold = accentB)
+                        IbadetSection.ESMA -> EsmaEmblemArt(primary = accentA, gold = accentB, mushafFont = mushafFont)
+                        IbadetSection.DUA_ILMIHAL -> DuaEmblemArt(primary = accentA, gold = accentB)
+                        IbadetSection.IMSAKIYE -> ImsakiyeEmblemArt(primary = accentA, gold = accentB)
+                    }
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = section.label,
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = cs.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = section.subtitle,
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.5.sp,
+                    color = cs.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/** 1) Cevşen: Tezhipli 8 köşeli Cevşen zırh madalyonu içinde açık altın kenarlı Cevşen Mushafı */
+@Composable
+private fun CevsenEmblemArt(primary: Color, gold: Color) {
+    Canvas(modifier = Modifier.size(48.dp)) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val r = size.minDimension * 0.44f
+
+        // 8 köşeli Selçuklu / Cevşen mühür yıldızı (iki iç içe kare)
+        fun drawRotatedSquare(angleDeg: Float, radius: Float, fill: Color, stroke: Color) {
+            val path = Path()
+            for (i in 0 until 4) {
+                val a = ((angleDeg + i * 90f) * PI / 180.0)
+                val x = cx + (radius * cos(a)).toFloat()
+                val y = cy + (radius * sin(a)).toFloat()
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            drawPath(path, color = fill)
+            drawPath(path, color = stroke, style = Stroke(width = 2.2f, join = StrokeJoin.Round))
+        }
+        drawRotatedSquare(0f, r, primary.copy(alpha = 0.16f), gold)
+        drawRotatedSquare(45f, r, primary.copy(alpha = 0.22f), gold)
+
+        // Merkezde açık Cevşen kitabı / Mushaf sayfaları
+        val bw = size.width * 0.50f
+        val bh = size.height * 0.34f
+        val leftPage = Path().apply {
+            moveTo(cx, cy - bh * 0.40f)
+            lineTo(cx - bw * 0.50f, cy - bh * 0.54f)
+            lineTo(cx - bw * 0.50f, cy + bh * 0.44f)
+            lineTo(cx, cy + bh * 0.56f)
+            close()
+        }
+        val rightPage = Path().apply {
+            moveTo(cx, cy - bh * 0.40f)
+            lineTo(cx + bw * 0.50f, cy - bh * 0.54f)
+            lineTo(cx + bw * 0.50f, cy + bh * 0.44f)
+            lineTo(cx, cy + bh * 0.56f)
+            close()
+        }
+        drawPath(leftPage, color = Color(0xFFFFF8E8))
+        drawPath(rightPage, color = Color(0xFFFDF2DA))
+        drawPath(leftPage, color = primary, style = Stroke(width = 2.0f, join = StrokeJoin.Round))
+        drawPath(rightPage, color = primary, style = Stroke(width = 2.0f, join = StrokeJoin.Round))
+
+        // Minik satır çizgileri + altın taç noktası
+        for (row in -1..1) {
+            val y = cy + row * (bh * 0.24f)
+            drawLine(primary.copy(alpha = 0.55f), Offset(cx - bw * 0.38f, y - 1f), Offset(cx - bw * 0.12f, y + 0.5f), strokeWidth = 1.6f, cap = StrokeCap.Round)
+            drawLine(primary.copy(alpha = 0.55f), Offset(cx + bw * 0.12f, y + 0.5f), Offset(cx + bw * 0.38f, y - 1f), strokeWidth = 1.6f, cap = StrokeCap.Round)
+        }
+        drawCircle(color = gold, radius = 3.2f, center = Offset(cx, cy - bh * 0.68f))
+    }
+}
+
+/** 2) Tesbihat: Osmanlı mihrap kemeri, hilal alemi ve namaz sonrası tesbih yayı */
+@Composable
+private fun TesbihatEmblemArt(primary: Color, gold: Color) {
+    Canvas(modifier = Modifier.size(48.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+
+        // Mihrap kemeri
+        val arch = Path().apply {
+            moveTo(w * 0.22f, h * 0.84f)
+            lineTo(w * 0.22f, h * 0.46f)
+            cubicTo(w * 0.22f, h * 0.24f, cx - w * 0.08f, h * 0.18f, cx, h * 0.10f)
+            cubicTo(cx + w * 0.08f, h * 0.18f, w * 0.78f, h * 0.24f, w * 0.78f, h * 0.46f)
+            lineTo(w * 0.78f, h * 0.84f)
+            close()
+        }
+        drawPath(arch, color = primary.copy(alpha = 0.18f))
+        drawPath(arch, color = primary, style = Stroke(width = 2.6f, join = StrokeJoin.Round))
+
+        // İç altın kemer
+        val innerArch = Path().apply {
+            moveTo(w * 0.31f, h * 0.80f)
+            lineTo(w * 0.31f, h * 0.49f)
+            cubicTo(w * 0.31f, h * 0.32f, cx - w * 0.05f, h * 0.27f, cx, h * 0.21f)
+            cubicTo(cx + w * 0.05f, h * 0.27f, w * 0.69f, h * 0.32f, w * 0.69f, h * 0.49f)
+            lineTo(w * 0.69f, h * 0.80f)
+        }
+        drawPath(innerArch, color = gold, style = Stroke(width = 1.9f, cap = StrokeCap.Round))
+
+        // Mihrap içinde asılı kandil ışığı
+        drawLine(gold, Offset(cx, h * 0.22f), Offset(cx, h * 0.42f), strokeWidth = 1.7f)
+        drawCircle(color = gold.copy(alpha = 0.32f), radius = w * 0.14f, center = Offset(cx, h * 0.52f))
+        drawCircle(color = gold, radius = w * 0.08f, center = Offset(cx, h * 0.52f))
+
+        // Altında 5 vakti simgeleyen 5 altın nokta
+        for (i in -2..2) {
+            drawCircle(
+                color = if (i == 0) primary else gold,
+                radius = if (i == 0) 2.8f else 2.2f,
+                center = Offset(cx + i * (w * 0.095f), h * 0.74f)
+            )
+        }
+    }
+}
+
+/** 3) Zikir & Kaza: Gerçekçi 33'lük Tesbih halkası, imame ve püskül */
+@Composable
+private fun TesbihEmblemArt(primary: Color, gold: Color) {
+    Canvas(modifier = Modifier.size(48.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.48f
+        val cy = h * 0.44f
+        val rx = w * 0.31f
+        val ry = h * 0.31f
+
+        // İp halkası
+        drawOval(
+            color = gold.copy(alpha = 0.55f),
+            topLeft = Offset(cx - rx, cy - ry),
+            size = Size(rx * 2f, ry * 2f),
+            style = Stroke(width = 1.6f)
+        )
+
+        // 13 görünür iri tesbih tanesi (saat yönünde, alt-sağda imameye bağlanır)
+        val beadCount = 13
+        for (i in 0 until beadCount) {
+            val angleDeg = -60f + i * (300f / (beadCount - 1))
+            val rad = angleDeg * PI / 180.0
+            val bx = cx + (rx * cos(rad)).toFloat()
+            val by = cy + (ry * sin(rad)).toFloat()
+            val isAccent = i == 0 || i == beadCount / 2 || i == beadCount - 1
+            val beadColor = if (isAccent) gold else primary
+            drawCircle(color = beadColor, radius = if (isAccent) 4.4f else 3.7f, center = Offset(bx, by))
+            // İnci parıltısı
+            drawCircle(color = Color.White.copy(alpha = 0.55f), radius = 1.2f, center = Offset(bx - 1.2f, by - 1.2f))
+        }
+
+        // İmame (alt-sağda uzanan başlık) + püskül
+        val imameStart = Offset(cx + rx * 0.55f, cy + ry * 0.80f)
+        val imameEnd = Offset(cx + rx * 0.86f, cy + ry * 1.28f)
+        drawLine(color = gold, start = imameStart, end = imameEnd, strokeWidth = 5.2f, cap = StrokeCap.Round)
+        drawLine(color = primary, start = imameEnd, end = Offset(imameEnd.x + 2.5f, imameEnd.y + 6.5f), strokeWidth = 2.0f, cap = StrokeCap.Round)
+        drawLine(color = gold, start = imameEnd, end = Offset(imameEnd.x - 1.5f, imameEnd.y + 7.5f), strokeWidth = 2.0f, cap = StrokeCap.Round)
+        drawLine(color = primary, start = imameEnd, end = Offset(imameEnd.x + 6.0f, imameEnd.y + 5.0f), strokeWidth = 1.8f, cap = StrokeCap.Round)
+    }
+}
+
+/** 4) 99 İsim: 8 köşeli altın Rub el Hizb hat mührü içinde ٩٩ (99) */
+@Composable
+private fun EsmaEmblemArt(primary: Color, gold: Color, mushafFont: FontFamily) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val r = size.minDimension * 0.43f
+            fun drawSquare(rot: Float, strokeCol: Color, fillCol: Color) {
+                val p = Path()
+                for (i in 0 until 4) {
+                    val a = (rot + i * 90f) * PI / 180.0
+                    val x = cx + (r * cos(a)).toFloat()
+                    val y = cy + (r * sin(a)).toFloat()
+                    if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                }
+                p.close()
+                drawPath(p, color = fillCol)
+                drawPath(p, color = strokeCol, style = Stroke(width = 2.2f, join = StrokeJoin.Round))
+            }
+            drawSquare(0f, gold, primary.copy(alpha = 0.14f))
+            drawSquare(45f, primary, gold.copy(alpha = 0.15f))
+            drawCircle(color = gold.copy(alpha = 0.45f), radius = r * 0.62f, center = Offset(cx, cy), style = Stroke(width = 1.4f))
+        }
+        Text(
+            text = "٩٩",
+            fontFamily = mushafFont,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            color = primary
+        )
+    }
+}
+
+/** 5) Dua & İlmihal: Rahle üzerinde açık kitap ve yükselen dua nuru */
+@Composable
+private fun DuaEmblemArt(primary: Color, gold: Color) {
+    Canvas(modifier = Modifier.size(48.dp)) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+
+        // Üstte yükselen nur ışınları
+        for (deg in listOf(-42f, -20f, 0f, 20f, 42f)) {
+            val a = ((deg - 90f) * PI / 180.0)
+            val s = Offset(cx + (w * 0.10f * cos(a)).toFloat(), h * 0.36f + (h * 0.10f * sin(a)).toFloat())
+            val e = Offset(cx + (w * 0.28f * cos(a)).toFloat(), h * 0.36f + (h * 0.26f * sin(a)).toFloat())
+            drawLine(color = gold.copy(alpha = 0.85f), start = s, end = e, strokeWidth = 2.1f, cap = StrokeCap.Round)
+        }
+        drawCircle(color = gold.copy(alpha = 0.25f), radius = w * 0.12f, center = Offset(cx, h * 0.32f))
+
+        // Açık kitap / dua avucu kavisi
+        val bookPath = Path().apply {
+            moveTo(w * 0.14f, h * 0.44f)
+            quadraticTo(w * 0.32f, h * 0.38f, cx, h * 0.50f)
+            quadraticTo(w * 0.68f, h * 0.38f, w * 0.86f, h * 0.44f)
+            lineTo(w * 0.82f, h * 0.68f)
+            quadraticTo(w * 0.64f, h * 0.64f, cx, h * 0.72f)
+            quadraticTo(w * 0.36f, h * 0.64f, w * 0.18f, h * 0.68f)
+            close()
+        }
+        drawPath(bookPath, color = primary.copy(alpha = 0.18f))
+        drawPath(bookPath, color = primary, style = Stroke(width = 2.4f, join = StrokeJoin.Round))
+        drawLine(gold, Offset(cx, h * 0.50f), Offset(cx, h * 0.72f), strokeWidth = 2.0f)
+
+        // Rahle çapraz ayakları
+        drawLine(gold, Offset(w * 0.28f, h * 0.70f), Offset(w * 0.64f, h * 0.88f), strokeWidth = 2.8f, cap = StrokeCap.Round)
+        drawLine(gold, Offset(w * 0.72f, h * 0.70f), Offset(w * 0.36f, h * 0.88f), strokeWidth = 2.8f, cap = StrokeCap.Round)
+    }
+}
+
+/** 6) İmsakiye: Ramazan kandili, hilal ve imsakiye vakit çizelgesi */
+@Composable
+private fun ImsakiyeEmblemArt(primary: Color, gold: Color) {
+    Canvas(modifier = Modifier.size(48.dp)) {
+        val w = size.width
+        val h = size.height
+
+        // Takvim / İmsakiye kartı
+        drawRoundRect(
+            color = primary.copy(alpha = 0.14f),
+            topLeft = Offset(w * 0.14f, h * 0.22f),
+            size = Size(w * 0.72f, h * 0.66f),
+            cornerRadius = CornerRadius(8f, 8f)
+        )
+        drawRoundRect(
+            color = primary,
+            topLeft = Offset(w * 0.14f, h * 0.22f),
+            size = Size(w * 0.72f, h * 0.66f),
+            cornerRadius = CornerRadius(8f, 8f),
+            style = Stroke(width = 2.3f)
+        )
+        // Takvim üst bandı & halkaları
+        drawLine(gold, Offset(w * 0.16f, h * 0.38f), Offset(w * 0.84f, h * 0.38f), strokeWidth = 2.0f)
+        drawLine(gold, Offset(w * 0.32f, h * 0.14f), Offset(w * 0.32f, h * 0.27f), strokeWidth = 2.8f, cap = StrokeCap.Round)
+        drawLine(gold, Offset(w * 0.68f, h * 0.14f), Offset(w * 0.68f, h * 0.27f), strokeWidth = 2.8f, cap = StrokeCap.Round)
+
+        // Merkezde zarif Hilal + yıldız (İmsak / İftar)
+        val moonCenter = Offset(w * 0.44f, h * 0.63f)
+        drawCircle(color = gold, radius = w * 0.14f, center = moonCenter)
+        drawCircle(color = primary.copy(alpha = 0.20f), radius = w * 0.11f, center = Offset(moonCenter.x + w * 0.055f, moonCenter.y - h * 0.03f))
+        drawCircle(color = Color.White.copy(alpha = 0.88f), radius = w * 0.105f, center = Offset(moonCenter.x + w * 0.06f, moonCenter.y - h * 0.03f))
+
+        // Sağda vakit çizgileri
+        drawLine(primary.copy(alpha = 0.75f), Offset(w * 0.62f, h * 0.54f), Offset(w * 0.76f, h * 0.54f), strokeWidth = 2.1f, cap = StrokeCap.Round)
+        drawLine(gold, Offset(w * 0.62f, h * 0.64f), Offset(w * 0.76f, h * 0.64f), strokeWidth = 2.1f, cap = StrokeCap.Round)
+        drawLine(primary.copy(alpha = 0.75f), Offset(w * 0.62f, h * 0.74f), Offset(w * 0.74f, h * 0.74f), strokeWidth = 2.1f, cap = StrokeCap.Round)
     }
 }
 

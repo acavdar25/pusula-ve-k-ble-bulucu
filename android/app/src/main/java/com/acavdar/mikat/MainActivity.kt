@@ -45,7 +45,6 @@ class MainActivity : ComponentActivity() {
     private var lastSyncedCoord: Pair<Double, Double>? = null
     private var wasAligned = false
     private var isOnQiblaTab = false
-    private var askedQiblaPermissionOnce = false
 
     private val locationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -243,20 +242,7 @@ class MainActivity : ComponentActivity() {
                         isOnQiblaTab = active
                         if (active) {
                             compassManager.recalibrate()
-                            if (locationManager.hasLocationPermission()) {
-                                locationManager.start()
-                            } else {
-                                locationManager.refreshState()
-                                if (!askedQiblaPermissionOnce) {
-                                    askedQiblaPermissionOnce = true
-                                    locationPermissionLauncher.launch(
-                                        arrayOf(
-                                            Manifest.permission.ACCESS_FINE_LOCATION,
-                                            Manifest.permission.ACCESS_COARSE_LOCATION
-                                        )
-                                    )
-                                }
-                            }
+                            locationManager.refreshState()
                         } else {
                             compassManager.setArVerticalMode(false)
                             locationManager.stop()
@@ -415,11 +401,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (isOnQiblaTab) {
             compassManager.recalibrate()
-            if (locationManager.hasLocationPermission()) {
-                locationManager.start()
-            } else {
-                locationManager.refreshState()
-            }
+            locationManager.refreshState()
         } else {
             compassManager.start()
         }

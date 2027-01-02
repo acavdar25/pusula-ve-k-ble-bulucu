@@ -2010,7 +2010,7 @@ private fun CompassTab(
                     ) {
                         Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = extras.brass, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "GPS kapalı — Kıble '${prefs.location.name}' konumuna göre hesaplanıyor. GPS yoksa şehrinizi doğru girin.",
+                            text = "GPS kapalı — Kıble '${prefs.location.name}' konumuna göre hesaplanıyor. Canlı konum için yukarıdaki GPS butonuna dokunun.",
                             fontSize = 11.sp,
                             lineHeight = 14.5.sp,
                             color = cs.onSurface,
@@ -2155,19 +2155,60 @@ private fun CompassTab(
             }
         }
 
-        HorologicalCompass(
-            headingDeg = heading.toFloat(),
-            qiblaBearingDeg = qiblaBearing.toFloat(),
-            isQiblaMode = isQiblaMode,
-            isAligned = guidance.aligned,
-            sunAzimuthDeg = if (solarHint.available) solarHint.sun.azimuth.toFloat() else null,
-            pitchDeg = compass.pitchDeg,
-            rollDeg = compass.rollDeg,
-            isLevel = compass.isLevel,
+        val needsCal = compass.needsCalibration || compass.magneticInterference
+        Box(
             modifier = Modifier
-                .widthIn(max = 286.dp)
-                .padding(vertical = 2.dp)
-        )
+                .fillMaxWidth()
+                .padding(vertical = 2.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            HorologicalCompass(
+                headingDeg = heading.toFloat(),
+                qiblaBearingDeg = qiblaBearing.toFloat(),
+                isQiblaMode = isQiblaMode,
+                isAligned = guidance.aligned,
+                sunAzimuthDeg = if (solarHint.available) solarHint.sun.azimuth.toFloat() else null,
+                pitchDeg = compass.pitchDeg,
+                rollDeg = compass.rollDeg,
+                isLevel = compass.isLevel,
+                modifier = Modifier.widthIn(max = 286.dp)
+            )
+            // Pusulanın sağ üst köşesinde zarif, tek "Kalibre Et" butonu (tıklayınca sensörü yeniler ve rehberi açar)
+            Surface(
+                onClick = {
+                    onRecalibrateCompass()
+                    onOpenCalibration()
+                },
+                shape = CircleShape,
+                color = if (needsCal) extras.warnSoft else cs.surface.copy(alpha = 0.92f),
+                border = BorderStroke(
+                    1.dp,
+                    if (needsCal) extras.warn.copy(alpha = 0.7f) else extras.border
+                ),
+                shadowElevation = 2.dp,
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Kalibre Et",
+                        tint = if (needsCal) extras.warn else cs.primary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = "Kalibre Et",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (needsCal) extras.warn else cs.onSurface,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2189,33 +2230,6 @@ private fun CompassTab(
             color = cs.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-
-        // GPS üst çubuktan yönetildiği için burada tekrar GPS butonu yok; sadece isteğe bağlı yeniden kalibre & rehber
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedButton(
-                onClick = onRecalibrateCompass,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, extras.border),
-                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 38.dp)
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("Kalibrasyonu Yenile", fontSize = 12.sp, maxLines = 1)
-            }
-            OutlinedButton(
-                onClick = onOpenCalibration,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, extras.border),
-                modifier = Modifier.defaultMinSize(minHeight = 38.dp)
-            ) {
-                Icon(Icons.Rounded.HelpOutline, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Rehber", fontSize = 12.sp, maxLines = 1)
-            }
-        }
 
         // Güneş ile Kıble Doğrulama Kartı + Açılır "Nasıl Yapılır?" Adım Adım Rehberi
         Surface(
@@ -3533,9 +3547,15 @@ private fun SettingSwitchRow(
 private fun CalibrationDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Pusula Kalibrasyon Rehberi", fontFamily = FontFamily.Serif) },
+        title = { Text("Pusula Kalibrasyonu", fontFamily = FontFamily.Serif) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Pusula sensörü yenilendi. Doğru yön ölçümü için aşağıdaki adımları şimdi uygulayın:",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Text("1. Telefonu yere paralel tutun ve kadranın ortasındaki su terazisini merkeze getirin.", fontSize = 13.sp)
                 Text("2. Bileğinizle havada 2-3 kez geniş bir 8 (∞) çizerek manyetometreyi kalibre edin.", fontSize = 13.sp)
                 Text("3. Mıknatıslı telefon kılıfları, hoparlörler ve metal masalardan uzaklaşın.", fontSize = 13.sp)
@@ -3543,7 +3563,7 @@ private fun CalibrationDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Anladım") }
+            TextButton(onClick = onDismiss) { Text("Tamamladım", fontWeight = FontWeight.Bold) }
         }
     )
 }

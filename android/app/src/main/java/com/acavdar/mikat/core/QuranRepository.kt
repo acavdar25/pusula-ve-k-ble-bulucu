@@ -655,6 +655,24 @@ object QuranRepository {
         }
     }
 
+    private val BIND_TO_NEXT_WORDS = setOf(
+        "يا", "ويا", "فيا", "ها", "اي", "أي",
+        "من", "في", "فى", "لا", "ما", "عن",
+        "ان", "أن", "إن", "قد", "بل", "لم", "لن",
+        "او", "أو", "ام", "أم", "اذ", "إذ", "لو", "هل",
+        "كل", "ذو", "ذا", "ذي", "ذى"
+    )
+
+    /**
+     * Cevşen ve Kur'an satır kırmalarında tek heceli nida/edat kelimelerinin
+     * (يَا، وَيَا، لَا، مِنْ، فِي، هَٓا vb.) satır sonunda tek başına kalıp sonraki kelimeden
+     * kopmasını engellemek için sonraki kelimeye bağlanması gerekip gerekmediğini döner.
+     */
+    fun shouldBindToNextWord(token: String): Boolean {
+        val norm = normalizeArabicForMatch(token).trim()
+        return norm.isNotEmpty() && norm in BIND_TO_NEXT_WORDS
+    }
+
     /** Tek başına durak/vakıf işaretlerini (ۖ ۗ ۚ ۙ ۛ ۜ ۔) gerçek kelime sayımından hariç tutar. */
     fun isStandaloneWaqfToken(token: String): Boolean =
         token.isBlank() || STANDALONE_WAQF_REGEX.matches(token)

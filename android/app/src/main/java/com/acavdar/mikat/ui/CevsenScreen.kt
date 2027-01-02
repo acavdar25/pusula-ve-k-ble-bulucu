@@ -262,7 +262,14 @@ private fun CevsenKnuthPlassMushafBlock(
             val measureTokens = ArrayList<MushafMeasureToken>(segments.size * 8)
             val measuredLayouts = ArrayList<TextLayoutResult>(segments.size * 8)
 
-            fun addToken(text: String, segId: Int, isAllah: Boolean, isRosette: Boolean, attachToPrev: Boolean) {
+            fun addToken(
+                text: String,
+                segId: Int,
+                isAllah: Boolean,
+                isRosette: Boolean,
+                attachToPrev: Boolean,
+                keepWithPrev: Boolean = false
+            ) {
                 val style = when {
                     isAllah -> allahStyle
                     isRosette -> rosetteStyle
@@ -280,7 +287,8 @@ private fun CevsenKnuthPlassMushafBlock(
                         attachToPrevious = attachToPrev,
                         widthPx = lr.size.width.toFloat(),
                         heightPx = lr.size.height.toFloat(),
-                        baselinePx = lr.firstBaseline
+                        baselinePx = lr.firstBaseline,
+                        keepWithPrevious = keepWithPrev
                     )
                 )
             }
@@ -289,26 +297,46 @@ private fun CevsenKnuthPlassMushafBlock(
                 val formatted = QuranRepository.formatTurkishMushafArabic(seg.rawArabic, fontStyle).trim()
                 if (formatted.isEmpty()) continue
                 val rawWords = formatted.split(Regex("\\s+")).filter { it.isNotEmpty() }
+                var bindNext = false
+                var boundChain = 0
                 for (tok in rawWords) {
                     val isPureMarker = tok == "٭" || (tok.startsWith("﴿") && tok.endsWith("﴾")) || QuranRepository.isStandaloneWaqfToken(tok)
                     if (isPureMarker) {
                         addToken(tok, seg.segmentId, isAllah = false, isRosette = true, attachToPrev = true)
+                        bindNext = false
+                        boundChain = 0
                     } else if (ORNATE_MARKER_REGEX.containsMatchIn(tok)) {
                         var cursor = 0
                         for (m in ORNATE_MARKER_REGEX.findAll(tok)) {
                             if (m.range.first > cursor) {
                                 val part = tok.substring(cursor, m.range.first)
-                                addToken(part, seg.segmentId, QuranRepository.isLafzatullahWord(part), isRosette = false, attachToPrev = false)
+                                addToken(part, seg.segmentId, QuranRepository.isLafzatullahWord(part), isRosette = false, attachToPrev = false, keepWithPrev = bindNext)
+                                bindNext = false
+                                boundChain = 0
                             }
                             addToken(m.value, seg.segmentId, isAllah = false, isRosette = true, attachToPrev = true)
                             cursor = m.range.last + 1
                         }
                         if (cursor < tok.length) {
                             val tail = tok.substring(cursor)
-                            addToken(tail, seg.segmentId, QuranRepository.isLafzatullahWord(tail), isRosette = false, attachToPrev = false)
+                            addToken(tail, seg.segmentId, QuranRepository.isLafzatullahWord(tail), isRosette = false, attachToPrev = false, keepWithPrev = bindNext)
+                            if (boundChain < 2 && QuranRepository.shouldBindToNextWord(tail)) {
+                                bindNext = true
+                                boundChain++
+                            } else {
+                                bindNext = false
+                                boundChain = 0
+                            }
                         }
                     } else {
-                        addToken(tok, seg.segmentId, QuranRepository.isLafzatullahWord(tok), isRosette = false, attachToPrev = false)
+                        addToken(tok, seg.segmentId, QuranRepository.isLafzatullahWord(tok), isRosette = false, attachToPrev = false, keepWithPrev = bindNext)
+                        if (boundChain < 2 && QuranRepository.shouldBindToNextWord(tok)) {
+                            bindNext = true
+                            boundChain++
+                        } else {
+                            bindNext = false
+                            boundChain = 0
+                        }
                     }
                 }
                 val rosette = seg.trailingRosette

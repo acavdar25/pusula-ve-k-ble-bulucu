@@ -4540,10 +4540,13 @@ private fun JustifiedMushafSegmentCanvas(
                 val turkishText = QuranRepository.formatTurkishMushafArabic(cleanText, fontStyle)
                 val words = turkishText.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
                 var realWordIndex0 = 0
+                var bindNext = false
+                var boundChain = 0
 
                 for (w in words) {
                     val isWaqf = QuranRepository.isStandaloneWaqfToken(w)
                     val qdcSlot = if (!isWaqf) QuranRepository.resolveQdcWordSlot(ayah.wordSyncMap, realWordIndex0++) else null
+                    val keepWithPrev = !isWaqf && bindNext
                     val isAllah = QuranRepository.isLafzatullahWord(w)
                     val displayW = if (isWaqf) "\u00A0$w" else w
                     val style = when {
@@ -4563,9 +4566,17 @@ private fun JustifiedMushafSegmentCanvas(
                             attachToPrevious = isWaqf,
                             widthPx = lr.size.width.toFloat(),
                             heightPx = lr.size.height.toFloat(),
-                            baselinePx = lr.firstBaseline
+                            baselinePx = lr.firstBaseline,
+                            keepWithPrevious = keepWithPrev
                         )
                     )
+                    if (!isWaqf && boundChain < 2 && QuranRepository.shouldBindToNextWord(w)) {
+                        bindNext = true
+                        boundChain++
+                    } else {
+                        bindNext = false
+                        boundChain = 0
+                    }
                 }
 
                 val isSecdeRosette = ayah.globalNumber in secdeGlobals

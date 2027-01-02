@@ -24,7 +24,8 @@ data class MushafMeasureToken(
     val attachToPrevious: Boolean,
     val widthPx: Float,
     val heightPx: Float,
-    val baselinePx: Float
+    val baselinePx: Float,
+    val keepWithPrevious: Boolean = false
 )
 
 data class MushafPlacedToken(
@@ -85,11 +86,13 @@ object MushafJustifiedLayout {
         // while allowing a nearly-fitting word to stay on the line instead of leaving a river gap.
         val minSpacePx = (baseSpacePx * 0.78f).coerceAtLeast(2.5f)
 
-        // 1) Group tokens into atomic clusters so waqf marks & ayah rosettes (﴿١﴾)
-        // never orphan alone at the start of a new line.
+        // 1) Group tokens into atomic clusters so:
+        //    - waqf marks & ayah rosettes (﴿١﴾) never orphan alone at the start of a new line (tight gap),
+        //    - bound nida/short-word pairs (e.g. يَا خَالِقُ, يَٓا اَيُّهَا) never split across lines
+        //      while still receiving normal uniform inter-word spacing.
         val clusters = ArrayList<MutableList<Int>>()
         tokens.forEachIndexed { idx, tok ->
-            if (tok.attachToPrevious && clusters.isNotEmpty()) {
+            if ((tok.attachToPrevious || tok.keepWithPrevious) && clusters.isNotEmpty()) {
                 clusters.last().add(idx)
             } else {
                 clusters.add(mutableListOf(idx))
@@ -97,20 +100,35 @@ object MushafJustifiedLayout {
         }
 
         val clusterCount = clusters.size
-        val clusterWidths = FloatArray(clusterCount) { cIdx ->
+        // Pure width = token widths + tight gaps only; internal word gaps (keepWithPrevious)
+        // are counted in clusterInternalWordGaps so they stretch/shrink uniformly with inter-cluster gaps.
+        val clusterPureWidths = FloatArray(clusterCount)
+        val clusterInternalWordGaps = IntArray(clusterCount)
+        for (cIdx in 0 until clusterCount) {
             val cluster = clusters[cIdx]
             var w = 0f
+            var internalGaps = 0
             for (i in cluster.indices) {
-                w += tokens[cluster[i]].widthPx
-                if (i > 0) w += tightSpacePx
+                val t = tokens[cluster[i]]
+                w += t.widthPx
+                if (i > 0) {
+                    if (t.attachToPrevious) {
+                        w += tightSpacePx
+                    } else {
+                        internalGaps++
+                    }
+                }
             }
-            w
+            clusterPureWidths[cIdx] = w
+            clusterInternalWordGaps[cIdx] = internalGaps
         }
 
-        // Prefix sums for O(1) range width lookup during Knuth-Plass DP.
-        val prefixW = FloatArray(clusterCount + 1)
+        // Prefix sums for O(1) range width & internal word gap lookup during Knuth-Plass DP.
+        val prefixPureW = FloatArray(clusterCount + 1)
+        val prefixInternalGaps = IntArray(clusterCount + 1)
         for (i in 0 until clusterCount) {
-            prefixW[i + 1] = prefixW[i] + clusterWidths[i]
+            prefixPureW[i + 1] = prefixPureW[i] + clusterPureWidths[i]
+            prefixInternalGaps[i + 1] = prefixInternalGaps[i] + clusterInternalWordGaps[i]
         }
 
         // 2) Knuth-Plass optimal balanced line breaking (O(N * K), < 0.2 ms per Mushaf page):
@@ -125,29 +143,31 @@ object MushafJustifiedLayout {
 
         for (i in clusterCount - 1 downTo 0) {
             for (j in i until clusterCount) {
-                val gaps = j - i
-                val sumW = prefixW[j + 1] - prefixW[i]
-                val minLineW = sumW + gaps * minSpacePx
-                if (gaps > 0 && minLineW > maxWidthPx + 0.5f) {
+                val interClusterGaps = j - i
+                val internalGaps = prefixInternalGaps[j + 1] - prefixInternalGaps[i]
+                val totalWordGaps = interClusterGaps + internalGaps
+                val sumPureW = prefixPureW[j + 1] - prefixPureW[i]
+                val minLineW = sumPureW + totalWordGaps * minSpacePx
+                if (interClusterGaps > 0 && minLineW > maxWidthPx + 0.5f) {
                     break
                 }
 
                 val isLastLine = (j == clusterCount - 1)
                 val lineBadness: Double = when {
-                    gaps == 0 -> {
+                    totalWordGaps == 0 -> {
                         if (isLastLine) {
                             // Discourage a tiny orphan single word at the end of a paragraph
-                            if (sumW < maxWidthPx * 0.30f) 3.0 else 0.4
+                            if (sumPureW < maxWidthPx * 0.30f) 3.0 else 0.4
                         } else {
-                            // Avoid single-cluster non-final lines unless a single cluster exceeds line width
+                            // Avoid single-word non-final lines unless a single cluster exceeds line width
                             10_000.0
                         }
                     }
                     isLastLine -> {
-                        val naturalW = sumW + gaps * baseSpacePx
+                        val naturalW = sumPureW + totalWordGaps * baseSpacePx
                         val fillRatio = naturalW / maxWidthPx
                         if (justifyFinalLineWhenFull && fillRatio >= 0.55f) {
-                            val actualGap = (maxWidthPx - sumW) / gaps
+                            val actualGap = (maxWidthPx - sumPureW) / totalWordGaps
                             val r = if (actualGap >= baseSpacePx) {
                                 ((actualGap - baseSpacePx) / stretchTolerance).toDouble()
                             } else {
@@ -161,7 +181,7 @@ object MushafJustifiedLayout {
                         }
                     }
                     else -> {
-                        val actualGap = (maxWidthPx - sumW) / gaps
+                        val actualGap = (maxWidthPx - sumPureW) / totalWordGaps
                         val r = if (actualGap >= baseSpacePx) {
                             ((actualGap - baseSpacePx) / stretchTolerance).toDouble()
                         } else {

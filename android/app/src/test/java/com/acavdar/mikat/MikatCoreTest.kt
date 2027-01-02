@@ -552,7 +552,72 @@ class MikatCoreTest {
             overLine.tokens[1].rightPx <= overLine.tokens[0].leftPx
         )
     }
+
+    @Test
+    fun nidaAndShortWordsNeverSplitAcrossLinesAndKeepUniformSpacing() {
+        assertTrue(QuranRepository.shouldBindToNextWord("يَا"))
+        assertTrue(QuranRepository.shouldBindToNextWord("يَٓا"))
+        assertTrue(QuranRepository.shouldBindToNextWord("وَيَا"))
+        assertTrue(QuranRepository.shouldBindToNextWord("لَا"))
+        assertTrue(QuranRepository.shouldBindToNextWord("مِنْ"))
+        assertTrue(QuranRepository.shouldBindToNextWord("ف۪ي"))
+        assertFalse(QuranRepository.shouldBindToNextWord("خَالِقُ"))
+        assertFalse(QuranRepository.shouldBindToNextWord("الرَّحْمٰنِ"))
+
+        // Simulate Cevşen fıkras: [يَا رَحْمٰنُ ﴿١﴾] [يَا رَح۪يمُ ﴿٢﴾] [يَا خَالِقُ ﴿٣﴾] [يَا رَازِقُ ﴿٤﴾]
+        // Width chosen so يَا of fıkra 3 WOULD fit on line 1 if unbound, while خَالِقُ would drop to line 2!
+        val fikras = listOf(
+            listOf("يَا" to 42f, "رَحْمٰنُ" to 110f, "﴿١﴾" to 44f),
+            listOf("يَا" to 42f, "رَح۪يمُ" to 110f, "﴿٢﴾" to 44f),
+            listOf("يَا" to 42f, "خَالِقُ" to 115f, "﴿٣﴾" to 44f),
+            listOf("يَا" to 42f, "رَازِقُ" to 115f, "﴿٤﴾" to 44f)
+        )
+        val tokens = ArrayList<MushafMeasureToken>()
+        fikras.forEachIndexed { segIdx, items ->
+            var bindNext = false
+            items.forEachIndexed { itemIdx, (txt, w) ->
+                val isRosette = itemIdx == items.lastIndex
+                tokens.add(
+                    MushafMeasureToken(
+                        text = txt,
+                        ayahGlobalNumber = segIdx,
+                        word1Based = if (!isRosette) itemIdx + 1 else null,
+                        isAllah = false,
+                        isRosette = isRosette,
+                        attachToPrevious = isRosette,
+                        widthPx = w,
+                        heightPx = 52f,
+                        baselinePx = 38f,
+                        keepWithPrevious = !isRosette && bindNext
+                    )
+                )
+                bindNext = !isRosette && QuranRepository.shouldBindToNextWord(txt)
+            }
+        }
+
+        val paragraph = MushafJustifiedLayout.packJustifiedRtlLines(
+            tokens = tokens,
+            maxWidthPx = 490f,
+            baseSpacePx = 16f,
+            minLineHeightPx = 80f,
+            justifyFinalLineWhenFull = false
+        )
+        assertEquals(2, paragraph.lines.size)
+        // Every fıkra (يَا + name + rosette) MUST remain intact on the SAME line!
+        val allPlaced = paragraph.lines.flatMap { it.tokens }
+        for (segIdx in fikras.indices) {
+            val segLines = allPlaced.filter { it.ayahGlobalNumber == segIdx }.map { it.lineIndex }.distinct()
+            assertEquals("Fıkra $segIdx (يَا + isim + gül) satır arasında bölünmemeli", 1, segLines.size)
+        }
+        // Spacing between يَا and رَحْمٰنُ on justified line 0 must equal spacing between ﴿١﴾ and next يَا!
+        val line0 = paragraph.lines[0]
+        assertTrue(line0.isJustified)
+        val gapYaToName = line0.tokens[0].leftPx - line0.tokens[1].rightPx
+        val gapRosetteToNextYa = line0.tokens[2].leftPx - line0.tokens[3].rightPx
+        assertEquals("Bound nida gap must match uniform line spacing", gapRosetteToNextYa, gapYaToName, 0.5f)
+    }
 }
+
 
 
 

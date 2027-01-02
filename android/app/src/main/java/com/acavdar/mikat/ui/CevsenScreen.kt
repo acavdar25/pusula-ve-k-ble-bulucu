@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,12 +27,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -1381,6 +1384,8 @@ private fun CevsenKebirMushafReader(
     var showTranslit by remember { mutableStateOf(false) }
     var styleMenuExpanded by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
+    // Dokunulan satırın/fıkranın mealini sesi başlatmadan veya kesmeden göstermek için
+    var inspectedLine by remember { mutableStateOf<Pair<CevsenBab, Int>?>(null) }
 
     // Sayfada kaç bâb olursa olsun hedef bâbın tam başlangıcına (sayfa + dikey konum) gitmek için
     var pendingJumpBab by remember { mutableStateOf<Int?>(initialBabNumber) }
@@ -1830,6 +1835,7 @@ private fun CevsenKebirMushafReader(
                                     bab.arabicLines.forEachIndexed { idx, line ->
                                         if (idx > 0) append(" ")
                                         val bg = if (isThisBabPlaying && activeTrackedLineIdx == idx) pal.cursorBg else Color.Transparent
+                                        pushStringAnnotation(tag = "FIKRA", annotation = idx.toString())
                                         appendMushafStyledSegment(
                                             rawText = line,
                                             normalColor = pal.primaryText,
@@ -1841,8 +1847,10 @@ private fun CevsenKebirMushafReader(
                                         withStyle(SpanStyle(color = pal.goldColor, background = bg)) {
                                             append(marker)
                                         }
+                                        pop()
                                     }
                                 }
+                                var layoutResult by remember(justifiedBabText) { mutableStateOf<TextLayoutResult?>(null) }
                                 Text(
                                     text = justifiedBabText,
                                     fontFamily = mushafFont,
@@ -1850,9 +1858,24 @@ private fun CevsenKebirMushafReader(
                                     lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
                                     textAlign = TextAlign.Justify,
                                     style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                    onTextLayout = { layoutResult = it },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { if (!isThisBabPlaying) playFromBab(bab) }
+                                        .pointerInput(bab.babNumber, justifiedBabText) {
+                                            detectTapGestures { offset ->
+                                                val pos = layoutResult?.getOffsetForPosition(offset) ?: return@detectTapGestures
+                                                val hitIdx = justifiedBabText
+                                                    .getStringAnnotations(tag = "FIKRA", start = pos, end = pos)
+                                                    .firstOrNull()?.item?.toIntOrNull()
+                                                    ?: justifiedBabText
+                                                        .getStringAnnotations(tag = "FIKRA", start = (pos - 1).coerceAtLeast(0), end = pos)
+                                                        .firstOrNull()?.item?.toIntOrNull()
+                                                if (hitIdx != null) {
+                                                    onHapticTick(false)
+                                                    inspectedLine = bab to hitIdx
+                                                }
+                                            }
+                                        }
                                 )
                             } else if (bab.duaArabic.isNotBlank()) {
                                 Text(
@@ -1876,6 +1899,10 @@ private fun CevsenKebirMushafReader(
                                 val refrainAr = bab.duaArabic.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_AR }
                                 val isRefrainTracked = isThisBabPlaying && activeTrackedLineIdx >= bab.arabicLines.size
                                 Surface(
+                                    onClick = {
+                                        onHapticTick(false)
+                                        inspectedLine = bab to bab.arabicLines.size
+                                    },
                                     shape = RoundedCornerShape(10.dp),
                                     color = if (isRefrainTracked) pal.cursorBg else pal.goldColor.copy(alpha = 0.09f),
                                     border = BorderStroke(
@@ -2197,6 +2224,151 @@ private fun CevsenKebirMushafReader(
             dismissButton = { TextButton(onClick = { showJumpDialog = false }) { Text("İptal") } }
         )
     }
+
+    // Dokunulan fıkranın/nakaratın meali — sesli okumayı başlatmaz ve çalan sesi asla kesmez!
+    inspectedLine?.let { (bab, lineIdx) ->
+        val maxIdx = if (bab.babNumber <= 100) bab.arabicLines.size else bab.arabicLines.lastIndex.coerceAtLeast(0)
+        val safeIdx = lineIdx.coerceIn(0, maxIdx)
+        val isRefrain = bab.babNumber <= 100 && safeIdx == bab.arabicLines.size
+        val headerTitle = when {
+            bab.babNumber == 101 -> "Hatim Duası • ${safeIdx + 1}. Bölüm"
+            isRefrain -> "${bab.babNumber}. Bâb • Nakarat"
+            else -> "${bab.babNumber}. Bâb • ${safeIdx + 1}. Fıkra"
+        }
+        val arText = if (isRefrain) {
+            bab.duaArabic.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_AR }
+        } else {
+            bab.arabicLines.getOrNull(safeIdx).orEmpty()
+        }
+        val trText = if (isRefrain) {
+            bab.duaTranslit.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_TR }
+        } else {
+            bab.translitLines.getOrNull(safeIdx).orEmpty()
+        }
+        val mealText = if (isRefrain) {
+            bab.duaTurkish.ifBlank { QuranRepository.SUBHANEKE_REFRAIN_MEAL }
+        } else {
+            bab.turkishLines.getOrNull(safeIdx).orEmpty()
+        }
+        val refrainGreen = if (pal.isNight) Color(0xFF9BE6C2) else cs.primary
+
+        AlertDialog(
+            onDismissRequest = { inspectedLine = null },
+            containerColor = pal.cardBg,
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = headerTitle,
+                        fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                        color = pal.primaryText,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            enabled = safeIdx > 0,
+                            onClick = {
+                                onHapticTick(false)
+                                inspectedLine = bab to (safeIdx - 1)
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.ChevronLeft,
+                                contentDescription = "Önceki Fıkra",
+                                tint = if (safeIdx > 0) pal.goldColor else pal.secondaryText.copy(alpha = 0.35f)
+                            )
+                        }
+                        IconButton(
+                            enabled = safeIdx < maxIdx,
+                            onClick = {
+                                onHapticTick(false)
+                                inspectedLine = bab to (safeIdx + 1)
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = "Sonraki Fıkra",
+                                tint = if (safeIdx < maxIdx) pal.goldColor else pal.secondaryText.copy(alpha = 0.35f)
+                            )
+                        }
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (arText.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = pal.frameBg,
+                            border = BorderStroke(1.dp, pal.goldColor.copy(alpha = 0.42f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = if (isRefrain) {
+                                    buildCevsenRefrainAnnotated(arText, refrainGreen, pal.allahRed, pal.goldColor)
+                                } else {
+                                    buildMushafSingleText(arText, pal.primaryText, pal.allahRed, pal.goldColor)
+                                },
+                                fontFamily = mushafFont,
+                                fontSize = (prefs.quranFontSizeSp).coerceIn(20, 30).sp,
+                                lineHeight = ((prefs.quranFontSizeSp).coerceIn(20, 30) * 1.85f).sp,
+                                textAlign = TextAlign.Center,
+                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                    if (trText.isNotBlank()) {
+                        if (isRefrain) {
+                            Text(
+                                text = buildCevsenRefrainTranslitAnnotated(trText, pal.goldColor, pal.allahRed),
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        } else {
+                            Text(
+                                text = trText,
+                                fontSize = 13.sp,
+                                lineHeight = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = pal.goldColor
+                            )
+                        }
+                    }
+                    if (mealText.isNotBlank()) {
+                        Text(
+                            text = mealText,
+                            fontSize = 14.5.sp,
+                            lineHeight = 22.sp,
+                            color = pal.primaryText
+                        )
+                    } else {
+                        Text(
+                            text = "Bu satır için Türkçe meal bulunamadı.",
+                            fontSize = 13.sp,
+                            color = pal.secondaryText
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { inspectedLine = null }) {
+                    Text("Kapat", fontWeight = FontWeight.Bold, color = cs.primary)
+                }
+            }
+        )
+    }
 }
 
 private sealed class MushafFlowBlock {
@@ -2284,6 +2456,7 @@ private fun CevsenBookSectionMushafReader(
     var showTranslit by remember { mutableStateOf(false) }
     var fontMenuExpanded by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
+    var inspectedBookRow by remember { mutableStateOf<BuyukCevsenRow?>(null) }
 
     val mealFontSp = ((prefs.quranFontSizeSp - 9).coerceIn(12, 24)).toFloat()
     val currentPageNum = pagerState.currentPage + 1
@@ -2520,6 +2693,12 @@ private fun CevsenBookSectionMushafReader(
                                 // Kasîde-i Celcelûtiye gibi manzum beyitler: 1. mısra ٭ 2. mısra zarif beyit görünümü
                                 val parts = block.row.arabic.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
                                 Surface(
+                                    onClick = {
+                                        if (block.row.meaning.isNotBlank() || block.row.translit.isNotBlank()) {
+                                            onHapticTick(false)
+                                            inspectedBookRow = block.row
+                                        }
+                                    },
                                     shape = RoundedCornerShape(10.dp),
                                     color = pal.goldColor.copy(alpha = 0.05f),
                                     border = BorderStroke(0.6.dp, pal.goldColor.copy(alpha = 0.22f)),
@@ -2549,13 +2728,16 @@ private fun CevsenBookSectionMushafReader(
                                     block.rows.forEachIndexed { idx, r ->
                                         val seg = r.arabic.trim()
                                         if (idx > 0) append(" ")
+                                        pushStringAnnotation(tag = "ROW", annotation = idx.toString())
                                         appendMushafStyledSegment(seg, pal.primaryText, pal.allahRed, pal.goldColor)
                                         val alreadyHasStop = seg.endsWith("﴾") || seg.endsWith("٭")
                                         if (!alreadyHasStop && (idx < block.rows.lastIndex || block.rows.size > 1)) {
                                             withStyle(SpanStyle(color = pal.goldColor)) { append(" ٭") }
                                         }
+                                        pop()
                                     }
                                 }
+                                var layoutRes by remember(justifiedParagraph) { mutableStateOf<TextLayoutResult?>(null) }
                                 Text(
                                     text = justifiedParagraph,
                                     fontFamily = mushafFont,
@@ -2563,7 +2745,25 @@ private fun CevsenBookSectionMushafReader(
                                     lineHeight = (prefs.quranFontSizeSp * 1.98f).sp,
                                     textAlign = TextAlign.Justify,
                                     style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
-                                    modifier = Modifier.fillMaxWidth()
+                                    onTextLayout = { layoutRes = it },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .pointerInput(block, justifiedParagraph) {
+                                            detectTapGestures { offset ->
+                                                val pos = layoutRes?.getOffsetForPosition(offset) ?: return@detectTapGestures
+                                                val hitIdx = justifiedParagraph
+                                                    .getStringAnnotations(tag = "ROW", start = pos, end = pos)
+                                                    .firstOrNull()?.item?.toIntOrNull()
+                                                    ?: justifiedParagraph
+                                                        .getStringAnnotations(tag = "ROW", start = (pos - 1).coerceAtLeast(0), end = pos)
+                                                        .firstOrNull()?.item?.toIntOrNull()
+                                                val row = hitIdx?.let { block.rows.getOrNull(it) }
+                                                if (row != null && (row.meaning.isNotBlank() || row.translit.isNotBlank())) {
+                                                    onHapticTick(false)
+                                                    inspectedBookRow = row
+                                                }
+                                            }
+                                        }
                                 )
                             }
                         }
@@ -2688,6 +2888,58 @@ private fun CevsenBookSectionMushafReader(
                 }) { Text("Git") }
             },
             dismissButton = { TextButton(onClick = { showJumpDialog = false }) { Text("İptal") } }
+        )
+    }
+
+    inspectedBookRow?.let { row ->
+        AlertDialog(
+            onDismissRequest = { inspectedBookRow = null },
+            containerColor = pal.cardBg,
+            title = {
+                Text(
+                    text = "${section.title} • Anlam",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp,
+                    color = pal.primaryText
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (row.arabic.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = pal.frameBg,
+                            border = BorderStroke(1.dp, pal.goldColor.copy(alpha = 0.42f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = buildMushafSingleText(row.arabic, pal.primaryText, pal.allahRed, pal.goldColor),
+                                fontFamily = mushafFont,
+                                fontSize = prefs.quranFontSizeSp.coerceIn(20, 30).sp,
+                                lineHeight = (prefs.quranFontSizeSp.coerceIn(20, 30) * 1.85f).sp,
+                                textAlign = TextAlign.Center,
+                                style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                    if (row.translit.isNotBlank()) {
+                        Text(row.translit, fontSize = 13.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, color = pal.goldColor)
+                    }
+                    if (row.meaning.isNotBlank()) {
+                        Text(row.meaning, fontSize = 14.5.sp, lineHeight = 22.sp, color = pal.primaryText)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { inspectedBookRow = null }) {
+                    Text("Kapat", fontWeight = FontWeight.Bold, color = cs.primary)
+                }
+            }
         )
     }
 }

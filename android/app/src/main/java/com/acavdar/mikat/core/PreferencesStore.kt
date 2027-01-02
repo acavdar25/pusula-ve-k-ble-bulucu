@@ -127,7 +127,7 @@ data class AppPreferences(
     val quranMealLayout: MealLayoutMode = MealLayoutMode.AYAH_BY_AYAH,
     val quranMealSource: MealSource = MealSource.DIYANET,
     val quranThemeMode: QuranThemeMode = QuranThemeMode.SEPIA,
-    val quranFontStyle: QuranFontStyle = QuranFontStyle.DIYANET_ABAY,
+    val quranFontStyle: QuranFontStyle = QuranFontStyle.HAMDULLAH,
     val quranFontSizeSp: Int = 24,
     val quranShowTranslit: Boolean = false,
     val quranReciter: QuranReciter = QuranReciter.ALAFASY,
@@ -229,9 +229,18 @@ class PreferencesStore(context: Context) {
             QuranThemeMode.valueOf(prefs.getString("quran_theme", QuranThemeMode.SEPIA.name)!!)
         }.getOrDefault(QuranThemeMode.SEPIA)
 
-        val quranFontStyle = runCatching {
-            QuranFontStyle.valueOf(prefs.getString("quran_font_style", QuranFontStyle.DIYANET_ABAY.name)!!)
-        }.getOrDefault(QuranFontStyle.DIYANET_ABAY)
+        val migratedHamdullah = prefs.getBoolean("font_default_hamdullah_v1", false)
+        val quranFontStyle = if (!migratedHamdullah) {
+            prefs.edit()
+                .putString("quran_font_style", QuranFontStyle.HAMDULLAH.name)
+                .putBoolean("font_default_hamdullah_v1", true)
+                .apply()
+            QuranFontStyle.HAMDULLAH
+        } else {
+            runCatching {
+                QuranFontStyle.valueOf(prefs.getString("quran_font_style", QuranFontStyle.HAMDULLAH.name)!!)
+            }.getOrDefault(QuranFontStyle.HAMDULLAH)
+        }
 
         val reciter = runCatching {
             QuranReciter.valueOf(prefs.getString("quran_reciter", QuranReciter.ALAFASY.name)!!)

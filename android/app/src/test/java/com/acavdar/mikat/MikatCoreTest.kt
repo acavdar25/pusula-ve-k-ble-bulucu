@@ -391,6 +391,7 @@ class MikatCoreTest {
         assertFalse(QuranRepository.isCevsenRefrainDiffWord("الْاَمَانَ"))
         assertFalse(QuranRepository.isCevsenRefrainDiffWord("النَّارِ"))
         assertEquals(1, AppPreferences().cevsenBabsPerPage)
+        assertEquals(QuranFontStyle.HAMDULLAH, AppPreferences().quranFontStyle)
     }
 }
 

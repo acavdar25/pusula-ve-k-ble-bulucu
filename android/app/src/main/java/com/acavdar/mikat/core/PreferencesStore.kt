@@ -147,8 +147,138 @@ data class AppPreferences(
 data class HatimList(
     val id: String,
     val name: String,
-    val completedJuz: Set<Int> = emptySet()
-)
+    val completedJuz: Set<Int> = emptySet(),
+    val note: String = "",
+    val juzAssignees: Map<Int, String> = emptyMap()
+) {
+    val takenNotDoneCount: Int
+        get() = juzAssignees.count { (juz, person) ->
+            juz in 1..30 && person.isNotBlank() && juz !in completedJuz
+        }
+
+    val emptyCount: Int
+        get() = (1..30).count { juz ->
+            juz !in completedJuz && juzAssignees[juz].isNullOrBlank()
+        }
+}
+
+/**
+ * Hatim Cüz Dağıtımı için WhatsApp uyumlu liste biçimleyici ve akıllı mesaj ayrıştırıcı:
+ * - Tüm 30 cüzü veya yalnızca boş kalan cüzleri WhatsApp'ta paylaşılabilir metne dönüştürür.
+ * - Gruptan kopyalanan yanıtları ("3. Cüz: Mehmet ⏳", "2. Cüz: Ayşe ✅" veya tek satırlık
+ *   "7. Cüz: Ali okundu") otomatik tanıyıp listeyi tek dokunuşla günceller.
+ */
+object HatimShareCodec {
+
+    private val JUZ_LINE_REGEX = Regex(
+        """^\s*(?:[📖📌🔹🔸▪️•*-]\s*)?(\d{1,2})\s*(?:\.?\s*c[üu]z[üu]?\s*[:\-–—]?|[.)\-:]\s+)\s*(.*)$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val DONE_MARKER_REGEX = Regex(
+        """(✅|✓|✔|☑|\bokundu\b|\bokudum\b|\bokudu\b|\bbitti\b|\btamam(?:land[ıi])?\b)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val EMPTY_VALUE_REGEX = Regex("""^(?:⬜|☐|bo[şs]|m[üu]sait|al[ıi]nmad[ıi]|yok|[-–—_.]+)?$""", RegexOption.IGNORE_CASE)
+    private val CLEAN_STATUS_EMOJI_REGEX = Regex("""[✅✓✔☑⏳🕒📖⬜☐👤🤲]""")
+    private val CLEAN_STATUS_WORDS_REGEX = Regex(
+        """(?:\(\s*)?(?:\bokundu\b|\bokudum\b|\bokudu\b|\bbitti\b|\btamam(?:land[ıi])?\b|\bal[ıi]nd[ıi]\b|\bald[ıi]m\b|\bokuyor(?:um)?\b|\bbo[şs]\b)(?:\s*\))?""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun formatForWhatsApp(hatim: HatimList, onlyRemainingEmpty: Boolean = false): String {
+        val doneCount = hatim.completedJuz.count { it in 1..30 }
+        val takenCount = hatim.takenNotDoneCount
+        val emptyCount = hatim.emptyCount
+        return buildString {
+            if (onlyRemainingEmpty) {
+                append("📖 *${hatim.name} — Kalan Boş Cüzler*\n")
+            } else {
+                append("📖 *${hatim.name}*\n")
+            }
+            if (hatim.note.isNotBlank()) {
+                append("🤲 Niyet: ${hatim.note.trim()}\n")
+            }
+            append("📊 $doneCount/30 Okundu ✅ • $takenCount Alındı ⏳ • $emptyCount Boş ⬜\n\n")
+
+            val targetRange = if (onlyRemainingEmpty) {
+                (1..30).filter { it !in hatim.completedJuz && hatim.juzAssignees[it].isNullOrBlank() }
+            } else {
+                (1..30).toList()
+            }
+
+            if (targetRange.isEmpty()) {
+                append("Maşallah! Boş cüz kalmadı, tüm cüzler dağıtıldı veya okundu. 🤲\n")
+            } else {
+                for (juz in targetRange) {
+                    val done = juz in hatim.completedJuz
+                    val person = hatim.juzAssignees[juz]?.trim().orEmpty()
+                    val statusText = when {
+                        done && person.isNotBlank() -> "$person ✅"
+                        done -> "Okundu ✅"
+                        person.isNotBlank() -> "$person ⏳"
+                        else -> "Boş ⬜"
+                    }
+                    append("$juz. Cüz: $statusText\n")
+                }
+            }
+            append("\n_Cüz almak için bu mesajı kopyalayıp boş cüzün yanına adınızı, okuyunca ✅ yazıp grupta paylaşın._\n— İkra Namaz")
+        }
+    }
+
+    /**
+     * WhatsApp'tan kopyalanan tam liste veya kısmi güncelleme mesajını okuyarak
+     * mevcut [current] hatim listesini günceller ve kaç cüzün güncellendiğini döner.
+     */
+    fun parseWhatsAppUpdate(current: HatimList, rawText: String): Pair<HatimList, Int> {
+        val nextDone = current.completedJuz.toMutableSet()
+        val nextAssignees = current.juzAssignees.toMutableMap()
+        var updatedCount = 0
+
+        for (rawLine in rawText.lines()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            val m = JUZ_LINE_REGEX.matchEntire(line) ?: continue
+            val juzNum = m.groupValues[1].toIntOrNull() ?: continue
+            if (juzNum !in 1..30) continue
+
+            val rhs = m.groupValues[2].trim()
+            val isDone = DONE_MARKER_REGEX.containsMatchIn(rhs)
+            val cleanedName = rhs
+                .let { CLEAN_STATUS_EMOJI_REGEX.replace(it, " ") }
+                .let { CLEAN_STATUS_WORDS_REGEX.replace(it, " ") }
+                .replace(Regex("""[\(\)\[\]]"""), " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim(' ', '-', '–', '—', ':', ',', '.')
+
+            val isExplicitEmpty = !isDone && EMPTY_VALUE_REGEX.matches(cleanedName)
+            val prevDone = juzNum in current.completedJuz
+            val prevName = current.juzAssignees[juzNum].orEmpty()
+
+            if (isExplicitEmpty) {
+                nextDone.remove(juzNum)
+                nextAssignees.remove(juzNum)
+                if (prevDone || prevName.isNotEmpty()) updatedCount++
+            } else {
+                if (isDone) nextDone.add(juzNum) else nextDone.remove(juzNum)
+                if (cleanedName.isNotBlank()) {
+                    nextAssignees[juzNum] = cleanedName
+                } else if (!isDone) {
+                    nextAssignees.remove(juzNum)
+                }
+                val newDone = juzNum in nextDone
+                val newName = nextAssignees[juzNum].orEmpty()
+                if (newDone != prevDone || newName != prevName) {
+                    updatedCount++
+                }
+            }
+        }
+
+        return current.copy(
+            completedJuz = nextDone.toSet(),
+            juzAssignees = nextAssignees.toMap()
+        ) to updatedCount
+    }
+}
 
 class PreferencesStore(context: Context) {
     private val prefs = context.getSharedPreferences("mikat_prefs_v1", Context.MODE_PRIVATE)
@@ -319,6 +449,7 @@ class PreferencesStore(context: Context) {
                     val o = arr.getJSONObject(i)
                     val id = o.optString("id").ifBlank { "hatim_$i" }
                     val name = o.optString("name").ifBlank { "Hatim ${i + 1}" }
+                    val note = o.optString("note", "")
                     val jArr = o.optJSONArray("juz")
                     val set = mutableSetOf<Int>()
                     if (jArr != null) {
@@ -327,7 +458,28 @@ class PreferencesStore(context: Context) {
                             if (n in 1..30) set.add(n)
                         }
                     }
-                    out.add(HatimList(id = id, name = name, completedJuz = set))
+                    val assignees = mutableMapOf<Int, String>()
+                    val aObj = o.optJSONObject("assignees")
+                    if (aObj != null) {
+                        val keys = aObj.keys()
+                        while (keys.hasNext()) {
+                            val key = keys.next()
+                            val n = key.toIntOrNull()
+                            val person = aObj.optString(key, "").trim()
+                            if (n != null && n in 1..30 && person.isNotEmpty()) {
+                                assignees[n] = person
+                            }
+                        }
+                    }
+                    out.add(
+                        HatimList(
+                            id = id,
+                            name = name,
+                            completedJuz = set,
+                            note = note,
+                            juzAssignees = assignees
+                        )
+                    )
                 }
                 out
             }.getOrNull()
@@ -342,9 +494,18 @@ class PreferencesStore(context: Context) {
             val o = org.json.JSONObject()
             o.put("id", h.id)
             o.put("name", h.name)
+            if (h.note.isNotBlank()) o.put("note", h.note.trim())
             val jArr = org.json.JSONArray()
             h.completedJuz.filter { it in 1..30 }.sorted().forEach { jArr.put(it) }
             o.put("juz", jArr)
+            if (h.juzAssignees.isNotEmpty()) {
+                val aObj = org.json.JSONObject()
+                h.juzAssignees.entries
+                    .filter { it.key in 1..30 && it.value.isNotBlank() }
+                    .sortedBy { it.key }
+                    .forEach { (k, v) -> aObj.put(k.toString(), v.trim()) }
+                if (aObj.length() > 0) o.put("assignees", aObj)
+            }
             arr.put(o)
         }
         return arr.toString()

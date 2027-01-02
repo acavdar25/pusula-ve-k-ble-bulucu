@@ -1,5 +1,11 @@
 package com.acavdar.mikat.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -174,13 +180,20 @@ fun QuranTabScreen(
     var showGoToPageDialog by remember { mutableStateOf(false) }
     var goToPageText by remember { mutableStateOf("") }
 
-    // Çoklu Hatim / Mukabele durumu
+    // Çoklu Hatim / Mukabele ve Cüz Dağıtımı durumu
     var selectedHatimId by remember { mutableStateOf<String?>(null) }
     var showCreateHatimDialog by remember { mutableStateOf(false) }
     var newHatimName by remember { mutableStateOf("") }
+    var newHatimNote by remember { mutableStateOf("") }
     var renamingHatim by remember { mutableStateOf<HatimList?>(null) }
     var renameText by remember { mutableStateOf("") }
+    var renameNote by remember { mutableStateOf("") }
     var deletingHatim by remember { mutableStateOf<HatimList?>(null) }
+    var editingJuzTarget by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var sharingHatimId by remember { mutableStateOf<String?>(null) }
+    var importingHatimId by remember { mutableStateOf<String?>(null) }
+    var importPasteText by remember { mutableStateOf("") }
+    var resettingHatimId by remember { mutableStateOf<String?>(null) }
 
     val hatimLists = remember(prefs.hatimLists) {
         prefs.hatimLists.ifEmpty {
@@ -211,6 +224,10 @@ fun QuranTabScreen(
         onFullscreenChanged(false)
         com.acavdar.mikat.notifications.StreamAudioPlayer.stop()
         activeTarget = null
+    }
+
+    BackHandler(enabled = activeTarget == null && browseTab == QuranBrowseTab.HATIM && selectedHatimId != null) {
+        selectedHatimId = null
     }
 
     LaunchedEffect(reloadKey) {
@@ -1032,7 +1049,7 @@ fun QuranTabScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            IkraI18n.pick(lang, "Hatim & Mukabele Listeleri", "Khatm & Mukabala Lists"),
+                                            IkraI18n.pick(lang, "Hatim & Cüz Dağıtımı", "Khatm & Juz Distribution"),
                                             fontFamily = FontFamily.Serif,
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp
@@ -1040,8 +1057,8 @@ fun QuranTabScreen(
                                         Text(
                                             IkraI18n.pick(
                                                 lang,
-                                                "Kişiye özel hatim listeleri ekleyin; cüz işaretlemek için listeye dokunun",
-                                                "Create separate Khatm lists and tap a list to mark Juz progress"
+                                                "Kişisel veya grup hatmi oluşturun, cüzlere isim atayın ve WhatsApp'ta canlı paylaşın",
+                                                "Create personal or group Khatm lists, assign Juz to people and share on WhatsApp"
                                             ),
                                             fontSize = 11.5.sp,
                                             color = cs.onSurfaceVariant
@@ -1051,6 +1068,7 @@ fun QuranTabScreen(
                                     Button(
                                         onClick = {
                                             newHatimName = ""
+                                            newHatimNote = ""
                                             showCreateHatimDialog = true
                                         },
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
@@ -1065,7 +1083,10 @@ fun QuranTabScreen(
                         }
 
                         items(hatimLists, key = { it.id }) { hatim ->
-                            val doneCount = hatim.completedJuz.size
+                            val doneCount = hatim.completedJuz.count { it in 1..30 }
+                            val takenCount = hatim.takenNotDoneCount
+                            val emptyCount = hatim.emptyCount
+                            val hasAssignees = hatim.juzAssignees.isNotEmpty()
                             val pct = ((doneCount * 100) / 30).coerceIn(0, 100)
                             Surface(
                                 onClick = {
@@ -1117,11 +1138,20 @@ fun QuranTabScreen(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                if (hatim.note.isNotBlank()) {
+                                                    Text(
+                                                        text = "🤲 ${hatim.note}",
+                                                        fontSize = 11.sp,
+                                                        color = extras.brass,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
                                                 Text(
-                                                    text = if (doneCount == 30) {
-                                                        "Tamamlandı 🎉 (30 / 30 Cüz)"
-                                                    } else {
-                                                        "$doneCount / 30 Cüz • %$pct tamamlandı"
+                                                    text = when {
+                                                        doneCount == 30 -> "Tamamlandı 🎉 (30 / 30 Cüz)"
+                                                        hasAssignees -> "$doneCount Okundu • $takenCount Alındı • $emptyCount Boş"
+                                                        else -> "$doneCount / 30 Cüz • %$pct tamamlandı"
                                                     },
                                                     fontSize = 11.5.sp,
                                                     color = if (doneCount == 30) cs.primary else cs.onSurfaceVariant
@@ -1133,10 +1163,11 @@ fun QuranTabScreen(
                                                 onClick = {
                                                     renamingHatim = hatim
                                                     renameText = hatim.name
+                                                    renameNote = hatim.note
                                                 },
                                                 modifier = Modifier.size(32.dp)
                                             ) {
-                                                Icon(Icons.Rounded.Edit, contentDescription = "Yeniden Adlandır", tint = cs.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                                                Icon(Icons.Rounded.Edit, contentDescription = "Düzenle", tint = cs.onSurfaceVariant, modifier = Modifier.size(17.dp))
                                             }
                                             if (hatimLists.size > 1) {
                                                 IconButton(
@@ -1150,19 +1181,22 @@ fun QuranTabScreen(
                                         }
                                     }
 
-                                    LinearProgressIndicator(
-                                        progress = { doneCount / 30f },
-                                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                                        color = cs.primary,
-                                        trackColor = cs.primary.copy(alpha = 0.14f)
+                                    DualProgressHatimBar(
+                                        doneCount = doneCount,
+                                        takenCount = takenCount,
+                                        doneColor = cs.primary,
+                                        takenColor = extras.brass,
+                                        trackColor = cs.primary.copy(alpha = 0.14f),
+                                        height = 8.dp
                                     )
                                 }
                             }
                         }
                     }
                 } else {
-                    val doneCount = activeHatim.completedJuz.size
-                    val ratio = doneCount / 30f
+                    val doneCount = activeHatim.completedJuz.count { it in 1..30 }
+                    val takenCount = activeHatim.takenNotDoneCount
+                    val emptyCount = activeHatim.emptyCount
 
                     LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1176,7 +1210,7 @@ fun QuranTabScreen(
                                 border = BorderStroke(1.dp, extras.border),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1190,19 +1224,51 @@ fun QuranTabScreen(
                                                 Icon(Icons.Rounded.ArrowBack, contentDescription = "Hatim Listeleri", tint = cs.primary)
                                             }
                                             Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = activeHatim.name,
-                                                    fontFamily = FontFamily.Serif,
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 16.sp,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = IkraI18n.pick(lang, "Cüz işaretlemek için kutuya dokunun", "Tap any Juz tile to toggle completed"),
-                                                    fontSize = 11.sp,
-                                                    color = cs.onSurfaceVariant
-                                                )
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        text = activeHatim.name,
+                                                        fontFamily = FontFamily.Serif,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 16.sp,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    )
+                                                    IconButton(
+                                                        onClick = {
+                                                            renamingHatim = activeHatim
+                                                            renameText = activeHatim.name
+                                                            renameNote = activeHatim.note
+                                                        },
+                                                        modifier = Modifier.size(26.dp)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Rounded.Edit,
+                                                            contentDescription = "Hatimi Düzenle",
+                                                            tint = cs.onSurfaceVariant,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                    }
+                                                }
+                                                if (activeHatim.note.isNotBlank()) {
+                                                    Text(
+                                                        text = "🤲 ${activeHatim.note}",
+                                                        fontSize = 11.5.sp,
+                                                        color = extras.brass,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = IkraI18n.pick(
+                                                            lang,
+                                                            "Kişi atamak veya işaretlemek için cüz kutusuna dokunun",
+                                                            "Tap any Juz tile to assign a reader or mark completed"
+                                                        ),
+                                                        fontSize = 11.sp,
+                                                        color = cs.onSurfaceVariant
+                                                    )
+                                                }
                                             }
                                         }
                                         Text(
@@ -1214,12 +1280,113 @@ fun QuranTabScreen(
                                         )
                                     }
 
-                                    LinearProgressIndicator(
-                                        progress = { ratio },
-                                        modifier = Modifier.fillMaxWidth().height(9.dp).clip(CircleShape),
-                                        color = cs.primary,
-                                        trackColor = cs.primary.copy(alpha = 0.14f)
+                                    // 3 durumlu canlı özet rozetleri: Okundu / Alındı / Boş
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = cs.primary.copy(alpha = 0.12f),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "✅ $doneCount Okundu",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = cs.primary,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = extras.brassSoft,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "⏳ $takenCount Alındı",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = extras.brass,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = extras.subtleSurface,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "⬜ $emptyCount Boş",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = cs.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(vertical = 5.dp, horizontal = 4.dp)
+                                            )
+                                        }
+                                    }
+
+                                    DualProgressHatimBar(
+                                        doneCount = doneCount,
+                                        takenCount = takenCount,
+                                        doneColor = cs.primary,
+                                        takenColor = extras.brass,
+                                        trackColor = cs.primary.copy(alpha = 0.14f),
+                                        height = 9.dp
                                     )
+
+                                    // WhatsApp Canlı Liste Paylaşımı + Mesajdan Güncelleme
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                onHapticTick(false)
+                                                sharingHatimId = activeHatim.id
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 40.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                IkraI18n.pick(lang, "WhatsApp Paylaş", "Share List"),
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                onHapticTick(false)
+                                                importPasteText = ""
+                                                importingHatimId = activeHatim.id
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.45f)),
+                                            modifier = Modifier.weight(1f).defaultMinSize(minHeight = 40.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                IkraI18n.pick(lang, "Mesajdan Güncelle", "Import Reply"),
+                                                fontSize = 11.5.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1227,23 +1394,19 @@ fun QuranTabScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = if (doneCount == 30) {
-                                                "Maşallah! ${activeHatim.name} tamamlandı 🎉"
-                                            } else {
-                                                "Kalan: ${30 - doneCount} cüz (≈ ${(30 - doneCount) * 20} sayfa)"
+                                            text = when {
+                                                doneCount == 30 -> "Maşallah! ${activeHatim.name} tamamlandı 🎉"
+                                                emptyCount == 0 -> "Tüm cüzler dağıtıldı • ${30 - doneCount} cüz okunuyor"
+                                                else -> "Dağıtılacak: $emptyCount boş cüz • Kalan: ${30 - doneCount} cüz"
                                             },
                                             fontSize = 11.5.sp,
                                             color = extras.brass,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        if (doneCount > 0) {
+                                        if (doneCount > 0 || activeHatim.juzAssignees.isNotEmpty()) {
                                             TextButton(
-                                                onClick = {
-                                                    updateHatimLists(hatimLists.map {
-                                                        if (it.id == activeHatim.id) it.copy(completedJuz = emptySet()) else it
-                                                    })
-                                                },
+                                                onClick = { resettingHatimId = activeHatim.id },
                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                             ) {
                                                 Text(IkraI18n.pick(lang, "Sıfırla", "Reset"), fontSize = 11.5.sp)
@@ -1262,25 +1425,31 @@ fun QuranTabScreen(
                             ) {
                                 for (juzNum in rowNums) {
                                     val done = juzNum in activeHatim.completedJuz
+                                    val assignee = activeHatim.juzAssignees[juzNum]?.trim().orEmpty()
+                                    val taken = !done && assignee.isNotBlank()
                                     val jInfo = juzList.firstOrNull { it.juzNumber == juzNum }
+                                    val tileBg = when {
+                                        done -> cs.primary
+                                        taken -> extras.brassSoft
+                                        else -> cs.surface
+                                    }
+                                    val tileBorderColor = when {
+                                        done -> cs.primary
+                                        taken -> extras.brass
+                                        else -> extras.border
+                                    }
                                     Surface(
                                         onClick = {
                                             onHapticTick(false)
-                                            val updated = hatimLists.map { h ->
-                                                if (h.id == activeHatim.id) {
-                                                    val nextSet = if (done) h.completedJuz - juzNum else h.completedJuz + juzNum
-                                                    h.copy(completedJuz = nextSet)
-                                                } else h
-                                            }
-                                            updateHatimLists(updated)
+                                            editingJuzTarget = activeHatim.id to juzNum
                                         },
                                         shape = RoundedCornerShape(14.dp),
-                                        color = if (done) cs.primary else cs.surface,
-                                        border = BorderStroke(1.dp, if (done) cs.primary else extras.border),
-                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 82.dp)
+                                        color = tileBg,
+                                        border = BorderStroke(if (taken) 1.25.dp else 1.dp, tileBorderColor),
+                                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 88.dp)
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 8.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
@@ -1291,34 +1460,56 @@ fun QuranTabScreen(
                                                 color = if (done) Color.White else cs.onSurface
                                             )
                                             Text(
-                                                text = jInfo?.startSurahNameTr ?: "",
-                                                fontSize = 10.sp,
-                                                color = if (done) Color.White.copy(alpha = 0.85f) else cs.onSurfaceVariant,
+                                                text = assignee.ifBlank { jInfo?.startSurahNameTr ?: "" },
+                                                fontSize = if (assignee.isNotBlank()) 11.sp else 10.sp,
+                                                fontWeight = if (assignee.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = when {
+                                                    done -> Color.White.copy(alpha = 0.92f)
+                                                    taken -> extras.brass
+                                                    else -> cs.onSurfaceVariant
+                                                },
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                                             ) {
                                                 Text(
-                                                    text = if (done) "Okundu ✓" else "İşaretle",
-                                                    fontSize = 10.sp,
+                                                    text = when {
+                                                        done -> "Okundu ✓"
+                                                        taken -> "Alındı ⏳"
+                                                        else -> "Boş ⬜"
+                                                    },
+                                                    fontSize = 9.5.sp,
                                                     fontWeight = FontWeight.SemiBold,
-                                                    color = if (done) extras.heroAccent else cs.primary
+                                                    color = when {
+                                                        done -> extras.heroAccent
+                                                        taken -> extras.brass
+                                                        else -> cs.onSurfaceVariant
+                                                    },
+                                                    maxLines = 1
                                                 )
                                                 Surface(
                                                     onClick = {
                                                         openReader(ReaderTarget.Juz(juzNum, activeHatim.id))
                                                     },
                                                     shape = CircleShape,
-                                                    color = if (done) Color.White.copy(alpha = 0.2f) else cs.primary.copy(alpha = 0.1f)
+                                                    color = when {
+                                                        done -> Color.White.copy(alpha = 0.2f)
+                                                        taken -> extras.brass.copy(alpha = 0.18f)
+                                                        else -> cs.primary.copy(alpha = 0.1f)
+                                                    }
                                                 ) {
                                                     Text(
                                                         text = "Oku",
                                                         fontSize = 9.5.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = if (done) Color.White else cs.primary,
+                                                        color = when {
+                                                            done -> Color.White
+                                                            taken -> extras.brass
+                                                            else -> cs.primary
+                                                        },
                                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                     )
                                                 }
@@ -1356,7 +1547,7 @@ fun QuranTabScreen(
     }
 
     if (showCreateHatimDialog) {
-        val suggestions = listOf("Ali'nin Hatimi", "Ahmet'in Hatimi", "Aile Hatmi", "Ramazan Mukabelesi")
+        val suggestions = listOf("Aile Hatmi", "Cuma Hatmi", "Ramazan Mukabelesi", "Şehitlerimizin Ruhuna")
         AlertDialog(
             onDismissRequest = { showCreateHatimDialog = false },
             title = {
@@ -1372,7 +1563,15 @@ fun QuranTabScreen(
                         value = newHatimName,
                         onValueChange = { newHatimName = it },
                         label = { Text(IkraI18n.pick(lang, "Hatim Adı", "List Name")) },
-                        placeholder = { Text("Ör. Ali'nin Hatimi") },
+                        placeholder = { Text("Ör. Aile Hatmi") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newHatimNote,
+                        onValueChange = { newHatimNote = it },
+                        label = { Text(IkraI18n.pick(lang, "Niyet / Açıklama (İsteğe Bağlı)", "Intention / Note (Optional)")) },
+                        placeholder = { Text("Ör. Bitiş: Cuma akşamı, dua saati 21:00") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1401,7 +1600,9 @@ fun QuranTabScreen(
                         val created = HatimList(
                             id = "hatim_${UUID.randomUUID().toString().take(8)}",
                             name = trimmed,
-                            completedJuz = emptySet()
+                            completedJuz = emptySet(),
+                            note = newHatimNote.trim(),
+                            juzAssignees = emptyMap()
                         )
                         updateHatimLists(hatimLists + created)
                         selectedHatimId = created.id
@@ -1422,14 +1623,25 @@ fun QuranTabScreen(
     renamingHatim?.let { targetHatim ->
         AlertDialog(
             onDismissRequest = { renamingHatim = null },
-            title = { Text(IkraI18n.pick(lang, "Hatim Adını Düzenle", "Rename Khatm List"), fontFamily = FontFamily.Serif, fontSize = 17.sp) },
+            title = { Text(IkraI18n.pick(lang, "Hatim Bilgilerini Düzenle", "Edit Khatm Details"), fontFamily = FontFamily.Serif, fontSize = 17.sp) },
             text = {
-                OutlinedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        label = { Text(IkraI18n.pick(lang, "Hatim Adı", "List Name")) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = renameNote,
+                        onValueChange = { renameNote = it },
+                        label = { Text(IkraI18n.pick(lang, "Niyet / Açıklama (İsteğe Bağlı)", "Intention / Note (Optional)")) },
+                        placeholder = { Text("Ör. Merhum ... ruhuna") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             },
             confirmButton = {
                 Button(
@@ -1437,7 +1649,7 @@ fun QuranTabScreen(
                         val trimmed = renameText.trim()
                         if (trimmed.isNotEmpty()) {
                             updateHatimLists(hatimLists.map {
-                                if (it.id == targetHatim.id) it.copy(name = trimmed) else it
+                                if (it.id == targetHatim.id) it.copy(name = trimmed, note = renameNote.trim()) else it
                             })
                         }
                         renamingHatim = null
@@ -1455,7 +1667,7 @@ fun QuranTabScreen(
             onDismissRequest = { deletingHatim = null },
             title = { Text(IkraI18n.pick(lang, "Hatim Listesini Sil", "Delete Khatm List"), fontFamily = FontFamily.Serif, fontSize = 17.sp) },
             text = {
-                Text("“${targetHatim.name}” listesi ve içindeki cüz işaretleri silinsin mi?")
+                Text("“${targetHatim.name}” listesi, kişi dağılımı ve cüz işaretleri silinsin mi?")
             },
             confirmButton = {
                 Button(
@@ -1473,6 +1685,621 @@ fun QuranTabScreen(
             }
         )
     }
+
+    // Cüz Kişi Atama & 3-Durumlu İşaretleme Diyaloğu
+    editingJuzTarget?.let { (hatimId, juzNum) ->
+        val targetHatim = hatimLists.firstOrNull { it.id == hatimId }
+        if (targetHatim != null) {
+            val jInfo = juzList.firstOrNull { it.juzNumber == juzNum }
+            JuzAssignDialog(
+                hatim = targetHatim,
+                juzNum = juzNum,
+                surahStartName = jInfo?.startSurahNameTr.orEmpty(),
+                lang = lang,
+                onDismiss = { editingJuzTarget = null },
+                onReadJuz = {
+                    editingJuzTarget = null
+                    openReader(ReaderTarget.Juz(juzNum, targetHatim.id))
+                },
+                onSave = { personName, isDone ->
+                    val trimmedName = personName.trim()
+                    updateHatimLists(hatimLists.map { h ->
+                        if (h.id == targetHatim.id) {
+                            val nextDone = if (isDone) h.completedJuz + juzNum else h.completedJuz - juzNum
+                            val nextAssignees = h.juzAssignees.toMutableMap()
+                            if (trimmedName.isNotEmpty()) {
+                                nextAssignees[juzNum] = trimmedName
+                            } else {
+                                nextAssignees.remove(juzNum)
+                            }
+                            h.copy(completedJuz = nextDone, juzAssignees = nextAssignees.toMap())
+                        } else h
+                    })
+                    editingJuzTarget = null
+                }
+            )
+        } else {
+            editingJuzTarget = null
+        }
+    }
+
+    // WhatsApp Canlı Hatim Listesi Paylaşım Diyaloğu
+    sharingHatimId?.let { hatimId ->
+        val targetHatim = hatimLists.firstOrNull { it.id == hatimId }
+        if (targetHatim != null) {
+            HatimShareDialog(
+                hatim = targetHatim,
+                lang = lang,
+                onDismiss = { sharingHatimId = null },
+                onShareWhatsApp = { text ->
+                    shareHatimTextToWhatsApp(context, text)
+                    sharingHatimId = null
+                },
+                onCopy = { text ->
+                    copyHatimTextToClipboard(context, text)
+                }
+            )
+        } else {
+            sharingHatimId = null
+        }
+    }
+
+    // WhatsApp Mesajından Otomatik Güncelleme Diyaloğu
+    importingHatimId?.let { hatimId ->
+        val targetHatim = hatimLists.firstOrNull { it.id == hatimId }
+        if (targetHatim != null) {
+            HatimImportDialog(
+                hatim = targetHatim,
+                pasteText = importPasteText,
+                onPasteTextChange = { importPasteText = it },
+                lang = lang,
+                onPasteFromClipboard = {
+                    val clip = readClipboardText(context)
+                    if (clip.isBlank()) {
+                        Toast.makeText(context, "Panoda yapıştırılacak metin bulunamadı.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        importPasteText = clip
+                    }
+                },
+                onDismiss = { importingHatimId = null },
+                onApply = { updatedHatim, changedCount ->
+                    updateHatimLists(hatimLists.map { if (it.id == targetHatim.id) updatedHatim else it })
+                    Toast.makeText(context, "$changedCount cüz başarıyla güncellendi ✓", Toast.LENGTH_SHORT).show()
+                    importingHatimId = null
+                }
+            )
+        } else {
+            importingHatimId = null
+        }
+    }
+
+    // Güvenli Sıfırlama Onay Diyaloğu
+    resettingHatimId?.let { hatimId ->
+        val targetHatim = hatimLists.firstOrNull { it.id == hatimId }
+        if (targetHatim != null) {
+            AlertDialog(
+                onDismissRequest = { resettingHatimId = null },
+                title = { Text("Hatim Listesini Sıfırla", fontFamily = FontFamily.Serif, fontSize = 17.sp) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "“${targetHatim.name}” için nasıl sıfırlama yapmak istersiniz?",
+                            fontSize = 13.sp,
+                            color = cs.onSurfaceVariant
+                        )
+                        if (targetHatim.completedJuz.isNotEmpty() && targetHatim.juzAssignees.isNotEmpty()) {
+                            OutlinedButton(
+                                onClick = {
+                                    updateHatimLists(hatimLists.map {
+                                        if (it.id == targetHatim.id) it.copy(completedJuz = emptySet()) else it
+                                    })
+                                    resettingHatimId = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Sadece Okundu Tiklerini Sıfırla (İsimler Kalsın)", fontSize = 12.sp)
+                            }
+                        }
+                        Button(
+                            colors = ButtonDefaults.buttonColors(containerColor = cs.error),
+                            onClick = {
+                                updateHatimLists(hatimLists.map {
+                                    if (it.id == targetHatim.id) {
+                                        it.copy(completedJuz = emptySet(), juzAssignees = emptyMap())
+                                    } else it
+                                })
+                                resettingHatimId = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Tüm İsimleri ve İşaretleri Temizle", fontSize = 12.sp)
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { resettingHatimId = null }) {
+                        Text(IkraI18n.pick(lang, "Vazgeç", "Cancel"))
+                    }
+                }
+            )
+        } else {
+            resettingHatimId = null
+        }
+    }
+}
+
+private enum class JuzStatusChoice { EMPTY, TAKEN, DONE }
+
+@Composable
+private fun DualProgressHatimBar(
+    doneCount: Int,
+    takenCount: Int,
+    doneColor: Color,
+    takenColor: Color,
+    trackColor: Color,
+    height: androidx.compose.ui.unit.Dp
+) {
+    val doneFraction = (doneCount / 30f).coerceIn(0f, 1f)
+    val allocatedFraction = ((doneCount + takenCount) / 30f).coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(CircleShape)
+            .background(trackColor)
+    ) {
+        if (allocatedFraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(allocatedFraction)
+                    .clip(CircleShape)
+                    .background(takenColor.copy(alpha = 0.72f))
+            )
+        }
+        if (doneFraction > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(doneFraction)
+                    .clip(CircleShape)
+                    .background(doneColor)
+            )
+        }
+    }
+}
+
+@Composable
+private fun JuzAssignDialog(
+    hatim: HatimList,
+    juzNum: Int,
+    surahStartName: String,
+    lang: AppLanguage,
+    onDismiss: () -> Unit,
+    onReadJuz: () -> Unit,
+    onSave: (personName: String, isDone: Boolean) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalMikatColors.current
+    val initialDone = juzNum in hatim.completedJuz
+    val initialPerson = hatim.juzAssignees[juzNum].orEmpty()
+
+    var personText by remember(hatim.id, juzNum) { mutableStateOf(initialPerson) }
+    var status by remember(hatim.id, juzNum) {
+        mutableStateOf(
+            when {
+                initialDone -> JuzStatusChoice.DONE
+                initialPerson.isNotBlank() -> JuzStatusChoice.TAKEN
+                else -> JuzStatusChoice.EMPTY
+            }
+        )
+    }
+
+    val existingPeople = remember(hatim.juzAssignees) {
+        hatim.juzAssignees.values
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(
+                    text = "$juzNum. Cüz",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+                if (surahStartName.isNotBlank()) {
+                    Text(
+                        text = "Başlangıç: $surahStartName Suresi",
+                        fontSize = 11.5.sp,
+                        color = cs.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = personText,
+                    onValueChange = { next ->
+                        personText = next
+                        if (next.isNotBlank() && status == JuzStatusChoice.EMPTY) {
+                            status = JuzStatusChoice.TAKEN
+                        } else if (next.isBlank() && status == JuzStatusChoice.TAKEN) {
+                            status = JuzStatusChoice.EMPTY
+                        }
+                    },
+                    label = { Text(IkraI18n.pick(lang, "Okuyacak Kişi (İsteğe Bağlı)", "Reader Name (Optional)")) },
+                    placeholder = { Text("Ör. Ahmet, Ayşe Teyze, Ben") },
+                    singleLine = true,
+                    trailingIcon = {
+                        if (personText.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    personText = ""
+                                    if (status == JuzStatusChoice.TAKEN) status = JuzStatusChoice.EMPTY
+                                }
+                            ) {
+                                Icon(Icons.Rounded.Clear, contentDescription = "Temizle", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (existingPeople.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Bu hatimdeki kişiler (hızlı seç):",
+                            fontSize = 11.sp,
+                            color = cs.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            existingPeople.forEach { person ->
+                                AssistChip(
+                                    onClick = {
+                                        personText = person
+                                        if (status == JuzStatusChoice.EMPTY) status = JuzStatusChoice.TAKEN
+                                    },
+                                    label = { Text(person, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Cüz Durumu",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val options = listOf(
+                        Triple(JuzStatusChoice.EMPTY, "⬜ Boş", cs.onSurfaceVariant),
+                        Triple(JuzStatusChoice.TAKEN, "⏳ Alındı", extras.brass),
+                        Triple(JuzStatusChoice.DONE, "✅ Okundu", cs.primary)
+                    )
+                    options.forEach { (choice, label, accent) ->
+                        val selected = status == choice
+                        Surface(
+                            onClick = {
+                                status = choice
+                                if (choice == JuzStatusChoice.EMPTY) {
+                                    personText = ""
+                                }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) accent.copy(alpha = 0.16f) else cs.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(
+                                if (selected) 1.5.dp else 1.dp,
+                                if (selected) accent else extras.border
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) accent else cs.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                            )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = onReadJuz,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Bu Cüzü Mushafta Oku", fontSize = 12.5.sp)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val finalName = if (status == JuzStatusChoice.EMPTY) "" else personText.trim()
+                    val finalDone = status == JuzStatusChoice.DONE
+                    onSave(finalName, finalDone)
+                }
+            ) {
+                Text(IkraI18n.pick(lang, "Kaydet", "Save"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(IkraI18n.pick(lang, "İptal", "Cancel"))
+            }
+        }
+    )
+}
+
+@Composable
+private fun HatimShareDialog(
+    hatim: HatimList,
+    lang: AppLanguage,
+    onDismiss: () -> Unit,
+    onShareWhatsApp: (String) -> Unit,
+    onCopy: (String) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalMikatColors.current
+    var onlyEmpty by remember(hatim.id) { mutableStateOf(false) }
+    val shareText = remember(hatim, onlyEmpty) {
+        HatimShareCodec.formatForWhatsApp(hatim, onlyRemainingEmpty = onlyEmpty)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                IkraI18n.pick(lang, "WhatsApp Canlı Hatim Listesi", "WhatsApp Live Khatm List"),
+                fontFamily = FontFamily.Serif,
+                fontSize = 17.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        onClick = { onlyEmpty = false },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (!onlyEmpty) cs.primary else cs.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Tüm Liste (30)",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (!onlyEmpty) Color.White else cs.onSurface,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                        )
+                    }
+                    Surface(
+                        onClick = { onlyEmpty = true },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (onlyEmpty) cs.primary else cs.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Sadece Boşlar (${hatim.emptyCount})",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (onlyEmpty) Color.White else cs.onSurface,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = extras.subtleSurface,
+                    border = BorderStroke(1.dp, extras.border),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp, max = 230.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = shareText,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.5.sp,
+                            color = cs.onSurface
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Grupta okuyanlar listeyi kopyalayıp cüzünün yanına adını / ✅ yazıp paylaştığında, o mesajı 'Mesajdan Güncelle' ile tek dokunuşla buraya aktarabilirsiniz.",
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = cs.onSurfaceVariant
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onCopy(shareText) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Kopyala", fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = { onShareWhatsApp(shareText) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1.35f)
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("WhatsApp'ta Paylaş", fontSize = 12.sp, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(IkraI18n.pick(lang, "Kapat", "Close"))
+            }
+        }
+    )
+}
+
+@Composable
+private fun HatimImportDialog(
+    hatim: HatimList,
+    pasteText: String,
+    onPasteTextChange: (String) -> Unit,
+    lang: AppLanguage,
+    onPasteFromClipboard: () -> Unit,
+    onDismiss: () -> Unit,
+    onApply: (HatimList, Int) -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val extras = LocalMikatColors.current
+    val (previewHatim, changedCount) = remember(hatim, pasteText) {
+        if (pasteText.isBlank()) hatim to 0
+        else HatimShareCodec.parseWhatsAppUpdate(hatim, pasteText)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                IkraI18n.pick(lang, "WhatsApp Mesajından Güncelle", "Update from WhatsApp Message"),
+                fontFamily = FontFamily.Serif,
+                fontSize = 17.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Gruptan kopyaladığınız tam listeyi veya tek satırlık yanıtları (ör. “5. Cüz: Mehmet ✅” veya “8. Cüz: Ayşe”) aşağıya yapıştırın:",
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
+                    color = cs.onSurfaceVariant
+                )
+
+                OutlinedButton(
+                    onClick = onPasteFromClipboard,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Panodan Yapıştır", fontSize = 12.sp)
+                }
+
+                OutlinedTextField(
+                    value = pasteText,
+                    onValueChange = onPasteTextChange,
+                    placeholder = { Text("1. Cüz: Ahmet ✅\n2. Cüz: Zeynep ⏳\n3. Cüz: Boş ⬜", fontSize = 12.sp) },
+                    minLines = 4,
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (pasteText.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (changedCount > 0) cs.primary.copy(alpha = 0.12f) else extras.warnSoft,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (changedCount > 0) {
+                                "✓ $changedCount cüz güncellenecek (${previewHatim.completedJuz.size} Okundu • ${previewHatim.takenNotDoneCount} Alındı • ${previewHatim.emptyCount} Boş)"
+                            } else {
+                                "Mesajda yeni bir değişiklik algılanmadı. Örnek: 5. Cüz: Mehmet ✅"
+                            },
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (changedCount > 0) cs.primary else extras.warn,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = changedCount > 0,
+                onClick = { onApply(previewHatim, changedCount) }
+            ) {
+                Text(IkraI18n.pick(lang, "Listeyi Güncelle", "Apply Update"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(IkraI18n.pick(lang, "İptal", "Cancel"))
+            }
+        }
+    )
+}
+
+private fun shareHatimTextToWhatsApp(context: Context, text: String) {
+    val baseIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    val whatsappPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+    for (pkg in whatsappPackages) {
+        try {
+            val waIntent = Intent(baseIntent).apply { setPackage(pkg) }
+            context.startActivity(waIntent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try next package or fallback chooser
+        }
+    }
+    try {
+        context.startActivity(Intent.createChooser(baseIntent, "Hatim Listesini Paylaş"))
+    } catch (_: Exception) {
+        copyHatimTextToClipboard(context, text)
+    }
+}
+
+private fun copyHatimTextToClipboard(context: Context, text: String) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    cm?.setPrimaryClip(ClipData.newPlainText("Hatim Listesi", text))
+    Toast.makeText(context, "Hatim listesi panoya kopyalandı ✓", Toast.LENGTH_SHORT).show()
+}
+
+private fun readClipboardText(context: Context): String {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+    val clip = cm.primaryClip ?: return ""
+    if (clip.itemCount <= 0) return ""
+    return clip.getItemAt(0).coerceToText(context)?.toString().orEmpty()
 }
 
 /**

@@ -616,6 +616,74 @@ class MikatCoreTest {
         val gapRosetteToNextYa = line0.tokens[2].leftPx - line0.tokens[3].rightPx
         assertEquals("Bound nida gap must match uniform line spacing", gapRosetteToNextYa, gapYaToName, 0.5f)
     }
+
+    @Test
+    fun hatimDistributionAndWhatsAppShareCodecRoundTripAndPartialUpdates() {
+        val hatim = HatimList(
+            id = "h_aile",
+            name = "Aile Hatmi",
+            note = "Cuma akşamı 21:00 dua",
+            completedJuz = setOf(1, 2),
+            juzAssignees = mapOf(
+                1 to "Ahmet",
+                3 to "Ayşe Teyze",
+                4 to "Mehmet"
+            )
+        )
+        assertEquals(2, hatim.takenNotDoneCount)
+        assertEquals(26, hatim.emptyCount)
+
+        // Full 30-Juz WhatsApp text
+        val fullText = HatimShareCodec.formatForWhatsApp(hatim, onlyRemainingEmpty = false)
+        assertTrue(fullText.contains("📖 *Aile Hatmi*"))
+        assertTrue(fullText.contains("🤲 Niyet: Cuma akşamı 21:00 dua"))
+        assertTrue(fullText.contains("2/30 Okundu ✅ • 2 Alındı ⏳ • 26 Boş ⬜"))
+        assertTrue(fullText.contains("1. Cüz: Ahmet ✅"))
+        assertTrue(fullText.contains("2. Cüz: Okundu ✅"))
+        assertTrue(fullText.contains("3. Cüz: Ayşe Teyze ⏳"))
+        assertTrue(fullText.contains("5. Cüz: Boş ⬜"))
+
+        // Remaining empty Juz only text
+        val remainingOnly = HatimShareCodec.formatForWhatsApp(hatim, onlyRemainingEmpty = true)
+        val remainingLines = remainingOnly.lines()
+        assertTrue(remainingLines.none { it.startsWith("1. Cüz:") })
+        assertTrue(remainingLines.none { it.startsWith("3. Cüz:") })
+        assertTrue(remainingLines.any { it == "5. Cüz: Boş ⬜" })
+        assertTrue(remainingLines.any { it == "30. Cüz: Boş ⬜" })
+
+        // Partial WhatsApp replies + timestamp/date lines that must be ignored
+        val whatsappReply = """
+            Saat 21:00 duamız var, tarih 15.05.2027
+            3. Cüz: Ayşe Teyze ✅
+            5. Cüz: Zeynep aldım
+            6) Fatma okudu
+            4. Cüz: Boş ⬜
+        """.trimIndent()
+
+        val (updated, changedCount) = HatimShareCodec.parseWhatsAppUpdate(hatim, whatsappReply)
+        assertEquals(4, changedCount)
+        // Untouched Juz 1 & 2 preserved
+        assertTrue(1 in updated.completedJuz)
+        assertEquals("Ahmet", updated.juzAssignees[1])
+        assertTrue(2 in updated.completedJuz)
+        // Juz 3 marked done keeping assignee
+        assertTrue(3 in updated.completedJuz)
+        assertEquals("Ayşe Teyze", updated.juzAssignees[3])
+        // Juz 4 explicitly cleared to empty
+        assertFalse(4 in updated.completedJuz)
+        assertNull(updated.juzAssignees[4])
+        // Juz 5 assigned (not yet done) with "aldım" stripped
+        assertFalse(5 in updated.completedJuz)
+        assertEquals("Zeynep", updated.juzAssignees[5])
+        // Juz 6 assigned & marked done via "okudu"
+        assertTrue(6 in updated.completedJuz)
+        assertEquals("Fatma", updated.juzAssignees[6])
+        // Timestamp 21:00 and date 15.05.2027 must NOT falsely touch Juz 21 or 15
+        assertNull(updated.juzAssignees[21])
+        assertNull(updated.juzAssignees[15])
+        assertEquals(1, updated.takenNotDoneCount)
+        assertEquals(25, updated.emptyCount)
+    }
 }
 
 
